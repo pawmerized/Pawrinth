@@ -46,10 +46,12 @@ function confirmDelete(instance: GameInstance) {
 	deleteModal.value?.show()
 }
 
-async function deleteInstance() {
+async function deleteInstance(deleteBackups: boolean) {
 	if (!instanceToDelete.value) return
 
-	await remove(instanceToDelete.value.id).catch((error) => handleError(toError(error)))
+	await remove(instanceToDelete.value.id, deleteBackups).catch((error) =>
+		handleError(toError(error)),
+	)
 	instanceToDelete.value = null
 }
 

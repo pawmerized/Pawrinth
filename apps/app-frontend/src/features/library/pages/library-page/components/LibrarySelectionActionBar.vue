@@ -151,17 +151,20 @@ const selectedUninstalledInstances = computed(() =>
 )
 const hasUninstalledSelection = computed(() => selectedUninstalledInstances.value.length > 0)
 const removalMode = computed(() => getSharedInstanceRemovalMode(selectedUninstalledInstances.value))
+type DeleteRequest = { instanceIds: string[]; deleteBackups: boolean }
 const deleteMutation = useMutation({
 	networkMode: 'always',
-	mutationFn: async (instanceIds: string[]) => {
-		const results = await Promise.allSettled(instanceIds.map((instanceId) => remove(instanceId)))
+	mutationFn: async ({ instanceIds, deleteBackups }: DeleteRequest) => {
+		const results = await Promise.allSettled(
+			instanceIds.map((instanceId) => remove(instanceId, deleteBackups)),
+		)
 		return results.flatMap((result, index) => {
 			if (result.status === 'fulfilled') return [instanceIds[index]]
 			handleError(toError(result.reason))
 			return []
 		})
 	},
-	onMutate: async (instanceIds) => {
+	onMutate: async ({ instanceIds }) => {
 		await queryClient.cancelQueries({ queryKey: instanceKeys.list() })
 		const previousInstances = queryClient.getQueryData<GameInstance[]>(instanceKeys.list())
 		const previousSelections = [...selectedLibraryInstances.value.values()]
@@ -175,7 +178,7 @@ const deleteMutation = useMutation({
 		queryClient.setQueryData(instanceKeys.list(), context?.previousInstances)
 		handleError(toError(error))
 	},
-	onSettled: async (deletedIds, _error, instanceIds, context) => {
+	onSettled: async (deletedIds, _error, { instanceIds }, context) => {
 		await queryClient.invalidateQueries({ queryKey: instanceKeys.list() })
 		const deleted = new Set(deletedIds ?? [])
 		const failed = new Set(instanceIds.filter((instanceId) => !deleted.has(instanceId)))
@@ -260,11 +263,13 @@ async function removeSelectedInstancesFromGroups() {
 	}
 }
 
-async function deleteSelectedInstances() {
+async function deleteSelectedInstances(deleteBackups: boolean) {
 	if (busy.value || selectedInstanceCount.value === 0) return
 
 	const deletedInstanceIds = new Set(
-		await deleteMutation.mutateAsync([...selectedInstanceIds.value]).catch(() => []),
+		await deleteMutation
+			.mutateAsync({ instanceIds: [...selectedInstanceIds.value], deleteBackups })
+			.catch(() => []),
 	)
 	setSelectedLibraryInstances(
 		[...selectedLibraryInstances.value.values()].filter(

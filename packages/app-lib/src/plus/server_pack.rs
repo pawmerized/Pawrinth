@@ -23,6 +23,8 @@ const COPIED_FOLDERS: [&str; 4] =
 const DEFAULT_MEMORY_MB: u32 = 4096;
 const MOJANG_MANIFEST: &str =
     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+const FORGE_FILES: &str =
+    "https://maven.minecraftforge.net/net/minecraftforge/forge";
 const MAX_METADATA_BYTES: u64 = 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -51,30 +53,34 @@ pub struct ServerPackReport {
     pub java_version: Option<u32>,
 }
 
+type Jar = zip::ZipArchive<std::io::BufReader<std::fs::File>>;
+
+fn open_jar(path: &Path) -> Option<Jar> {
+    let file = std::fs::File::open(path).ok()?;
+    zip::ZipArchive::new(std::io::BufReader::new(file)).ok()
+}
+
+fn read_json(jar: &mut Jar, name: &str) -> Option<serde_json::Value> {
+    let entry = jar.by_name(name).ok()?;
+    let mut text = String::new();
+    entry
+        .take(MAX_METADATA_BYTES)
+        .read_to_string(&mut text)
+        .ok()?;
+    serde_json::from_str(&text).ok()
+}
+
 /// Whether a Fabric or Quilt mod declares itself client-only. Forge and NeoForge
 /// metadata has no such field.
 fn declared_client_only(path: &Path) -> bool {
-    let Ok(file) = std::fs::File::open(path) else {
+    let Some(mut jar) = open_jar(path) else {
         return false;
     };
-    let Ok(mut archive) = zip::ZipArchive::new(std::io::BufReader::new(file))
-    else {
-        return false;
-    };
-    let mut read = |name: &str| -> Option<serde_json::Value> {
-        let entry = archive.by_name(name).ok()?;
-        let mut text = String::new();
-        entry
-            .take(MAX_METADATA_BYTES)
-            .read_to_string(&mut text)
-            .ok()?;
-        serde_json::from_str(&text).ok()
-    };
-    if let Some(fabric) = read("fabric.mod.json") {
+    if let Some(fabric) = read_json(&mut jar, "fabric.mod.json") {
         return fabric.get("environment").and_then(|value| value.as_str())
             == Some("client");
     }
-    read("quilt.mod.json")
+    read_json(&mut jar, "quilt.mod.json")
         .and_then(|quilt| {
             quilt
                 .pointer("/minecraft/environment")
@@ -111,6 +117,27 @@ fn bare_loader_version<'a>(version: &'a str, game_version: &str) -> &'a str {
     version
         .strip_prefix(&format!("{game_version}-"))
         .unwrap_or(version)
+}
+
+/// What Forge calls a build. Some for old Minecraft versions have one more part at the
+/// end, such as `1.7.10-10.13.4.1614-1.7.10`.
+fn forge_build(list: &str, game_version: &str, version: &str) -> String {
+    let usual = format!("{game_version}-{version}");
+    let longer = format!("{usual}-");
+    list.split("<version>")
+        .filter_map(|rest| rest.split("</version>").next())
+        .find(|build| *build == usual || build.starts_with(&longer))
+        .unwrap_or(&usual)
+        .to_string()
+}
+
+/// The server file an old Forge installer makes, which only its own details say. Newer
+/// installers don't have this.
+fn old_forge_server_file(installer: &Path) -> Option<String> {
+    read_json(&mut open_jar(installer)?, "install_profile.json")?
+        .pointer("/install/filePath")?
+        .as_str()
+        .map(str::to_string)
 }
 
 async fn get_json(url: &str) -> crate::Result<serde_json::Value> {
@@ -268,9 +295,17 @@ async fn loader_files(
         ModLoader::Forge | ModLoader::NeoForge => {
             let version = bare_loader_version(need_version()?, game_version);
             let url = match loader {
-                ModLoader::Forge => format!(
-                    "https://maven.minecraftforge.net/net/minecraftforge/forge/{game_version}-{version}/forge-{game_version}-{version}-installer.jar"
-                ),
+                ModLoader::Forge => {
+                    let list = REQWEST_CLIENT
+                        .get(format!("{FORGE_FILES}/maven-metadata.xml"))
+                        .send()
+                        .await?
+                        .error_for_status()?
+                        .text()
+                        .await?;
+                    let build = forge_build(&list, game_version, version);
+                    format!("{FORGE_FILES}/{build}/forge-{build}-installer.jar")
+                }
                 _ if game_version == "1.20.1" => format!(
                     "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-{version}/forge-1.20.1-{version}-installer.jar"
                 ),
@@ -278,7 +313,8 @@ async fn loader_files(
                     "https://maven.neoforged.net/releases/net/neoforged/neoforge/{version}/neoforge-{version}-installer.jar"
                 ),
             };
-            download(&url, &folder.join("installer.jar")).await?;
+            let installer = folder.join("installer.jar");
+            download(&url, &installer).await?;
             let install =
                 Some("java -jar installer.jar --installServer".to_string());
             Ok(if uses_run_scripts(game_version) {
@@ -288,11 +324,13 @@ async fn loader_files(
                     jvm_args_file: true,
                 }
             } else {
+                let server =
+                    old_forge_server_file(&installer).unwrap_or_else(|| {
+                        format!("forge-{game_version}-{version}.jar")
+                    });
                 Launch {
                     install,
-                    start: format!(
-                        "{java} -jar forge-{game_version}-{version}.jar nogui"
-                    ),
+                    start: format!("{java} -jar {server} nogui"),
                     jvm_args_file: false,
                 }
             })
@@ -673,6 +711,36 @@ mod tests {
         assert!(uses_run_scripts("26.3"));
         assert_eq!(bare_loader_version("1.20.1-47.2.0", "1.20.1"), "47.2.0");
         assert_eq!(bare_loader_version("47.2.0", "1.20.1"), "47.2.0");
+    }
+
+    #[test]
+    fn old_forge_builds_are_found_under_their_longer_names() {
+        let list = "<versions><version>1.20.1-47.2.0</version>
+            <version>1.7.10-10.13.4.1614-1.7.10</version>
+            <version>1.10-12.18.0.2000-1.10.0</version>
+            <version>1.7.10-10.13.4.16140</version></versions>";
+        let build = |game, version| forge_build(list, game, version);
+        assert_eq!(
+            build("1.7.10", "10.13.4.1614"),
+            "1.7.10-10.13.4.1614-1.7.10"
+        );
+        assert_eq!(build("1.10", "12.18.0.2000"), "1.10-12.18.0.2000-1.10.0");
+        assert_eq!(build("1.20.1", "47.2.0"), "1.20.1-47.2.0");
+        assert_eq!(build("1.20.1", "47.9.9"), "1.20.1-47.9.9");
+    }
+
+    #[test]
+    fn old_forge_installers_name_their_server_file() {
+        let old = jar(
+            "install_profile.json",
+            r#"{"install":{"filePath":"forge-1.7.10-universal.jar"}}"#,
+        );
+        let new = jar("install_profile.json", r#"{"spec":0,"version":"a"}"#);
+        assert_eq!(
+            old_forge_server_file(old.path()).as_deref(),
+            Some("forge-1.7.10-universal.jar")
+        );
+        assert_eq!(old_forge_server_file(new.path()), None);
     }
 
     #[test]

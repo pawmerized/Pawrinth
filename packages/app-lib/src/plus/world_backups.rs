@@ -16,10 +16,11 @@ use crate::State;
 use anyhow::bail;
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 const BACKUPS_FOLDER: &str = "world-backups";
 const SAVES_FOLDER: &str = "saves";
@@ -31,6 +32,8 @@ const BEFORE_RESTORE_SUFFIX: &str = "_before-restore";
 const KEEP_BEFORE_RESTORE: usize = 5;
 const CHECK_EVERY: Duration = Duration::from_secs(5 * 60);
 const FIRST_CHECK_AFTER: Duration = Duration::from_secs(60);
+/// A world that couldn't be backed up waits this long, because each try reads all of it.
+const TRY_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -117,7 +120,8 @@ fn backup_file_name(created: DateTime<Local>, kind: BackupKind) -> String {
 }
 
 fn parse_backup_name(name: &str) -> Option<(DateTime<Utc>, BackupKind)> {
-    let stem = name.strip_suffix(".zip")?;
+    // A second backup in the same second has " (2)" at the end.
+    let stem = name.strip_suffix(".zip")?.split(" (").next()?;
     let (time, kind) = if let Some(time) = stem.strip_suffix(MANUAL_SUFFIX) {
         (time, BackupKind::Manual)
     } else if let Some(time) = stem.strip_suffix(BEFORE_RESTORE_SUFFIX) {
@@ -125,7 +129,6 @@ fn parse_backup_name(name: &str) -> Option<(DateTime<Utc>, BackupKind)> {
     } else {
         (stem, BackupKind::Automatic)
     };
-    let time = time.split(" (").next()?;
     let local = NaiveDateTime::parse_from_str(time, TIME_FORMAT).ok()?;
     let created = Local.from_local_datetime(&local).earliest()?;
     Some((created.with_timezone(&Utc), kind))
@@ -187,14 +190,14 @@ fn lock_world(world_dir: &Path) -> crate::Result<fs::File> {
     }
 }
 
+/// `None` when part of the world couldn't be read, so there's no telling.
 fn newest_change(dir: &Path) -> Option<SystemTime> {
     let mut newest: Option<SystemTime> = None;
     let mut pending = vec![dir.to_path_buf()];
     while let Some(folder) = pending.pop() {
-        for entry in fs::read_dir(&folder).ok()?.flatten() {
-            let Ok(file_type) = entry.file_type() else {
-                continue;
-            };
+        for entry in fs::read_dir(&folder).ok()? {
+            let entry = entry.ok()?;
+            let file_type = entry.file_type().ok()?;
             if file_type.is_dir() {
                 pending.push(entry.path());
             } else if file_type.is_file() && entry.file_name() != LOCK_FILE {
@@ -537,8 +540,47 @@ pub async fn restore(
     .await?
 }
 
-/// Backs up every world of every instance whose schedule says it's due.
-async fn run_due(state: &State) -> crate::Result<()> {
+/// Removes all world backups of an instance that has been deleted.
+pub async fn delete_all(instance_id: &str) -> crate::Result<()> {
+    let state = State::get().await?;
+    let folder = instance_folder(instance_id);
+    let dir = backups_root(&state).join(plain_name(&folder)?);
+    if dir.is_dir() {
+        crate::util::io::remove_dir_all(&dir).await?;
+    }
+    Ok(())
+}
+
+/// Backs up a world, unless its last automatic backup is recent or it hasn't changed since.
+fn back_up_if_due(
+    world_dir: &Path,
+    world: &str,
+    dir: &Path,
+    interval: chrono::Duration,
+    keep: usize,
+) -> crate::Result<()> {
+    let last = list_backups(dir)
+        .into_iter()
+        .find(|backup| backup.kind == BackupKind::Automatic);
+    let due = last.is_none_or(|last| {
+        Utc::now() - last.created >= interval
+            && newest_change(world_dir)
+                .is_none_or(|time| DateTime::<Utc>::from(time) > last.created)
+    });
+    if due {
+        write_backup(world_dir, world, dir, BackupKind::Automatic)?;
+        prune(dir, keep);
+    }
+    Ok(())
+}
+
+/// Backs up every world of every instance whose schedule says it's due. `failed` has the
+/// backup folders of worlds where that last went wrong, and when. The first time is shown
+/// in the app.
+async fn run_due(
+    state: &State,
+    failed: &mut HashMap<PathBuf, Instant>,
+) -> crate::Result<()> {
     let settings = PlusSettings::read(&state.pool).await?;
     for (instance_id, schedule) in settings.world_backups.instances {
         if !schedule.enabled {
@@ -553,43 +595,39 @@ async fn run_due(state: &State) -> crate::Result<()> {
         let interval =
             chrono::Duration::hours(i64::from(schedule.interval_hours));
         let keep = schedule.keep as usize;
-        let result = tokio::task::spawn_blocking(move || {
-            for world in instance_worlds(&instance_path) {
-                let world_dir = instance_path.join(SAVES_FOLDER).join(&world);
-                let dir = root.join(&world);
-                let last = list_backups(&dir)
-                    .into_iter()
-                    .find(|backup| backup.kind == BackupKind::Automatic);
-                if let Some(last) = &last {
-                    if Utc::now() - last.created < interval {
-                        continue;
-                    }
-                    let changed =
-                        newest_change(&world_dir).is_some_and(|time| {
-                            DateTime::<Utc>::from(time) > last.created
-                        });
-                    if !changed {
-                        continue;
-                    }
-                }
-                match write_backup(
-                    &world_dir,
-                    &world,
-                    &dir,
-                    BackupKind::Automatic,
-                ) {
-                    Ok(_) => prune(&dir, keep),
-                    Err(error) => {
-                        tracing::info!(
-                            "Skipped backing up {world} for now: {error}"
-                        );
-                    }
-                }
+        for world in instance_worlds(&instance_path) {
+            let dir = root.join(&world);
+            if failed
+                .get(&dir)
+                .is_some_and(|at| at.elapsed() < TRY_AGAIN_AFTER)
+            {
+                continue;
             }
-        })
-        .await;
-        if let Err(error) = result {
-            tracing::warn!("World backups stopped early: {error}");
+            let world_dir = instance_path.join(SAVES_FOLDER).join(&world);
+            let (name, backup_dir) = (world.clone(), dir.clone());
+            let result = tokio::task::spawn_blocking(move || {
+                back_up_if_due(&world_dir, &name, &backup_dir, interval, keep)
+            })
+            .await
+            .map_err(crate::Error::from)
+            .flatten();
+            let Err(error) = result else {
+                failed.remove(&dir);
+                continue;
+            };
+            if matches!(
+                error.downcast_ref::<ErrorKind>(),
+                Some(ErrorKind::InputError(_))
+            ) {
+                tracing::info!("Skipped backing up {world} for now: {error}");
+            } else if failed.insert(dir, Instant::now()).is_none() {
+                crate::event::emit::emit_warning(&format!(
+                    "The world {world} couldn't be backed up automatically: {error}"
+                ))
+                .await?;
+            } else {
+                tracing::warn!("Still can't back up {world}: {error}");
+            }
         }
     }
     Ok(())
@@ -599,8 +637,9 @@ async fn run_due(state: &State) -> crate::Result<()> {
 pub(crate) fn start(state: &'static State) {
     tokio::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_AFTER).await;
+        let mut failed = HashMap::new();
         loop {
-            if let Err(error) = run_due(state).await {
+            if let Err(error) = run_due(state, &mut failed).await {
                 tracing::warn!("Couldn't check world backups: {error}");
             }
             tokio::time::sleep(CHECK_EVERY).await;
@@ -648,6 +687,56 @@ mod tests {
         }
         assert!(parse_backup_name("notes.txt").is_none());
         assert!(parse_backup_name("2024-01-01_10-00-00 (2).zip").is_some());
+    }
+
+    #[test]
+    fn backups_made_in_the_same_second_are_all_listed() {
+        let root = tempfile::tempdir().unwrap();
+        let world = make_world(root.path(), "Busy");
+        let dir = root.path().join("backups");
+        for kind in [BackupKind::Manual, BackupKind::BeforeRestore] {
+            for _ in 0..3 {
+                write_backup(&world, "Busy", &dir, kind).unwrap();
+            }
+            let listed = list_backups(&dir);
+            assert_eq!(
+                listed.iter().filter(|backup| backup.kind == kind).count(),
+                3
+            );
+        }
+    }
+
+    #[test]
+    fn a_world_is_backed_up_once_it_changes_or_cant_be_checked() {
+        let root = tempfile::tempdir().unwrap();
+        let world = make_world(root.path(), "Due");
+        let dir = root.path().join("backups");
+        let run = |hours| {
+            back_up_if_due(
+                &world,
+                "Due",
+                &dir,
+                chrono::Duration::hours(hours),
+                10,
+            )
+        };
+        run(1).unwrap();
+        run(1).unwrap();
+        assert_eq!(list_backups(&dir).len(), 1, "the last one is recent");
+
+        let later = SystemTime::now() + Duration::from_secs(60);
+        fs::File::options()
+            .write(true)
+            .open(world.join("level.dat"))
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        run(0).unwrap();
+        assert_eq!(list_backups(&dir).len(), 2, "it changed");
+
+        assert_eq!(newest_change(&root.path().join("missing")), None);
+        fs::remove_dir_all(&world).unwrap();
+        assert!(run(0).is_err(), "a world that can't be read says so");
     }
 
     #[test]

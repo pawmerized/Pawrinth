@@ -155,10 +155,7 @@ pub struct KeyOutcome {
     pub unusual_format: bool,
 }
 
-/// CurseForge's answer about the current key. An answer that couldn't be had isn't
-/// kept, so a network problem can't turn into a lasting verdict.
-/// What CurseForge last said about the key, and when. "Couldn't tell" is kept for a while too,
-/// so that while CurseForge is down every page doesn't wait for it again.
+/// What CurseForge last said about the key, and when.
 static VALIDITY: Mutex<Option<(Option<bool>, Instant)>> =
     Mutex::const_new(None);
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60);
@@ -262,7 +259,7 @@ fn as_validity(check: KeyCheck) -> Option<bool> {
     }
 }
 
-/// Asks CurseForge the first time, then remembers until the key changes.
+/// Asks CurseForge the first time, then remembers the answer.
 pub(super) async fn validity(key: &ApiKey) -> Option<bool> {
     let mut known = VALIDITY.lock().await;
     if let Some(answer) = remembered(*known, Instant::now()) {
@@ -273,15 +270,19 @@ pub(super) async fn validity(key: &ApiKey) -> Option<bool> {
     answer
 }
 
-/// A clear answer is kept until the key changes; "couldn't tell" only for a minute.
+/// "Valid" is kept until the key changes. "Rejected" and "couldn't tell" are only kept for a
+/// minute, so every page doesn't wait for CurseForge again but a passing block doesn't last:
+/// it answers those with the same status as a bad key.
 fn remembered(
     known: Option<(Option<bool>, Instant)>,
     now: Instant,
 ) -> Option<Option<bool>> {
     match known? {
-        (Some(valid), _) => Some(Some(valid)),
-        (None, at) if now.duration_since(at) < ASK_AGAIN_AFTER => Some(None),
-        (None, _) => None,
+        (Some(true), _) => Some(Some(true)),
+        (answer, at) if now.duration_since(at) < ASK_AGAIN_AFTER => {
+            Some(answer)
+        }
+        _ => None,
     }
 }
 
@@ -398,6 +399,11 @@ mod tests {
         );
         assert_eq!(remembered(Some((None, now)), now), Some(None));
         assert_eq!(remembered(Some((None, earlier)), now), None);
+        assert_eq!(
+            remembered(Some((Some(false), now)), now),
+            Some(Some(false))
+        );
+        assert_eq!(remembered(Some((Some(false), earlier)), now), None);
     }
 
     #[test]

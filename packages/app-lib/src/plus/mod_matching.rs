@@ -1651,14 +1651,26 @@ pub async fn switch_to_modrinth(
     .await?;
     crate::api::instance::remove_project(instance_id, relative_path).await?;
     cf::forget_origin(instance_id, relative_path, &state).await?;
-    match crate::api::instance::add_project_from_version(
-        instance_id,
-        version_id,
-        crate::util::fetch::DownloadReason::Standalone,
-        None,
-    )
-    .await
-    {
+    let added: crate::Result<String> = async {
+        let new_path = crate::api::instance::add_project_from_version(
+            instance_id,
+            version_id,
+            crate::util::fetch::DownloadReason::Standalone,
+            None,
+        )
+        .await?;
+        if file.enabled {
+            return Ok(new_path);
+        }
+        crate::api::instance::toggle_disable_project(
+            instance_id,
+            &new_path,
+            Some(false),
+        )
+        .await
+    }
+    .await;
+    match added {
         Ok(new_path) => Ok(SwitchReport {
             snapshot_id: snapshot,
             new_path,

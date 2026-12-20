@@ -7334,6 +7334,9 @@
   "plus.world-backups.delete": {
     "message": "Delete"
   },
+  "plus.world-backups.delete-with-instance": {
+    "message": "Also delete {count, plural, one {# world backup} other {# world backups}} ({size})"
+  },
   "plus.world-backups.delete.confirm": {
     "message": "Delete this backup? This can’t be undone."
   },
@@ -7348,6 +7351,9 @@
   },
   "plus.world-backups.keep-count": {
     "message": "{count, plural, one {# backup} other {# backups}}"
+  },
+  "plus.world-backups.kept-after-delete": {
+    "message": "Otherwise they stay as .zip files in the world-backups folder of Pawrinth’s data folder. Pawrinth won’t list them any more."
   },
   "plus.world-backups.kind.automatic": {
     "message": "Automatic"

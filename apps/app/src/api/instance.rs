@@ -548,8 +548,14 @@ fn edit_to_core(edit_instance: EditInstance) -> Result<CoreEditInstance> {
 }
 
 #[tauri::command]
-pub async fn instance_remove(instance_id: &str) -> Result<()> {
+pub async fn instance_remove(
+    instance_id: &str,
+    delete_backups: bool,
+) -> Result<()> {
     theseus::instance::remove(instance_id).await?;
+    if delete_backups {
+        theseus::plus::world_backups::delete_all(instance_id).await?;
+    }
     Ok(())
 }
 

@@ -38,6 +38,19 @@
 					</div>
 				</ScrollFade>
 			</div>
+
+			<div v-if="backups.count > 0" class="flex flex-col gap-1.5">
+				<Checkbox
+					v-model="deleteBackups"
+					:label="
+						formatMessage(messages.deleteBackups, {
+							count: backups.count,
+							size: formatBytes(backups.size, 1),
+						})
+					"
+				/>
+				<span class="text-sm text-secondary">{{ formatMessage(messages.keptBackups) }}</span>
+			</div>
 		</div>
 
 		<template #actions>
@@ -61,20 +74,24 @@ import {
 	Admonition,
 	Avatar,
 	Button,
+	Checkbox,
 	commonMessages,
 	defineMessages,
 	formatLoader,
 	NewModal,
 	ScrollFade,
+	useFormatBytes,
 	useVIntl,
 } from '@modrinth/ui'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { useInstanceLoader } from '@/features/plus-horizon/instance-loader'
 import { getInstanceIconUrl } from '@/helpers/instance'
+import { plus_world_backups_list } from '@/helpers/plus'
 import type { GameInstance } from '@/helpers/types'
 
 const { formatMessage } = useVIntl()
+const formatBytes = useFormatBytes()
 const loaderOf = useInstanceLoader()
 
 const messages = defineMessages({
@@ -112,6 +129,16 @@ const messages = defineMessages({
 		id: 'app.instance.confirm-delete.bulk-delete-button',
 		defaultMessage: 'Delete {count} instances',
 	},
+	deleteBackups: {
+		id: 'plus.world-backups.delete-with-instance',
+		defaultMessage:
+			'Also delete {count, plural, one {# world backup} other {# world backups}} ({size})',
+	},
+	keptBackups: {
+		id: 'plus.world-backups.kept-after-delete',
+		defaultMessage:
+			'Otherwise they stay as .zip files in the world-backups folder of Pawrinth’s data folder. Pawrinth won’t list them any more.',
+	},
 })
 
 const props = withDefaults(defineProps<{ instances?: GameInstance[] }>(), {
@@ -121,8 +148,12 @@ const instances = computed(() => props.instances)
 const count = computed(() => instances.value.length || 1)
 
 const emit = defineEmits<{
-	(e: 'delete'): void
+	(e: 'delete', deleteBackups: boolean): void
 }>()
+
+const deleteBackups = ref(false)
+const backups = ref({ count: 0, size: 0 })
+let timesShown = 0
 
 const modal = ref<InstanceType<typeof NewModal>>()
 const modalHeader = computed(() =>
@@ -141,13 +172,27 @@ const deleteButtonLabel = computed(() =>
 		: formatMessage(messages.bulkDeleteButton, { count: count.value }),
 )
 
-function show() {
+async function show() {
+	const shown = ++timesShown
+	deleteBackups.value = false
+	backups.value = { count: 0, size: 0 }
 	modal.value?.show()
+	// The instances often change right before this opens.
+	await nextTick()
+	const lists = await Promise.all(
+		instances.value.map(({ id }) => plus_world_backups_list(id).catch(() => null)),
+	)
+	if (shown !== timesShown) return
+	const found = lists.flatMap((list) => list?.worlds.flatMap((world) => world.backups) ?? [])
+	backups.value = {
+		count: found.length,
+		size: found.reduce((total, backup) => total + backup.size, 0),
+	}
 }
 
 function confirm() {
 	modal.value?.hide()
-	emit('delete')
+	emit('delete', deleteBackups.value)
 }
 
 defineExpose({

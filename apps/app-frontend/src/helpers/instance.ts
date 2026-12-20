@@ -23,8 +23,9 @@ export function getInstanceIconUrl(iconPath: string | null | undefined): string 
 	return convertFileSrc(iconPath)
 }
 
-export async function remove(instanceId: string): Promise<void> {
-	return await invoke('plugin:instance|instance_remove', { instanceId })
+/** Deletes an instance. Its world backups stay unless `deleteBackups` is set. */
+export async function remove(instanceId: string, deleteBackups: boolean): Promise<void> {
+	return await invoke('plugin:instance|instance_remove', { instanceId, deleteBackups })
 }
 
 export async function get(instanceId: string): Promise<GameInstance | null> {

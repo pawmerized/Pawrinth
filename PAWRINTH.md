@@ -87,7 +87,7 @@ Mods, resource packs, shaders and data packs can be copied from an instance's co
 
 ## Server packs
 
-Make a server pack, in an instance's ⋯ menu, builds a new folder named after the instance in a folder you choose (`packages/app-lib/src/plus/server_pack.rs`). It has the enabled mods, `config`, `defaultconfigs`, `kubejs` and `scripts`, the loader's server and `start.bat` and `start.sh` with the instance's memory. A mod is left out only when something says it only works in the client: `"environment": "client"` in its `fabric.mod.json` or `quilt.mod.json`, Modrinth saying servers are unsupported, or CurseForge tagging the file Client without Server. Every other mod stays, and `README.txt` lists what was left out. The server comes from Mojang for vanilla, Fabric's server launcher, or the Quilt, Forge or NeoForge installer, which the start script runs once before the first start. Everything is downloaded over HTTPS, and a failed build removes its folder. The Minecraft EULA isn't accepted for anyone; the server asks on its first start.
+Make a server pack, in an instance's ⋯ menu, builds a new folder named after the instance in a folder you choose (`packages/app-lib/src/plus/server_pack.rs`). It has the enabled mods, `config`, `defaultconfigs`, `kubejs` and `scripts`, the loader's server and `start.bat` and `start.sh` with the instance's memory. A mod is left out only when something says it only works in the client: `"environment": "client"` in its `fabric.mod.json` or `quilt.mod.json`, Modrinth saying servers are unsupported, or CurseForge tagging the file Client without Server. Every other mod stays, and `README.txt` lists what was left out. The server comes from Mojang for vanilla, Fabric's server launcher, or the Quilt, Forge or NeoForge installer, which the start script runs once before the first start. Forge's own version list says where an installer is, because builds for old Minecraft versions have longer names. Everything is downloaded over HTTPS, and a failed build removes its folder. The Minecraft EULA isn't accepted for anyone; the server asks on its first start.
 
 ## Importing a .zip
 
@@ -125,9 +125,10 @@ A pack's recommended memory becomes its instance's memory (`packages/app-lib/src
 
 The Worlds tab's World backups window schedules backups for one instance, every hour, 6 hours, day or week, keeping 3 to 50 automatic backups per world (`packages/app-lib/src/plus/world_backups.rs`). Backups are zips of the whole world folder, every dimension included, in `world-backups/<instance>/<world>/` beside the instances, apart from content rollback and Minecraft's own `backups` folder.
 
-- **When.** Schedules are checked a minute after Pawrinth starts and every five minutes after that, so a backup missed while Pawrinth was closed happens soon after it opens. A world is only backed up again once something in it has changed, and never while Minecraft has it open, using Minecraft's own `session.lock`.
+- **When.** Schedules are checked a minute after Pawrinth starts and every five minutes after that, so a backup missed while Pawrinth was closed happens soon after it opens. A world is only backed up again once something in it has changed, and never while Minecraft has it open, using Minecraft's own `session.lock`. If a world can't be backed up for any other reason, Pawrinth says so once and tries again every hour.
 - **Keeping.** The oldest automatic backups beyond the chosen number are removed. Backups made with Back up now are never removed automatically, and the five newest backups made before restores are kept.
 - **Restoring** needs the instance to be closed and asks first. The world as it is now is backed up, the backup is unpacked beside it with every path checked, and only then do the folders swap. If anything fails, the world is left as it was. A deleted world's backups are still listed, and restoring one brings it back.
+- **Deleting an instance** keeps its backups on disk unless the box in the delete window is ticked. Pawrinth doesn't list them after that.
 
 ## Horizon
 

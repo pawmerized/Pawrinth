@@ -305,8 +305,8 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// Downloads a pack's version for this instance, checks it, and installs it in place of
-/// any older version of the same pack, which is removed only once the new one is in.
-/// Returns the installed file's name.
+/// any older version of the same pack, which is removed only once the new one is in. A pack
+/// that was turned off stays off. Returns the installed file's name.
 pub async fn install(
     instance_id: &str,
     kind: PackKind,
@@ -361,6 +361,16 @@ pub async fn install(
         Some(kind.project_type()),
     )
     .await?;
+    let was_off = !older.is_empty()
+        && older.iter().all(|name| name.ends_with(".disabled"));
+    if was_off {
+        crate::api::instance::toggle_disable_project(
+            instance_id,
+            &added,
+            Some(false),
+        )
+        .await?;
+    }
     for name in older {
         let path = format!("{}/{name}", kind.folder());
         if path.trim_end_matches(".disabled")
