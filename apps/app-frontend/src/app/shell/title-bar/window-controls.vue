@@ -39,7 +39,6 @@
 import { MaximizeIcon, MinimizeIcon, RestoreIcon, XIcon } from '@modrinth/assets'
 import { IconButton } from '@modrinth/ui'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { saveWindowState, StateFlags } from '@tauri-apps/plugin-window-state'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { useAppSettings } from '@/composables/use-app-settings.ts'
@@ -107,10 +106,9 @@ onUnmounted(() => {
 	document.documentElement.style.removeProperty('--window-controls-width')
 })
 
-const handleClose = async () => {
-	await saveWindowState(StateFlags.ALL)
-	await getCurrentWindow().close()
-}
+// Saving window positions from here deadlocks with a window being created: the plugin holds its
+// lock while it waits for the main thread. It already saves them by itself on exit.
+const handleClose = () => getCurrentWindow().close()
 </script>
 <style scoped>
 .close-button:hover {

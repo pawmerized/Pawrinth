@@ -54,7 +54,6 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { type } from '@tauri-apps/plugin-os'
-import { saveWindowState, StateFlags } from '@tauri-apps/plugin-window-state'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
@@ -741,10 +740,8 @@ traceStartupStep('Initialize backend state', () => initialize_state(appEventChan
 		error.showError(err, null, false, 'state_init')
 	})
 
-const handleClose = async () => {
-	await saveWindowState(StateFlags.ALL)
-	await getCurrentWindow().close()
-}
+// The window-state plugin saves window positions on exit; see window-controls.vue.
+const handleClose = () => getCurrentWindow().close()
 
 const queryClient = useQueryClient()
 
