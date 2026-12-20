@@ -435,13 +435,9 @@ async fn plan_file(
         return Some(as_file(CopyStatus::CurseforgeUnavailable));
     }
     let project = cf::project(project_id).await.ok();
-    // Only CurseForge's website offers it, so the file itself is copied.
-    if project
+    let blocked = project
         .as_ref()
-        .is_some_and(|project| project.allow_mod_distribution != Some(true))
-    {
-        return Some(as_file(CopyStatus::NoVersion));
-    }
+        .is_some_and(|project| project.allow_mod_distribution != Some(true));
     let name =
         project.map_or_else(|| file.file_name.clone(), |project| project.name);
     let options =
@@ -452,23 +448,31 @@ async fn plan_file(
         options.files.iter().any(|option| option.file.id == file_id)
     });
     let other = options.and_then(|options| options.recommended_file_id);
-    Some(match (same, other) {
-        (true, _) => (
-            item(name, CopyStatus::SameVersion),
-            Step::Curseforge {
-                project_id,
-                file_id,
-            },
-        ),
-        (false, Some(other)) => (
-            item(name, CopyStatus::OtherVersion),
-            Step::Curseforge {
-                project_id,
-                file_id: other,
-            },
-        ),
-        (false, None) => (item(name, CopyStatus::NoVersion), Step::Nothing),
-    })
+    let (status, file_id) = match (same, other) {
+        (true, _) => (CopyStatus::SameVersion, file_id),
+        (false, Some(other)) => (CopyStatus::OtherVersion, other),
+        (false, None) if blocked => {
+            return Some(as_file(CopyStatus::NoVersion));
+        }
+        (false, None) => {
+            return Some((item(name, CopyStatus::NoVersion), Step::Nothing));
+        }
+    };
+    // Only CurseForge's website offers it, so the file itself is copied.
+    if blocked
+        && !cf::plan_install(&known.target_id, project_id, file_id, None)
+            .await
+            .is_ok_and(|plan| plan.can_download)
+    {
+        return Some(as_file(CopyStatus::NoVersion));
+    }
+    Some((
+        item(name, status),
+        Step::Curseforge {
+            project_id,
+            file_id,
+        },
+    ))
 }
 
 /// What copying these files to another instance would do. Nothing is changed.

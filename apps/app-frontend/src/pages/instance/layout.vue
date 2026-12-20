@@ -983,6 +983,8 @@ useAppEvent('process', (event) => {
 	} else if (event.event === 'launched') {
 		queryClient.setQueryData(instanceKeys.processes(event.instance_id), [true])
 	}
+	// A fetch that started before this event would bring the old state back.
+	void queryClient.invalidateQueries({ queryKey: instanceKeys.processes(event.instance_id) })
 })
 
 const icon = computed(() => getInstanceIconUrl(instance.value?.icon_path))

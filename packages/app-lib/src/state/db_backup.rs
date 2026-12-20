@@ -4,7 +4,7 @@ use sqlx::{ConnectOptions, Connection};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const CURRENT_APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const CURRENT_APP_VERSION: &str = env!("PAWRINTH_VERSION");
 
 pub(crate) async fn maybe_backup_existing_app_db(
     db_path: &Path,

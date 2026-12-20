@@ -12,7 +12,22 @@ fn main() {
     println!("cargo::rerun-if-changed=java/gradle.properties");
 
     set_env();
+    set_version();
     build_java_jars();
+}
+
+/// This crate's own version is always `1.0.0-local`. The app's is in the frontend's
+/// package.json, where the release workflow puts it.
+fn set_version() {
+    let package = "../../apps/app-frontend/package.json";
+    println!("cargo::rerun-if-changed={package}");
+    let contents = fs::read_to_string(package).unwrap();
+    let version = contents
+        .split_once("\"version\": \"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(version, _)| version)
+        .expect("apps/app-frontend/package.json has a version");
+    println!("cargo::rustc-env=PAWRINTH_VERSION={version}");
 }
 
 fn set_env() {

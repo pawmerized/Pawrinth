@@ -34,7 +34,7 @@ const messages = defineMessages({
 	on_website: {
 		id: 'plus.mod-library.skip.on-website',
 		defaultMessage:
-			"{name}: its author only allows downloads from CurseForge's website, so the library can't add it",
+			"{name}: only CurseForge's website offers this file, so the library can't add it",
 	},
 	failed: { id: 'plus.mod-library.skip.failed', defaultMessage: '{name}: {detail}' },
 })

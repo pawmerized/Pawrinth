@@ -79,7 +79,7 @@ const messages = defineMessages({
 	installed: { id: 'plus.curseforge.installed', defaultMessage: 'Installed' },
 	notDistributableHeader: {
 		id: 'plus.curseforge.project.not-distributable.header',
-		defaultMessage: 'Download on CurseForge',
+		defaultMessage: 'Its author keeps this off other apps',
 	},
 	notDistributable: {
 		id: 'plus.curseforge.project.not-distributable',
@@ -89,7 +89,7 @@ const messages = defineMessages({
 	websiteOnly: {
 		id: 'plus.curseforge.project.website-only',
 		defaultMessage:
-			"This project's author only allows downloads from CurseForge's website. Installing opens its download page, and Pawrinth adds the file once your browser has saved it.",
+			"Pawrinth downloads it from Modrinth or the author's GitHub when the same file is there. Otherwise, installing opens CurseForge's download page and adds the file once your browser has saved it.",
 	},
 	unsupportedHeader: {
 		id: 'plus.curseforge.project.unsupported.header',

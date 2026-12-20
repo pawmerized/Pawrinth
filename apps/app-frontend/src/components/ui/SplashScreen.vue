@@ -7,6 +7,7 @@
 				<span v-if="message" class="text-secondary">{{ message }}</span>
 			</div>
 			<div class="gradient-bg" data-tauri-drag-region></div>
+			<WinterScene class="winter-scene" />
 			<div class="base-bg"></div>
 		</div>
 	</Transition>
@@ -20,6 +21,7 @@ import ProgressBar from '@/components/ui/ProgressBar.vue'
 import { useAppEvent } from '@/composables/use-app-event'
 import { useTheme } from '@/composables/use-theme.ts'
 import PawrinthLogo from '@/features/plus-logos/pawrinth-logo.vue'
+import WinterScene from '@/features/plus-winter/winter-scene.vue'
 import { debugStartup } from '@/helpers/startup-debug'
 
 const theme = useTheme()
@@ -149,6 +151,10 @@ useAppEvent('loading', (e) => {
 	background:
 		linear-gradient(180deg, var(--splash-tint-top) 0%, var(--splash-tint-bottom) 97.29%),
 		linear-gradient(0deg, var(--splash-overlay), var(--splash-overlay));
+	z-index: 9997;
+}
+
+.winter-scene {
 	z-index: 9997;
 }
 

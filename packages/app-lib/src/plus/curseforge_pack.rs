@@ -2,10 +2,11 @@
 //! download addresses and checksums, then installs through the same jobs as a Modrinth
 //! pack, with the same progress, pausing, cancelling, retrying and rollback.
 //!
-//! Files whose authors don't allow downloads through other apps are never fetched
-//! another way. They're reported before anything is installed, and a pack is only
-//! installed without them when someone chooses to.
+//! Files that CurseForge only offers on its website come from where their authors also
+//! publish them (`author_downloads`). The ones found nowhere are reported before anything
+//! is installed, and a pack is only installed without them when someone chooses to.
 
+use super::author_downloads;
 use super::curseforge::{
     self as api, Compatibility, FileOption, Project, ProjectFile,
 };
@@ -512,7 +513,7 @@ async fn resolve_files(
         }
     }
     let file_ids: Vec<u64> = wanted.iter().map(|entry| entry.file_id).collect();
-    let files: HashMap<u64, ProjectFile> =
+    let mut files: HashMap<u64, ProjectFile> =
         api::fetch_files_by_id(&file_ids, state)
             .await?
             .into_iter()
@@ -532,6 +533,19 @@ async fn resolve_files(
             .map(|project| (project.id, project))
             .collect();
     let (kinds, _) = api::class_kinds(state).await?;
+    let elsewhere: Vec<(&Project, &ProjectFile)> = files
+        .values()
+        .filter_map(|file| Some((projects.get(&file.mod_id)?, file)))
+        .filter(|(project, file)| {
+            api::website_only(project, file) || api::archived(file)
+        })
+        .collect();
+    for (file_id, url) in author_downloads::find(&elsewhere, state).await {
+        if let Some(file) = files.get_mut(&file_id) {
+            file.author_url = Some(url);
+            file.is_available = Some(true);
+        }
+    }
 
     let mut resolved = Resolved {
         files: Vec::new(),
@@ -582,14 +596,18 @@ async fn resolve_files(
                 .push(missing(MissingReason::NotDistributable));
             continue;
         }
-        let url = file.download_url.clone().unwrap_or_default();
+        let url = file
+            .author_url
+            .clone()
+            .or_else(|| file.download_url.clone())
+            .unwrap_or_default();
         let sha1 = file
             .hashes
             .iter()
             .find(|hash| hash.algo == api::HASH_SHA1)
             .map(|hash| hash.value.to_ascii_lowercase());
         let (true, Some(sha1), true) = (
-            api::is_curseforge_host(&url),
+            is_pack_file_host(&url),
             sha1,
             path_util::is_safe_file_name(&file.file_name),
         ) else {
@@ -1289,6 +1307,10 @@ pub async fn installed_packs() -> crate::Result<Vec<PackInfo>> {
     Ok(packs)
 }
 
+fn is_pack_file_host(url: &str) -> bool {
+    api::is_curseforge_host(url) || author_downloads::is_author_download(url)
+}
+
 /// Downloads one file of a converted CurseForge pack. CurseForge publishes SHA-1
 /// checksums rather than SHA-512, so the download is checked against that before
 /// it's kept in the content store.
@@ -1298,10 +1320,7 @@ pub(crate) async fn fetch_pack_file(
     sha1: &str,
     progress: Option<&mut FetchProgressFn<'_>>,
 ) -> crate::Result<DownloadedFile> {
-    let Some(url) = mirrors
-        .iter()
-        .copied()
-        .find(|url| api::is_curseforge_host(url))
+    let Some(url) = mirrors.iter().copied().find(|url| is_pack_file_host(url))
     else {
         bail!(ErrorKind::InputError(
             "a file in this pack has no SHA-512 checksum".to_string()

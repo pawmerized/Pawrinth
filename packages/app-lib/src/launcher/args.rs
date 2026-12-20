@@ -209,7 +209,7 @@ fn parse_jvm_argument(
         )
         .replace("${classpath_separator}", classpath_separator(java_arch))
         .replace("${launcher_name}", "theseus")
-        .replace("${launcher_version}", env!("CARGO_PKG_VERSION"))
+        .replace("${launcher_version}", env!("PAWRINTH_VERSION"))
         .replace("${version_name}", version_name))
 }
 

@@ -2,6 +2,7 @@
 //! stored: the only thing kept is which project and file an installed file came
 //! from, which update checks and rollback need.
 
+use super::author_downloads;
 use super::curseforge_key::{self as key_store, ApiKey};
 #[cfg(debug_assertions)]
 use super::curseforge_samples as samples;
@@ -147,6 +148,11 @@ pub struct ProjectFile {
     pub dependencies: Vec<FileDependency>,
     pub hashes: Vec<FileHash>,
     pub is_available: Option<bool>,
+    pub file_status: Option<u32>,
+    /// Where the author publishes this very file outside CurseForge. Only looked up for
+    /// files that are otherwise `website_only`, and for a pack's `archived` ones.
+    #[serde(skip)]
+    pub author_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -939,15 +945,37 @@ pub struct InstallPlan {
 }
 
 pub(super) fn can_download(project: &Project, file: &ProjectFile) -> bool {
-    project.allow_mod_distribution == Some(true)
-        && file.is_available != Some(false)
-        && file.download_url.is_some()
+    file.is_available != Some(false)
+        && (file.author_url.is_some()
+            || project.allow_mod_distribution == Some(true)
+                && file.download_url.is_some())
 }
 
 /// A file CurseForge still offers, but only on its website, usually because its author
 /// doesn't allow downloads through other apps.
 pub(super) fn website_only(project: &Project, file: &ProjectFile) -> bool {
     !can_download(project, file) && file.is_available != Some(false)
+}
+
+/// A file its author put away. CurseForge also withdraws files it rejected, deleted or
+/// found malware in, and those must never be fetched from anywhere else.
+pub(super) fn archived(file: &ProjectFile) -> bool {
+    const ARCHIVED: u32 = 8;
+    file.is_available == Some(false) && file.file_status == Some(ARCHIVED)
+}
+
+/// Looks for a file CurseForge only offers on its website where its author publishes it,
+/// so it can be downloaded after all.
+async fn find_author_copy(
+    project: &Project,
+    file: &mut ProjectFile,
+    state: &State,
+) {
+    if website_only(project, file) {
+        file.author_url = author_downloads::find(&[(project, file)], state)
+            .await
+            .remove(&file.id);
+    }
 }
 
 fn newest_file<'a>(
@@ -1141,8 +1169,9 @@ async fn plan_dependency(
         state,
     )
     .await?;
-    let Some(file) =
+    let Some(mut file) =
         newest_file(&files, project_type, &target.game_version, target.loader)
+            .cloned()
     else {
         return Ok(PlannedDependency {
             project_id,
@@ -1156,13 +1185,14 @@ async fn plan_dependency(
             )),
         });
     };
-    if !can_download(&project, file) {
+    find_author_copy(&project, &mut file, state).await;
+    if !can_download(&project, &file) {
         return Ok(PlannedDependency {
             project_id,
             name,
             website_url,
             status: DependencyStatus::OnWebsite,
-            file: Some(file.clone()),
+            file: Some(file),
             reason: Some(
                 "its author only allows downloads from CurseForge's website"
                     .to_string(),
@@ -1174,7 +1204,7 @@ async fn plan_dependency(
         name,
         website_url,
         status: DependencyStatus::WillInstall,
-        file: Some(file.clone()),
+        file: Some(file),
         reason: None,
     })
 }
@@ -1243,7 +1273,8 @@ pub async fn plan_install(
     let state = State::get().await?;
     let target = target_instance(instance_id, loader_override).await?;
     let project = fetch_project(project_id, &state).await?;
-    let file = fetch_file(project_id, file_id, &state).await?;
+    let mut file = fetch_file(project_id, file_id, &state).await?;
+    find_author_copy(&project, &mut file, &state).await;
     let project_type = project_type_of(&project, &state).await?;
     let compatibility = evaluate_compatibility(
         &file,
@@ -1346,9 +1377,13 @@ async fn install_file(
             project.name
         )));
     }
-    let url = file.download_url.as_deref().unwrap_or_default();
-    let access = require_access().await?;
-    let bytes = send_get(url, &access, state).await?;
+    let bytes = match &file.author_url {
+        Some(url) => author_downloads::download(url, state).await?,
+        None => {
+            let url = file.download_url.as_deref().unwrap_or_default();
+            send_get(url, &require_access().await?, state).await?
+        }
+    };
     install_bytes(instance_id, project, file, &bytes, previous_path, state)
         .await
 }
@@ -1637,7 +1672,7 @@ pub async fn install_downloaded(
         Some(path),
     )
     .await?;
-    super::curseforge_pack::found_missing(instance_id, file_id).await
+    Ok(())
 }
 
 /// The newest copy of a file in the Downloads folder with the right size, under its
@@ -1795,6 +1830,7 @@ async fn install_from(
         }
     };
     report.installed.push(plan.project.name.clone());
+    super::curseforge_pack::found_missing(instance_id, file_id).await?;
     crate::event::emit::emit_instance(
         instance_id,
         crate::event::InstancePayloadType::Edited,
@@ -1850,22 +1886,24 @@ pub async fn check_updates(
             &state,
         )
         .await?;
-        let Some(file) = newest_file(
+        let Some(mut file) = newest_file(
             &files,
             entry.project_type,
             &target.game_version,
             target.loader,
-        ) else {
+        )
+        .cloned() else {
             continue;
         };
         if file.id != current_file_id {
+            find_author_copy(&project, &mut file, &state).await;
             updates.push(AvailableUpdate {
                 relative_path: entry.relative_path.clone(),
-                can_download: can_download(&project, file),
+                can_download: can_download(&project, &file),
                 project,
                 current_file_name: entry.file_name.clone(),
                 current_file_id,
-                file: file.clone(),
+                file,
             });
         }
     }
@@ -1918,16 +1956,19 @@ async fn installed_file(
     )
     .await
     .unwrap_or_default();
-    installed.update =
+    let newer =
         newest_file(&files, project_type, &target.game_version, target.loader)
             .filter(|newest| {
                 newest.id != file_id
-                    && can_download(&project, newest)
                     && installed.current_file.as_ref().is_none_or(|current| {
                         newest.file_date > current.file_date
                     })
             })
             .cloned();
+    if let Some(mut newest) = newer {
+        find_author_copy(&project, &mut newest, state).await;
+        installed.update = can_download(&project, &newest).then_some(newest);
+    }
     installed.project = Some(project);
     installed
 }
@@ -2029,7 +2070,7 @@ async fn apply_selections(
     for selection in selections {
         let result: crate::Result<()> = async {
             let project = fetch_project(selection.project_id, &state).await?;
-            let file =
+            let mut file =
                 fetch_file(selection.project_id, selection.file_id, &state)
                     .await?;
             let previous = Some(selection.relative_path.as_str());
@@ -2047,6 +2088,7 @@ async fn apply_selections(
                     .await?;
                 }
                 None => {
+                    find_author_copy(&project, &mut file, &state).await;
                     install_file(
                         instance_id,
                         &project,
@@ -2226,6 +2268,15 @@ mod tests {
                 ..Project::default()
             };
             assert!(!can_download(&denied, &downloadable));
+
+            let mut elsewhere = file(&[]);
+            elsewhere.author_url = Some(
+                "https://cdn.modrinth.com/data/a/versions/b/c.jar".to_string(),
+            );
+            assert!(can_download(&denied, &elsewhere));
+            assert!(!website_only(&denied, &elsewhere));
+            elsewhere.is_available = Some(false);
+            assert!(!can_download(&denied, &elsewhere));
         }
     }
 
@@ -2470,6 +2521,13 @@ mod tests {
         let mut withdrawn = file(&[]);
         withdrawn.is_available = Some(false);
         assert!(!website_only(&opted_out, &withdrawn));
+        assert!(!archived(&withdrawn));
+        for (status, expected) in
+            [(5, false), (6, false), (7, false), (8, true)]
+        {
+            withdrawn.file_status = Some(status);
+            assert_eq!(archived(&withdrawn), expected, "{status}");
+        }
         assert_eq!(
             serde_json::to_string(&DependencyStatus::OnWebsite).unwrap(),
             r#""on_website""#

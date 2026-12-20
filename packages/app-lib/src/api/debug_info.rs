@@ -366,7 +366,7 @@ fn environment_entry(
 ) -> crate::Result<ExportEntry> {
     let mut environment = serde_json::json!({
         "exported_at": chrono::Utc::now(),
-        "app_version": env!("CARGO_PKG_VERSION"),
+        "app_version": env!("PAWRINTH_VERSION"),
         "os": std::env::consts::OS,
         "os_version": sysinfo::System::long_os_version(),
         "kernel_version": sysinfo::System::kernel_version(),

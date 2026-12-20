@@ -91,8 +91,7 @@ async fn record_current_app_version(pool: &Pool<Sqlite>) -> crate::Result<()> {
         })
         .is_some_and(|version| version >= (0, 20));
 
-    if env!("CARGO_PKG_VERSION").starts_with("0.20.")
-        && already_used_sync_update
+    if env!("PAWRINTH_VERSION").starts_with("0.20.") && already_used_sync_update
     {
         let mut settings = super::Settings::get(pool).await?;
         if settings.pending_update_toast_for_version.is_some() {
@@ -109,7 +108,7 @@ async fn record_current_app_version(pool: &Pool<Sqlite>) -> crate::Result<()> {
 			value = excluded.value,
 			updated_at = excluded.updated_at
 		",
-        env!("CARGO_PKG_VERSION"),
+        env!("PAWRINTH_VERSION"),
     )
     .execute(pool)
     .await?;

@@ -30,6 +30,7 @@ export const LIGHT_STARTER: ThemePalette = {
 }
 
 export const WINTER_THEME_ID = 'preset:winter'
+export const SNOW_DAY_THEME_ID = 'preset:snow-day'
 
 export const THEME_PRESETS: CustomTheme[] = [
 	{
@@ -48,6 +49,24 @@ export const THEME_PRESETS: CustomTheme[] = [
 			textMuted: '#a6bfc7',
 			accent: '#9adcf2',
 			selection: '#e8636c',
+		},
+	},
+	{
+		id: SNOW_DAY_THEME_ID,
+		name: 'Snow Day',
+		base: 'light',
+		palette: {
+			background: '#e6f1f7',
+			panel: '#f0f7fb',
+			surface: '#f7fbfd',
+			raised: '#ffffff',
+			sidebar: '#f4fafd',
+			button: '#ffffff',
+			border: '#c3d9e4',
+			text: '#122a35',
+			textMuted: '#3f5a66',
+			accent: '#1c6b8a',
+			selection: '#c23b43',
 		},
 	},
 	{

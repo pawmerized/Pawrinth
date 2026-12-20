@@ -111,7 +111,12 @@ export function resolveLogo(value: unknown): LogoId {
 	return isLogoId(value) ? value : 'paw'
 }
 
-function runsPath(grid: readonly string[], matches: (cell: string) => boolean): string {
+/** The cells of a pixel grid that match, drawn as one path. */
+export function runsPath(
+	grid: readonly string[],
+	matches: (cell: string) => boolean,
+	cell = CELL,
+): string {
 	let d = ''
 	grid.forEach((row, y) => {
 		let x = 0
@@ -122,7 +127,7 @@ function runsPath(grid: readonly string[], matches: (cell: string) => boolean): 
 			}
 			const start = x
 			while (x < row.length && matches(row[x])) x++
-			d += `M${start * CELL} ${y * CELL}h${(x - start) * CELL}v${CELL}h${(start - x) * CELL}Z`
+			d += `M${start * cell} ${y * cell}h${(x - start) * cell}v${cell}h${(start - x) * cell}Z`
 		}
 	})
 	return d

@@ -25,7 +25,10 @@ const { formatMessage } = useVIntl()
 const messages = defineMessages({
 	goBack: { id: 'app.navigation.go-back', defaultMessage: 'Go back' },
 	goForward: { id: 'app.navigation.go-forward', defaultMessage: 'Go forward' },
-	nextImage: { id: 'app.navigation.next-image', defaultMessage: 'Next image' },
+	toggleSidebar: {
+		id: 'plus.title-bar.toggle-sidebar',
+		defaultMessage: 'Show or hide the sidebar',
+	},
 })
 </script>
 
@@ -68,7 +71,7 @@ const messages = defineMessages({
 			<IconButton
 				v-if="showSidebarToggle"
 				:type="sidebarToggled ? 'base' : 'quiet'"
-				:label="formatMessage(messages.nextImage)"
+				:label="formatMessage(messages.toggleSidebar)"
 				class="mr-3 transition-transform"
 				:class="{ 'rotate-180': !sidebarToggled }"
 				@click="emit('toggle-sidebar')"

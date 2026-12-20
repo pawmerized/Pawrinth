@@ -213,6 +213,8 @@ pub(crate) fn files(project_id: u64) -> crate::Result<Vec<ProjectFile>> {
                 dependencies: dependencies.clone(),
                 hashes: Vec::new(),
                 is_available: Some(true),
+                file_status: None,
+                author_url: None,
             }
         })
         .collect())

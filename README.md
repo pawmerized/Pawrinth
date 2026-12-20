@@ -1,5 +1,5 @@
 <p align="center">
-	<img src=".github/assets/pawrinth-banner.png" alt="Pawrinth, a Minecraft launcher for Modrinth and CurseForge" width="100%">
+	<img src=".github/assets/pawrinth-banner-winter.png" alt="Pawrinth, a Minecraft launcher for Modrinth, CurseForge and Technic" width="100%">
 </p>
 
 <p align="center">
@@ -10,52 +10,97 @@
 	<a href="https://discord.gg/HDVG4TmuB7"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=1a1d22"></a>
 </p>
 
+<h3 align="center">
+	<a href="https://github.com/pawmerized/Pawrinth/releases/latest/download/Pawrinth-Setup.exe">Download for Windows</a>
+</h3>
+
 <p align="center">
-	<a href="https://github.com/pawmerized/Pawrinth/releases/latest/download/Pawrinth-Setup.exe"><b>Download for Windows</b></a>
+	<a href="#whats-new-in-030">What's new</a>
 	&nbsp;·&nbsp;
-	<a href="https://github.com/pawmerized/Pawrinth/releases">Release notes</a>
+	<a href="#features">Features</a>
 	&nbsp;·&nbsp;
-	<a href="https://discord.gg/HDVG4TmuB7">Discord server</a>
+	<a href="#install">Install</a>
+	&nbsp;·&nbsp;
+	<a href="#questions">Questions</a>
+	&nbsp;·&nbsp;
+	<a href="https://discord.gg/HDVG4TmuB7">Discord</a>
 	&nbsp;·&nbsp;
 	<a href="https://github.com/pawmerized/Pawrinth/issues/new/choose">Report a problem</a>
 </p>
 
-Pawrinth is a Minecraft launcher for mods and modpacks from Modrinth, CurseForge and Technic. Browse, install, update and play from one place, keep a library of the mods you always use, make it look the way you like, and undo an update that broke something. It can also play Minecraft 26.3 with Horizon. It keeps itself up to date, and it has no ads or tracking.
+Pawrinth is a free Minecraft launcher that puts Modrinth, CurseForge and Technic in one place. Browse, install, update and play from a single app, undo an update that broke something, and make it look the way you like. It has no ads and no tracking, and it keeps itself up to date.
 
 <p align="center">
-	<img src=".github/assets/screenshots/home.png" alt="Pawrinth's home screen with a Modrinth modpack, a Fabric instance and a Horizon instance" width="100%">
+	<img src=".github/assets/screenshots/home.png" alt="Pawrinth's home screen with the Winter theme: instances in front of a snowy village at night" width="100%">
 </p>
+
+## What's new in 0.3.0
+
+- **Two winter themes.** Winter puts your instances in front of a snowy village under northern lights. Snow Day is the same place in daylight.
+- **CurseForge works right away,** without an API key of your own.
+- **More mods download directly.** When an author keeps a file off other apps, Pawrinth looks for the identical file on Modrinth and in the author's GitHub releases, and installs it from there.
+- **Import a `.zip`** from CurseForge, Prism Launcher or MultiMC.
+- **Pop-out windows.** Middle-click a mod or pack to open its page in a window of its own.
+- **Modrinth's redesigned pages,** with a **Classic pages** switch if you liked the old ones better.
+
+Everything else that changed is in the [release notes](https://github.com/pawmerized/Pawrinth/releases).
 
 ## Features
 
-### Modrinth and CurseForge in one launcher
+### Every site in one launcher
 
-- **Browse both** from the same Discover page, with the same filters, project pages, versions and creator pages.
-- **One-click installs.** Inside an instance, Install picks the newest version that fits its Minecraft version and loader, and brings its required dependencies along. Mods whose authors only allow downloads from CurseForge's website open their download page instead, and Pawrinth adds the file once your browser has saved it.
-- **CurseForge modpacks** install and update like Modrinth ones, with progress, pausing and retrying in the download manager. Files an author keeps off other apps are listed before anything is installed, and the instance can add them afterwards through a guided download from CurseForge's website. Updates keep your worlds, your own config changes and the mods you turned off.
-- **Export for CurseForge.** Share an instance as a CurseForge `.zip` as well as a Modrinth `.mrpack`, so friends on either app can play the same pack.
-- **Technic modpacks** have their own tab on the Modpacks page and install as new instances, with their Forge, Fabric or NeoForge version read from the pack itself.
-- **Mods from anywhere get recognised.** Jars from Technic, the FTB App, other launchers or a folder you copied in are matched to Modrinth or CurseForge by their exact file, so they get updates too. Check mods also finds the same mod installed twice, even from different sites, and removes the extra copy only when you say so.
-- **Import a `.zip`:** a CurseForge modpack you already downloaded, or an instance exported from Prism Launcher or MultiMC.
-- **Import from the FTB App** without downloading packs again, with the pack's loader, mods, configs and worlds.
-- **Import from the Modrinth App** too, with each instance's name, icon, Minecraft version, loader, mods, configs and worlds. The Modrinth App keeps everything it had. Its settings can come along as well, and you choose which.
-- **Installed means installed,** whichever site you browse. A mod you got from Modrinth shows as installed on CurseForge and the other way round, so nothing is added twice.
-- **Modpack updates for every pack** from Modrinth, CurseForge and Technic, with a badge in the library when one is out. An update never moves a pack to another Minecraft version.
-- **Copy to another instance:** mods, resource packs, shaders and worlds, with the right version picked for the other instance. Mods you turned off stay off.
-- **One-click server packs:** a server folder with the mod loader, start scripts and every mod except the client-only ones.
-
-CurseForge works out of the box with Pawrinth's own API key, through CurseForge's official API. You can add a key of your own under Settings instead, which Pawrinth keeps in Windows' credential store and only sends to CurseForge, or turn on the community proxy curse.tools there. [How both work](PAWRINTH.md#curseforge).
+- **Modrinth and CurseForge side by side,** with the same filters, project pages, versions and creator pages. Technic modpacks have their own tab.
+- **One-click installs.** Inside an instance, Install picks the newest version that fits its Minecraft version and loader, and brings its required dependencies along.
+- **Modpacks** from all three sites install with progress, pausing and retrying, and show a badge when an update is out. Updating keeps your worlds, your own config changes and the mods you turned off.
+- **Installed means installed.** A mod you got from Modrinth shows as installed on CurseForge and the other way round, so nothing is added twice.
+- **Mods from anywhere get recognised.** Jars from other launchers or a folder you copied in are matched by their exact file, so they get updates too.
 
 <p align="center">
 	<img src=".github/assets/screenshots/curseforge.png" alt="Browsing CurseForge modpacks in Pawrinth" width="49%">
 	<img src=".github/assets/screenshots/instance.png" alt="An instance with mods from both Modrinth and CurseForge" width="49%">
 </p>
 
-### Your mod library
+<details>
+<summary><b>What about mods that only CurseForge's website offers?</b></summary>
 
-- **Save the mods you always use,** such as Sodium, Iris or JEI, by searching Modrinth and CurseForge right in Settings, or from any mod's menu in an instance.
-- **New instances get them on their own,** each in a version made for that instance's Minecraft version and loader, with its dependencies. A mod that's already there, from either site, isn't added twice.
-- **Saving never installs anything.** Turn a mod's New instances switch off to just keep it in the list.
+<br>
+
+Some authors don't allow other apps to download their files from CurseForge, and no API key changes that. Pawrinth does the following instead:
+
+1. It looks for the same file on Modrinth.
+2. If it isn't there, it looks in the releases of the GitHub repository the project links to.
+3. If it's in neither place, it opens the right page on CurseForge, waits for your browser to save the file, and adds it to your instance.
+
+Only a file that matches CurseForge's checksum is ever installed. Modpacks, the mod library and copying between instances use the same lookup.
+
+</details>
+
+### Make it yours
+
+- **Themes:** Winter, Snow Day, Midnight, Nord, Dracula, Catppuccin and Gruvbox, or build your own in the theme editor with a live preview and share it as a file.
+- **Backgrounds:** your own picture or GIF behind the app, with blur, dimming and fit.
+- **Logos:** keep the paw, pick Mochi the cat or Nova the unicorn, or use your own picture.
+- **Layout:** an accent color, a UI scale, and Classic pages for the layout Modrinth had before December 2026.
+
+<p align="center">
+	<img src=".github/assets/screenshots/snow-day.png" alt="Pawrinth with the Snow Day theme" width="49%">
+	<img src=".github/assets/screenshots/themes.png" alt="Pawrinth's theme settings with the list of presets" width="49%">
+</p>
+
+### Updates you can undo
+
+- **Update history.** Every update is recorded, and you can put an instance back to how it was before any of them, file for file.
+- **Snapshots and compare.** Save an instance's content before a big change, or compare two instances side by side.
+- **World backups** every hour, day or week, keeping as many as you choose. Restoring one backs up the current world first.
+- **Crash help** points out common causes in the logs, says what's certain and what's only likely, and links to the setting that fixes it.
+
+### Less setup for every new instance
+
+- **Mod library.** Save the mods you always use, and new instances get them on their own, each in a version that fits.
+- **Copy to another instance:** mods, resource packs, shaders and worlds, with the right version picked for the other instance.
+- **Server packs.** Turn an instance into a server folder with the loader, start scripts and every mod except the client-only ones.
+- **Export** as a Modrinth `.mrpack` or a CurseForge `.zip`, so friends on either app can play the same pack.
+- **Import** from the Modrinth App, the FTB App, CurseForge, Prism Launcher, MultiMC, ATLauncher and GDLauncher, or from a `.zip`.
 
 <p align="center">
 	<img src=".github/assets/screenshots/mod-library.png" alt="The mod library in Pawrinth's settings, with mods from Modrinth and CurseForge" width="100%">
@@ -63,53 +108,25 @@ CurseForge works out of the box with Pawrinth's own API key, through CurseForge'
 
 ### Horizon
 
-[Horizon](https://playhorizon.dev) is a fan-made rebuild of Minecraft 26.3 in Rust.
+[Horizon](https://playhorizon.dev) is a fan-made rebuild of Minecraft 26.3 in Rust. Choose it as the loader in Create instance, or turn it on in a vanilla 26.3 instance's settings. Pawrinth downloads it only when you ask, checks every build against Horizon's signing key, and builds its game files from your own copy of Minecraft.
 
-- **Play with Horizon** by choosing it as the loader in Create instance, or by turning it on in a vanilla 26.3 instance's settings. Pawrinth downloads it only when you ask, checks every build against Horizon's signing key, and builds its game files from your own copy of Minecraft.
-- **Horizon's own resource packs and shaders.** A Horizon instance's Discover has just two tabs, Resource Packs and Shaders, both from Horizon's own registry, with the same search, sorting, category filters and pages as the rest of Pawrinth. Every way into Discover for a Horizon instance opens these, never another site's pages.
-- **Checked downloads:** only versions made for the instance's Minecraft version are offered, revoked files never are, and each download must match the size and checksum in Horizon's registry before it's installed.
-- **Kept per instance:** packs go into that instance's own `resourcepacks` and `shaderpacks` folders, where Horizon reads them, and show in its content list with their names, icons, versions and authors. Turn them off, remove them or update them like any other content.
+A Horizon instance's Discover page shows the resource packs and shaders from Horizon's own registry. Every download has to match the size and checksum there before it's installed.
 
 <p align="center">
 	<img src=".github/assets/screenshots/horizon.png" alt="Horizon's resource packs in a Horizon instance's Discover page, with category filters" width="49%">
 	<img src=".github/assets/screenshots/horizon-instance.png" alt="Horizon packs in a Horizon instance's content list" width="49%">
 </p>
 
-### Make it yours
-
-- **Themes:** Winter with falling snow, Midnight, Nord, Dracula, Catppuccin, Gruvbox and more, or build your own in the theme editor with a live preview.
-- **Accent color and UI scale** for the whole app.
-- **Pop-out windows:** middle-click a mod, pack or any other project to open its page in a window of its own.
-- **Classic pages:** prefer how the content, library, worlds and browse pages looked before Modrinth's December 2026 redesign? One switch brings them back.
-- **Logos:** keep the paw, pick Mochi the cat or Nova the unicorn, two pixel-art characters drawn for Pawrinth, or use your own picture at the size you choose. The logo you pick shows in the title bar, on the loading screen and on the taskbar.
-- **Backgrounds:** your own picture or GIF behind the app, with blur, dimming and fit.
-- **Theme files** to share a look with friends. A theme gallery for browsing other people's themes is coming.
-
-<p align="center">
-	<img src=".github/assets/screenshots/themes.png" alt="Pawrinth with the Catppuccin Mocha theme and a pixel-art night background" width="100%">
-</p>
-
-### Updates you can undo
-
-- **Update all, safely.** Every update is recorded, and the update history rolls an instance back to how it was, file for file.
-- **Snapshots and compare:** save an instance's content before a big change, and compare two instances side by side.
-- **World backups on a schedule:** hourly, daily or weekly, keeping as many as you choose, with restores that back up the current world first.
-- **Crash help:** common crash causes are pointed out in the logs, saying what's certain and what's only likely, with a button to the settings that fix it.
-- **Java argument checks:** custom Java arguments are checked against the instance's Java version, memory and loader before they're saved, with suggestions that suit them.
-
 ### And more
 
-- **Discord status:** shows what you're playing, with buttons for friends to install Pawrinth or join its Discord server.
-- **Skins:** a live skin gallery with search, 3D previews and favorites, and any player's current skin by username.
-- **Memory that fits your PC:** when a pack recommends an amount of RAM, its instance starts with it, trimmed so Windows keeps enough. Change it and it stays yours.
-- **Streamer mode:** hides account names, avatars, friends and folder paths on screen and in logs.
-- **Setup wizard** on first launch: choose a look and layout, and bring over instances from other launchers.
-- **Pawrinth News** from this repository, right in the app.
-- **Updates itself.** New releases download in the background and install when you restart, just like Modrinth App. Every update is checked against Pawrinth's signing key.
-- **Next to Modrinth App:** its own folder, data and shortcuts, so both can be installed at once.
-- **No ads, no analytics, no error reporting to third parties,** and no Modrinth Hosting.
+- **Skins:** a live gallery with search, 3D previews and favorites, and any player's current skin by username.
+- **Discord status** that shows what you're playing.
+- **Memory that fits your PC:** a pack's recommended RAM, trimmed so Windows keeps enough.
+- **Java argument checks** before a setting can stop your game from starting.
+- **Streamer mode** that hides account names, avatars, friends and folder paths, on screen and in logs.
+- **A setup wizard** for your first start.
 
-Everything Modrinth App does is still here: instances, Microsoft sign-in, Modrinth accounts and friends, shared instances, worlds, screenshots, logs, and imports from Prism, MultiMC, ATLauncher, GDLauncher and CurseForge.
+Everything the Modrinth App does is still here too: Microsoft sign-in, Modrinth accounts and friends, shared instances, worlds, screenshots and logs. Only its ads, analytics and Modrinth Hosting are gone.
 
 <p align="center">
 	<img src=".github/assets/screenshots/skins.png" alt="Pawrinth's skin gallery" width="100%">
@@ -122,11 +139,23 @@ Everything Modrinth App does is still here: instances, Microsoft sign-in, Modrin
 
 Windows may warn about the installer the first time, because it isn't signed with a code signing certificate yet. Choose **More info**, then **Run anyway**.
 
-**Updating:** Pawrinth checks for new releases on its own, downloads them in the background and shows **Reload to update** in the title bar. Closing Pawrinth installs a downloaded update too. Your instances, worlds and settings are kept.
+**Updating:** new releases download in the background, and Pawrinth shows **Reload to update** in the title bar. Closing it installs a downloaded update too. Every update is checked against Pawrinth's signing key, and your instances, worlds and settings are kept.
 
 **Uninstalling** from Windows' Installed apps keeps your instances unless you tick the option to remove them.
 
-Pawrinth is Windows only for now.
+## Questions
+
+**Can I keep the Modrinth App installed?**
+Yes. Pawrinth has its own folder, data and shortcuts, and importing from the Modrinth App leaves everything there as it was.
+
+**Do I need a CurseForge API key?**
+No. You can add your own under Settings if you want to. It's kept in Windows' credential store and only ever sent to CurseForge. [How it works](PAWRINTH.md#curseforge).
+
+**Does the winter scene slow my game down?**
+It stops moving while another window is in front, such as your game. It also holds still with Reduce motion on, or when Windows' own animations are off.
+
+**Is there a Mac or Linux version?**
+Not at the moment. Pawrinth is Windows only for now.
 
 ## Building from source
 
@@ -138,7 +167,7 @@ cp packages/app-lib/.env.prod packages/app-lib/.env
 pnpm app:dev
 ```
 
-To build the installer, run `pnpm exec tauri build --config tauri-release.conf.json --bundles nsis` from `apps/app`, with `TAURI_SIGNING_PRIVATE_KEY` set. How releases, updates, the news feed, the Discord status and CurseForge work is in **[PAWRINTH.md](PAWRINTH.md)**.
+To build the installer, run `pnpm exec tauri build --config tauri-release.conf.json --bundles nsis` from `apps/app`, with `TAURI_SIGNING_PRIVATE_KEY` set. A build of your own has no CurseForge key unless you set `CURSEFORGE_API_KEY`. **[PAWRINTH.md](PAWRINTH.md)** explains how every feature works and what differs from the Modrinth App.
 
 ## Community and support
 
@@ -153,6 +182,6 @@ Pawrinth sends nothing to its developer: no analytics, telemetry, crash reports 
 
 ## License
 
-Pawrinth is built on the open-source code of [Modrinth App](https://github.com/modrinth/code) by the Modrinth team and contributors, and like it is free software under the [GNU General Public License, version 3](apps/app/LICENSE). Other folders keep their own licenses, listed in [COPYING.md](COPYING.md). What Pawrinth changed is described in [PAWRINTH.md](PAWRINTH.md).
+Pawrinth is built on the open-source code of the [Modrinth App](https://github.com/modrinth/code) by the Modrinth team and contributors, and like it is free software under the [GNU General Public License, version 3](apps/app/LICENSE). Other folders keep their own licenses, listed in [COPYING.md](COPYING.md).
 
 Pawrinth isn't affiliated with or endorsed by Rinth, Inc., CurseForge or Overwolf, Mojang or Microsoft. Minecraft is a trademark of Mojang AB.

@@ -1556,9 +1556,6 @@
   "app.navigation.home": {
     "message": "Home"
   },
-  "app.navigation.next-image": {
-    "message": "Next image"
-  },
   "app.notification.warning": {
     "message": "Warning"
   },
@@ -4895,14 +4892,17 @@
   "plus.content.compare": {
     "message": "Compare"
   },
+  "plus.content.curseforge-pack.missing.adding": {
+    "message": "Adding files…"
+  },
   "plus.content.curseforge-pack.missing.download": {
-    "message": "Download from CurseForge"
+    "message": "Add missing files"
   },
   "plus.content.curseforge-pack.missing.header": {
     "message": "Some modpack files are missing"
   },
   "plus.content.curseforge-pack.missing.modal": {
-    "message": "Files that CurseForge's website still offers can be added here: Download from CurseForge opens their pages and adds each one once your browser has saved it."
+    "message": "Pawrinth can add most of these. It downloads the ones their authors also publish on Modrinth or GitHub, and opens CurseForge's pages for the rest, adding each file once your browser has saved it."
   },
   "plus.content.curseforge-pack.missing.show": {
     "message": "Show files"
@@ -5241,7 +5241,7 @@
     "message": "This project's author doesn't allow downloads through other apps. You can still get it from the CurseForge website."
   },
   "plus.curseforge.project.not-distributable.header": {
-    "message": "Download on CurseForge"
+    "message": "Its author keeps this off other apps"
   },
   "plus.curseforge.project.unsupported.header": {
     "message": "Pawrinth can't install this yet"
@@ -5250,7 +5250,7 @@
     "message": "Open on CurseForge"
   },
   "plus.curseforge.project.website-only": {
-    "message": "This project's author only allows downloads from CurseForge's website. Installing opens its download page, and Pawrinth adds the file once your browser has saved it."
+    "message": "Pawrinth downloads it from Modrinth or the author's GitHub when the same file is there. Otherwise, installing opens CurseForge's download page and adds the file once your browser has saved it."
   },
   "plus.curseforge.provider": {
     "message": "CurseForge"
@@ -6252,7 +6252,7 @@
     "message": "{name}: no version for this Minecraft version and loader"
   },
   "plus.mod-library.skip.on-website": {
-    "message": "{name}: its author only allows downloads from CurseForge's website, so the library can't add it"
+    "message": "{name}: only CurseForge's website offers this file, so the library can't add it"
   },
   "plus.mod-library.skipped.title": {
     "message": "Some mods from your mod library weren’t added"
@@ -7213,6 +7213,9 @@
   },
   "plus.themes.your-themes": {
     "message": "Your themes"
+  },
+  "plus.title-bar.toggle-sidebar": {
+    "message": "Show or hide the sidebar"
   },
   "plus.wizard.accent": {
     "message": "Accent color"

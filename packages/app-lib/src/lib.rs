@@ -42,7 +42,7 @@ pub fn install_crypto_provider() {
 
 pub fn launcher_user_agent() -> String {
     const LAUNCHER_BASE_USER_AGENT: &str =
-        concat!("pawmerized/pawrinth/", env!("CARGO_PKG_VERSION"),);
+        concat!("pawmerized/pawrinth/", env!("PAWRINTH_VERSION"),);
 
     format!(
         "{} ({}; unofficial fork of Modrinth App)",

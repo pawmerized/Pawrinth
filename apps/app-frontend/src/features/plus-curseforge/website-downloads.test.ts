@@ -1,15 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 
-import type { CfMissingFile } from '@/helpers/plus'
+import {
+	type CfInstallPlan,
+	type CfMissingFile,
+	plus_cf_install,
+	plus_cf_plan_install,
+} from '@/helpers/plus'
 
 import {
+	addMissingFiles,
+	closeWebsiteDownloads,
 	downloadPage,
 	finishWebsiteDownloads,
 	missingDownload,
 	type WebsiteDownload,
+	websiteDownloadRequest,
 	type WebsiteDownloadRow,
 } from './website-downloads'
+
+vi.mock('@/helpers/plus', () => ({
+	plus_cf_apply_updates: vi.fn(),
+	plus_cf_install: vi.fn(),
+	plus_cf_plan_install: vi.fn(),
+}))
 
 const missing = (reason: CfMissingFile['reason'], fileName: string | null): CfMissingFile => ({
 	project_id: 448233,
@@ -36,6 +50,24 @@ describe('downloads from CurseForge’s website', () => {
 		rows[0].status = 'added'
 		await finished
 		expect(finish).toHaveBeenCalledWith([item(2)])
+	})
+
+	it('only asks for the missing files that can’t be downloaded', async () => {
+		vi.mocked(plus_cf_plan_install).mockImplementation(async (_instance, _project, fileId) => {
+			if (fileId === 3) throw new Error('offline')
+			return { can_download: fileId === 1 } as CfInstallPlan
+		})
+		const files = [1, 2, 3].map(
+			(fileId) => ({ instanceId: 'pack', projectId: 9, fileId }) as WebsiteDownload,
+		)
+		const added = addMissingFiles(files)
+		await vi.waitFor(() => expect(websiteDownloadRequest.value).not.toBeNull())
+		expect(plus_cf_install).toHaveBeenCalledOnce()
+		expect(plus_cf_install).toHaveBeenCalledWith('pack', 9, 1, true, true, null)
+		expect(websiteDownloadRequest.value?.items).toEqual([files[1], files[2]])
+		websiteDownloadRequest.value?.finish([])
+		closeWebsiteDownloads()
+		await added
 	})
 
 	it('links to the page that starts the download', () => {

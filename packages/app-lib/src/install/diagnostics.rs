@@ -127,7 +127,7 @@ fn result_summary(
 pub(crate) fn write_environment_details(details: &mut String) {
     let _ = writeln!(details);
     let _ = writeln!(details, "Environment");
-    let _ = writeln!(details, "App version: {}", env!("CARGO_PKG_VERSION"));
+    let _ = writeln!(details, "App version: {}", env!("PAWRINTH_VERSION"));
     let _ = writeln!(
         details,
         "OS: {}",

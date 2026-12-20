@@ -49,7 +49,7 @@ pub(crate) async fn init(
             user_agent: crate::launcher_user_agent(),
             os,
             arch,
-            app_version: env!("CARGO_PKG_VERSION").into(),
+            app_version: env!("PAWRINTH_VERSION").into(),
         })
     };
 
@@ -62,7 +62,7 @@ pub(crate) async fn init(
                 AppEventType::AppStart {
                     arch,
                     os,
-                    app_version: env!("CARGO_PKG_VERSION").into(),
+                    app_version: env!("PAWRINTH_VERSION").into(),
                 },
             ));
             Some(a)

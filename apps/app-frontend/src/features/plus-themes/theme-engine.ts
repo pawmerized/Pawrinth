@@ -7,10 +7,12 @@ import { THEME_PRESETS } from './theme-presets'
 
 const STYLE_ELEMENT_ID = 'plus-theme-overlay'
 const FIRST_PAINT_KEY = 'plus-theme-overlay'
+const FIRST_PAINT_ID_KEY = 'plus-theme-id'
 const OVERLAY_CLASS = 'plus-custom'
 
 const savedThemes = ref<CustomTheme[]>([])
-const activeThemeId = ref<string | null>(null)
+/** Starts as the last theme, so the loading screen already looks like it. */
+const activeThemeId = ref<string | null>(firstPaintId())
 const previewTheme = ref<CustomTheme | null>(null)
 
 export const allThemes = computed(() => [...THEME_PRESETS, ...savedThemes.value])
@@ -19,6 +21,14 @@ const selectedTheme = computed(
 	() =>
 		previewTheme.value ?? allThemes.value.find((theme) => theme.id === activeThemeId.value) ?? null,
 )
+
+function firstPaintId(): string | null {
+	try {
+		return window.localStorage.getItem(FIRST_PAINT_ID_KEY)
+	} catch {
+		return null
+	}
+}
 
 function styleElement(): HTMLStyleElement {
 	const existing = document.getElementById(STYLE_ELEMENT_ID)
@@ -29,10 +39,19 @@ function styleElement(): HTMLStyleElement {
 	return element
 }
 
-function rememberForFirstPaint(css: string | null): void {
+function rememberForFirstPaint(css: string, id: string): void {
 	try {
-		if (css) window.localStorage.setItem(FIRST_PAINT_KEY, css)
-		else window.localStorage.removeItem(FIRST_PAINT_KEY)
+		window.localStorage.setItem(FIRST_PAINT_KEY, css)
+		window.localStorage.setItem(FIRST_PAINT_ID_KEY, id)
+	} catch {
+		// storage blocked or full
+	}
+}
+
+function forgetFirstPaint(): void {
+	try {
+		window.localStorage.removeItem(FIRST_PAINT_KEY)
+		window.localStorage.removeItem(FIRST_PAINT_ID_KEY)
 	} catch {
 		// storage blocked or full
 	}
@@ -72,13 +91,13 @@ export function startThemeEngine(): void {
 			if (!theme || theme.base !== active) {
 				html.classList.remove(OVERLAY_CLASS)
 				styleElement().textContent = ''
-				if (!previewTheme.value) rememberForFirstPaint(null)
+				if (!previewTheme.value) forgetFirstPaint()
 				return
 			}
 			const css = themeStylesheet(theme)
 			styleElement().textContent = css
 			html.classList.add(OVERLAY_CLASS)
-			if (!previewTheme.value) rememberForFirstPaint(css)
+			if (!previewTheme.value) rememberForFirstPaint(css, theme.id)
 		},
 		{ immediate: true },
 	)

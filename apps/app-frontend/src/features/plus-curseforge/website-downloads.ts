@@ -5,6 +5,7 @@ import {
 	type CfFile,
 	type CfMissingFile,
 	plus_cf_apply_updates,
+	plus_cf_install,
 	plus_cf_plan_install,
 } from '@/helpers/plus'
 
@@ -106,6 +107,25 @@ export async function switchCurseforgeFile(
 	}
 	const download = { ...fileDownload(instanceId, project, plan.file), replacePath: relativePath }
 	return (await requestWebsiteDownloads([download])).length === 0
+}
+
+/**
+ * Adds a modpack's missing files. The ones their authors also publish on Modrinth or GitHub
+ * are downloaded right away, and only the rest need CurseForge's website.
+ */
+export async function addMissingFiles(files: WebsiteDownload[]): Promise<void> {
+	const onWebsite: WebsiteDownload[] = []
+	for (const file of files) {
+		const { instanceId, projectId, fileId } = file
+		try {
+			const plan = await plus_cf_plan_install(instanceId, projectId, fileId, null)
+			if (plan.can_download) await plus_cf_install(instanceId, projectId, fileId, true, true, null)
+			else onWebsite.push(file)
+		} catch {
+			onWebsite.push(file)
+		}
+	}
+	if (onWebsite.length > 0) await requestWebsiteDownloads(onWebsite)
 }
 
 /** A modpack's file that only CurseForge's website offers, ready to fetch into its instance. */

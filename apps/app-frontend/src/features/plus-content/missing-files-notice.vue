@@ -4,10 +4,7 @@ import { Admonition, Button, defineMessages, NewModal, useVIntl } from '@modrint
 import { computed, ref } from 'vue'
 
 import MissingFilesList from '@/features/plus-curseforge/missing-files-list.vue'
-import {
-	missingDownload,
-	requestWebsiteDownloads,
-} from '@/features/plus-curseforge/website-downloads'
+import { addMissingFiles, missingDownload } from '@/features/plus-curseforge/website-downloads'
 import type { CfPackInfo } from '@/helpers/plus'
 
 const props = defineProps<{ pack: CfPackInfo }>()
@@ -31,11 +28,15 @@ const messages = defineMessages({
 	modalText: {
 		id: 'plus.content.curseforge-pack.missing.modal',
 		defaultMessage:
-			"Files that CurseForge's website still offers can be added here: Download from CurseForge opens their pages and adds each one once your browser has saved it.",
+			"Pawrinth can add most of these. It downloads the ones their authors also publish on Modrinth or GitHub, and opens CurseForge's pages for the rest, adding each file once your browser has saved it.",
 	},
 	download: {
 		id: 'plus.content.curseforge-pack.missing.download',
-		defaultMessage: 'Download from CurseForge',
+		defaultMessage: 'Add missing files',
+	},
+	adding: {
+		id: 'plus.content.curseforge-pack.missing.adding',
+		defaultMessage: 'Adding files…',
 	},
 })
 
@@ -44,9 +45,13 @@ const downloads = computed(() =>
 	props.pack.missing.flatMap((file) => missingDownload(props.pack.instance_id, file) ?? []),
 )
 
-async function download() {
+const adding = ref(false)
+
+async function add() {
+	adding.value = true
 	modal.value?.hide()
-	await requestWebsiteDownloads(downloads.value)
+	await addMissingFiles(downloads.value)
+	adding.value = false
 	emit('changed')
 }
 </script>
@@ -55,7 +60,9 @@ async function download() {
 	<Admonition type="warning" :header="formatMessage(messages.header)" inline-actions>
 		{{ formatMessage(messages.text, { count: pack.missing.length }) }}
 		<template #actions>
-			<Button @click="modal?.show()">{{ formatMessage(messages.show) }}</Button>
+			<Button :disabled="adding" @click="modal?.show()">
+				{{ formatMessage(adding ? messages.adding : messages.show) }}
+			</Button>
 		</template>
 	</Admonition>
 	<NewModal ref="modal" :header="formatMessage(messages.header)" max-width="560px">
@@ -63,7 +70,7 @@ async function download() {
 			<p class="m-0 text-secondary">{{ formatMessage(messages.modalText) }}</p>
 			<MissingFilesList :files="pack.missing" />
 			<div v-if="downloads.length > 0" class="flex justify-end">
-				<Button color="brand" @click="download">
+				<Button color="brand" @click="add">
 					<DownloadIcon aria-hidden="true" />
 					{{ formatMessage(messages.download) }}
 				</Button>

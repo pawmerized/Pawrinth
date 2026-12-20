@@ -1,5 +1,6 @@
 //! Pawrinth additions to the launcher core.
 
+mod author_downloads;
 pub mod backgrounds;
 pub mod copy_content;
 pub mod curseforge;

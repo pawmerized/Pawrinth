@@ -133,24 +133,24 @@ async fn install_curseforge(
         .project_id
         .parse::<u64>()
         .map_err(|_| (SkipReason::Failed, None))?;
-    if cf::project(project_id)
-        .await
-        .map_err(failed)?
-        .allow_mod_distribution
-        != Some(true)
-    {
-        return Err((SkipReason::OnWebsite, None));
-    }
     let options = cf::install_options(instance_id, project_id, false, None)
         .await
         .map_err(failed)?;
     let Some(file_id) = options.recommended_file_id else {
         return Err((SkipReason::NoMatchingVersion, None));
     };
-    cf::install(instance_id, project_id, file_id, false, false, None)
+    let Err(error) =
+        cf::install(instance_id, project_id, file_id, false, false, None).await
+    else {
+        return Ok(());
+    };
+    if cf::plan_install(instance_id, project_id, file_id, None)
         .await
-        .map(|_| ())
-        .map_err(failed)
+        .is_ok_and(|plan| plan.website_only)
+    {
+        return Err((SkipReason::OnWebsite, None));
+    }
+    Err(failed(error))
 }
 
 /// Installs the library's mods into an instance, one at a time so each one sees what

@@ -183,9 +183,13 @@ export function themeStylesheet(theme: CustomTheme): string {
 		.join(' ')
 	const root = `html.${theme.base}-mode.plus-custom`
 	return [
-		`${root} { ${declarations} }`,
+		// The loading screen carries the stock theme's class, which would bring its colors back.
+		`${root}, ${root} .splash-screen { ${declarations} }`,
 		`${root} .app-grid-navbar, ${root} .app-grid-statusbar { --color-raised-bg: ${theme.palette.sidebar}; background-color: ${theme.palette.sidebar}; }`,
 		`${root} ::selection { background-color: ${withAlpha(theme.palette.selection, 0.45)}; }`,
+		// Modrinth's tabs use a fixed green in light themes.
+		`${root} .tab-frame[data-color='brand'] .tab-frame-active { background-color: ${withAlpha(theme.palette.accent, 0.2)}; }`,
+		`${root} .tab-frame-tab.text-brand { color: ${theme.palette.accent}; }`,
 	].join('\n')
 }
 

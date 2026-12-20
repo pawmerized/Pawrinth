@@ -64,6 +64,12 @@ describe('tokens', () => {
 		expect(themeStylesheet({ ...theme, base: 'light' })).toContain('html.light-mode.plus-custom')
 	})
 
+	it('colors the loading screen and the selected tab', () => {
+		const css = themeStylesheet({ ...theme, base: 'light' })
+		expect(css).toContain('html.light-mode.plus-custom .splash-screen {')
+		expect(css).toContain(`.tab-frame-tab.text-brand { color: ${DARK_STARTER.accent}; }`)
+	})
+
 	it('refuses to generate CSS from anything but validated colors', () => {
 		const hostile = {
 			...theme,

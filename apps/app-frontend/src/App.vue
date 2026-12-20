@@ -122,7 +122,6 @@ import { rememberPrivateNames, usePrivacy } from '@/features/plus-privacy/use-pr
 import { restoreLastPage } from '@/features/plus-settings/last-page'
 import { initPlusSettings, reloadPlusSettings } from '@/features/plus-settings/use-plus-settings'
 import PlusBackgroundLayer from '@/features/plus-themes/background-layer.vue'
-import PlusSnowfall from '@/features/plus-themes/snowfall.vue'
 import {
 	forgetMiddleClick,
 	handleMiddleClick,
@@ -133,6 +132,8 @@ import {
 	waitAsSpare,
 } from '@/features/plus-windows/page-windows'
 import { onChangeElsewhere } from '@/features/plus-windows/window-sync'
+import WinterDrift from '@/features/plus-winter/winter-drift.vue'
+import WinterScene from '@/features/plus-winter/winter-scene.vue'
 import SetupWizard from '@/features/plus-wizard/setup-wizard.vue'
 import AppSettingsModal from '@/features/settings/app-settings-modal/index.vue'
 import { provideSettingsActions } from '@/features/settings/settings-actions'
@@ -1771,6 +1772,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			v-if="!isPageWindow"
 			class="app-grid-navbar bg-bg-raised flex flex-col p-[0.5rem] pt-0 gap-[0.25rem] w-[--left-bar-width]"
 		>
+			<WinterDrift />
 			<NavButton
 				v-tooltip.right="formatMessage(messages.home)"
 				to="/"
@@ -1916,7 +1918,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		}"
 		:style="{ '--right-bar-width': SIDEBAR_WIDTH }"
 	>
-		<PlusSnowfall />
+		<WinterScene />
 		<div class="app-viewport flex-grow router-view">
 			<div
 				class="loading-indicator-container h-8 fixed z-50 pointer-events-none"
