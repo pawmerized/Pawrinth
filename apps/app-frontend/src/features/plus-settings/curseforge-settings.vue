@@ -36,7 +36,25 @@ const messages = defineMessages({
 	description: {
 		id: 'plus.curseforge.description',
 		defaultMessage:
-			'Searching CurseForge, installing from it and checking for updates all need an API key from CurseForge. Pawrinth keeps yours in your system’s credential store, which on Windows is Credential Manager. It’s only ever sent to CurseForge.',
+			'Pawrinth connects to CurseForge with its own API key, so there’s nothing to set up. You can use a key of your own instead. Pawrinth keeps it in your system’s credential store, which on Windows is Credential Manager, and only ever sends it to CurseForge.',
+	},
+	builtInHeader: {
+		id: 'plus.curseforge.built-in',
+		defaultMessage: 'Connected with Pawrinth’s key',
+	},
+	builtInText: {
+		id: 'plus.curseforge.built-in.text',
+		defaultMessage:
+			'Project search, downloads and updates come from the official API. A key you add below is used instead.',
+	},
+	builtInRejectedHeader: {
+		id: 'plus.curseforge.built-in-rejected',
+		defaultMessage: 'CurseForge isn’t accepting Pawrinth’s key',
+	},
+	builtInRejectedText: {
+		id: 'plus.curseforge.built-in-rejected.text',
+		defaultMessage:
+			'Add a key of your own below, or turn on curse.tools, to keep using CurseForge until Pawrinth is updated.',
 	},
 	connectedHeader: { id: 'plus.curseforge.live', defaultMessage: 'Connected to CurseForge' },
 	connectedText: {
@@ -61,15 +79,6 @@ const messages = defineMessages({
 		id: 'plus.curseforge.unchecked.text',
 		defaultMessage: 'CurseForge couldn’t be reached just now. Test the connection to try again.',
 	},
-	developmentHeader: {
-		id: 'plus.curseforge.development',
-		defaultMessage: 'Using a development key',
-	},
-	developmentText: {
-		id: 'plus.curseforge.development.text',
-		defaultMessage:
-			'This development build found a key in CURSEFORGE_API_KEY. Release builds ignore that variable. A key saved here takes priority.',
-	},
 	storeHeader: {
 		id: 'plus.curseforge.store-unavailable',
 		defaultMessage: 'Your credential store isn’t available',
@@ -79,7 +88,7 @@ const messages = defineMessages({
 		defaultMessage:
 			'Keys are only ever kept in your system’s credential store, so one can’t be saved right now.',
 	},
-	keyLabel: { id: 'plus.curseforge.key.label', defaultMessage: 'API key' },
+	keyLabel: { id: 'plus.curseforge.key.label', defaultMessage: 'Your own API key' },
 	savedKey: { id: 'plus.curseforge.key.saved', defaultMessage: 'Saved key' },
 	placeholder: { id: 'plus.curseforge.key.placeholder', defaultMessage: 'Paste your API key' },
 	show: { id: 'plus.curseforge.key.show', defaultMessage: 'Show key' },
@@ -184,7 +193,7 @@ const messages = defineMessages({
 	proxyOnText: {
 		id: 'plus.curseforge.proxy.on.text',
 		defaultMessage:
-			'CurseForge projects come through curse.tools. Your own key isn’t used while this is on.',
+			'CurseForge projects come through curse.tools. No API key is used while this is on.',
 	},
 	rules: { id: 'plus.curseforge.rules', defaultMessage: 'What to expect' },
 	rulesText: {
@@ -222,6 +231,27 @@ const summary = computed<Result | null>(() => {
 		}
 	}
 	if (current.source === null) return null
+	if (current.source === 'pawrinth') {
+		if (current.check === 'rejected') {
+			return {
+				type: 'critical',
+				header: formatMessage(messages.builtInRejectedHeader),
+				text: formatMessage(messages.builtInRejectedText),
+			}
+		}
+		if (current.check !== 'valid') {
+			return {
+				type: 'warning',
+				header: formatMessage(messages.unreachableHeader),
+				text: formatMessage(messages.unreachableText),
+			}
+		}
+		return {
+			type: 'success',
+			header: formatMessage(messages.builtInHeader),
+			text: formatMessage(messages.builtInText),
+		}
+	}
 	if (current.check === 'rejected') {
 		return {
 			type: 'critical',
@@ -445,14 +475,6 @@ onBeforeUnmount(clearDraft)
 		</Admonition>
 		<Admonition v-if="result" class="mt-4" :type="result.type" :header="result.header">
 			{{ result.text }}
-		</Admonition>
-		<Admonition
-			v-if="status?.source === 'development'"
-			class="mt-4"
-			type="info"
-			:header="formatMessage(messages.developmentHeader)"
-		>
-			{{ formatMessage(messages.developmentText) }}
 		</Admonition>
 
 		<div v-if="status && hasSavedKey && !replacing" class="mt-4">

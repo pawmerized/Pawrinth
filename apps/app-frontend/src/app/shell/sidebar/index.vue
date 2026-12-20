@@ -16,6 +16,8 @@ defineProps<{
 	credentials: ModrinthCredentials | null | undefined
 	visible: boolean
 	requestSignIn: () => void
+	/** Pop-out windows only show what the page puts here, such as a project's details. */
+	pageOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -93,12 +95,17 @@ const messages = defineMessages({
 				data-overlayscrollbars-initialize
 			>
 				<OnboardingChecklist
+					v-if="!pageOnly"
 					@create-instance="emit('create-instance')"
 					@login-minecraft="accounts?.login()"
 					@login-modrinth="emit('login-modrinth')"
 				/>
 				<div id="sidebar-teleport-target" class="sidebar-teleport-content empty:hidden"></div>
-				<div class="sidebar-default-content hidden" :class="{ 'sidebar-enabled': visible }">
+				<div
+					v-if="!pageOnly"
+					class="sidebar-default-content hidden"
+					:class="{ 'sidebar-enabled': visible }"
+				>
 					<div
 						v-show="hasLoggedIntoMinecraft"
 						class="p-4 border-0 border-b-[1px] border-[--brand-gradient-border] border-solid"

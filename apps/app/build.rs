@@ -439,6 +439,8 @@ fn main() {
                         "plus_cf_install_options",
                         "plus_cf_plan_install",
                         "plus_cf_install",
+                        "plus_cf_find_download",
+                        "plus_cf_install_downloaded",
                         "plus_cf_check_updates",
                         "plus_cf_installed",
                         "plus_cf_apply_updates",

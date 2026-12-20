@@ -5,6 +5,8 @@
 # Needs the repository secret TAURI_SIGNING_PRIVATE_KEY: the contents of the private
 # key whose public half is in apps/app/tauri-release.conf.json. Add
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD too only if that key has a password.
+#
+# Also needs CURSEFORGE_API_KEY, Pawrinth's CurseForge key, which is built into the app.
 name: Pawrinth release
 
 on:
@@ -66,11 +68,22 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check for the CurseForge key
+        shell: bash
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        run: |
+          if [ -z "$CURSEFORGE_API_KEY" ]; then
+            echo "Add the CURSEFORGE_API_KEY repository secret, or this release can't reach CurseForge" >&2
+            exit 1
+          fi
+
       - name: Build the installer
         working-directory: apps/app
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
         run: pnpm exec tauri build --config tauri-release.conf.json --bundles nsis
 
       - name: Write latest.json

@@ -128,12 +128,12 @@ const messages = defineMessages({
 	},
 	keyRejectedHeader: {
 		id: 'plus.curseforge.browse.key-rejected',
-		defaultMessage: 'CurseForge rejected your API key',
+		defaultMessage: 'CurseForge rejected the API key',
 	},
 	keyRejectedText: {
 		id: 'plus.curseforge.browse.key-rejected.text',
 		defaultMessage:
-			'No projects can be shown until this is fixed. The key may have been revoked, so check it in Settings.',
+			'No projects can be shown until this is fixed. The key may have been revoked. Add a key of your own or turn on curse.tools in API configuration.',
 	},
 	openApiSettings: {
 		id: 'plus.curseforge.browse.open-api-settings',
@@ -158,7 +158,7 @@ const messages = defineMessages({
 	},
 	restricted: {
 		id: 'plus.curseforge.card.restricted',
-		defaultMessage: "This project's author doesn't allow downloads through other apps.",
+		defaultMessage: "This modpack's author doesn't allow downloads through other apps.",
 	},
 	syncOnTitle: {
 		id: 'plus.browse.sync.on.title',
@@ -696,8 +696,10 @@ const selectableProjectTypes = computed(() => {
 
 function getCardActions(result: CfSearchHit): CardAction[] {
 	const project = result.curseforge
-	const restricted = project.allowModDistribution !== true
-	const installable = classInfo(classSlugOf(project, classes.value)).installable
+	const slug = classSlugOf(project, classes.value)
+	// Other projects that only CurseForge's website offers install through a guided download.
+	const restricted = project.allowModDistribution !== true && slug === 'modpacks'
+	const installable = classInfo(slug).installable
 	if (mode.value === 'sample' || !installable || restricted) {
 		return [
 			{

@@ -4511,11 +4511,14 @@
   "plus.content.compare": {
     "message": "Compare"
   },
+  "plus.content.curseforge-pack.missing.download": {
+    "message": "Download from CurseForge"
+  },
   "plus.content.curseforge-pack.missing.header": {
     "message": "Some modpack files are missing"
   },
   "plus.content.curseforge-pack.missing.modal": {
-    "message": "You can download these from CurseForge and add them to this instance yourself."
+    "message": "Files that CurseForge's website still offers can be added here: Download from CurseForge opens their pages and adds each one once your browser has saved it."
   },
   "plus.content.curseforge-pack.missing.show": {
     "message": "Show files"
@@ -4629,10 +4632,10 @@
     "message": "Couldn't load projects"
   },
   "plus.curseforge.browse.key-rejected": {
-    "message": "CurseForge rejected your API key"
+    "message": "CurseForge rejected the API key"
   },
   "plus.curseforge.browse.key-rejected.text": {
-    "message": "No projects can be shown until this is fixed. The key may have been revoked, so check it in Settings."
+    "message": "No projects can be shown until this is fixed. The key may have been revoked. Add a key of your own or turn on curse.tools in API configuration."
   },
   "plus.curseforge.browse.needs-key": {
     "message": "CurseForge needs an API key"
@@ -4649,8 +4652,20 @@
   "plus.curseforge.browse.sample.text": {
     "message": "These aren't real CurseForge projects. This development build has no API key, so it shows samples. The tabs, categories and game versions are real."
   },
+  "plus.curseforge.built-in": {
+    "message": "Connected with Pawrinth’s key"
+  },
+  "plus.curseforge.built-in-rejected": {
+    "message": "CurseForge isn’t accepting Pawrinth’s key"
+  },
+  "plus.curseforge.built-in-rejected.text": {
+    "message": "Add a key of your own below, or turn on curse.tools, to keep using CurseForge until Pawrinth is updated."
+  },
+  "plus.curseforge.built-in.text": {
+    "message": "Project search, downloads and updates come from the official API. A key you add below is used instead."
+  },
   "plus.curseforge.card.restricted": {
-    "message": "This project's author doesn't allow downloads through other apps."
+    "message": "This modpack's author doesn't allow downloads through other apps."
   },
   "plus.curseforge.card.unsupported": {
     "message": "Installing this kind of CurseForge project isn't supported yet."
@@ -4659,13 +4674,7 @@
     "message": "View"
   },
   "plus.curseforge.description": {
-    "message": "Searching CurseForge, installing from it and checking for updates all need an API key from CurseForge. Pawrinth keeps yours in your system’s credential store, which on Windows is Credential Manager. It’s only ever sent to CurseForge."
-  },
-  "plus.curseforge.development": {
-    "message": "Using a development key"
-  },
-  "plus.curseforge.development.text": {
-    "message": "This development build found a key in CURSEFORGE_API_KEY. Release builds ignore that variable. A key saved here takes priority."
+    "message": "Pawrinth connects to CurseForge with its own API key, so there’s nothing to set up. You can use a key of your own instead. Pawrinth keeps it in your system’s credential store, which on Windows is Credential Manager, and only ever sends it to CurseForge."
   },
   "plus.curseforge.direct.already-elsewhere": {
     "message": "{instance} already has this mod, installed from another site. Remove that copy first to use the CurseForge one."
@@ -4689,16 +4698,13 @@
     "message": "Added to {instance}."
   },
   "plus.curseforge.direct.missing-dependencies": {
-    "message": "It also needs {names}, which can't be downloaded through Pawrinth. Get {count, plural, one {it} other {them}} from CurseForge's website."
+    "message": "It also needs {names}, which Pawrinth couldn't add."
   },
   "plus.curseforge.direct.no-loader": {
     "message": "{instance} has no mod loader, so mods can't run in it."
   },
   "plus.curseforge.direct.no-version": {
     "message": "CurseForge has no version of it for {target}."
-  },
-  "plus.curseforge.direct.not-distributable": {
-    "message": "Its author only allows downloads from CurseForge's website."
   },
   "plus.curseforge.direct.switched": {
     "message": "Switched {name}"
@@ -4711,6 +4717,9 @@
   },
   "plus.curseforge.direct.unknown-version": {
     "message": "Pawrinth couldn't tell which Minecraft version {instance} uses. Check it in the instance's settings."
+  },
+  "plus.curseforge.direct.withdrawn": {
+    "message": "CurseForge doesn't offer that version any more."
   },
   "plus.curseforge.filter.category": {
     "message": "Category"
@@ -4743,7 +4752,7 @@
     "message": "Hide key"
   },
   "plus.curseforge.key.label": {
-    "message": "API key"
+    "message": "Your own API key"
   },
   "plus.curseforge.key.placeholder": {
     "message": "Paste your API key"
@@ -4800,7 +4809,7 @@
     "message": "Its author only allows downloads from CurseForge's website"
   },
   "plus.curseforge.pack.missing.text": {
-    "message": "{count, plural, one {# file} other {# files}} in {pack} can't be installed through Pawrinth, so the pack may not work properly without {count, plural, one {it} other {them}}. You can download {count, plural, one {it} other {them}} from CurseForge and add {count, plural, one {it} other {them}} to the instance yourself."
+    "message": "{count, plural, one {# file} other {# files}} in {pack} can't be installed through Pawrinth, so the pack may not work properly without {count, plural, one {it} other {them}}. Once the pack is installed, its Content page can add {count, plural, one {it} other {them}} from CurseForge's website if CurseForge still offers {count, plural, one {it} other {them}}."
   },
   "plus.curseforge.pack.missing.unavailable": {
     "message": "CurseForge doesn't offer this file any more"
@@ -4856,6 +4865,9 @@
   "plus.curseforge.project.website": {
     "message": "Open on CurseForge"
   },
+  "plus.curseforge.project.website-only": {
+    "message": "This project's author only allows downloads from CurseForge's website. Installing opens its download page, and Pawrinth adds the file once your browser has saved it."
+  },
   "plus.curseforge.provider": {
     "message": "CurseForge"
   },
@@ -4866,7 +4878,7 @@
     "message": "Using curse.tools"
   },
   "plus.curseforge.proxy.on.text": {
-    "message": "CurseForge projects come through curse.tools. Your own key isn’t used while this is on."
+    "message": "CurseForge projects come through curse.tools. No API key is used while this is on."
   },
   "plus.curseforge.proxy.text": {
     "message": "curse.tools is a free community service that passes requests on to CurseForge, so you don’t need a key of your own. It isn’t run by CurseForge or Pawrinth. It sees what you search for and install, and it can stop working at any time. Downloads still come straight from CurseForge’s servers, and projects whose authors don’t allow other apps stay blocked."
@@ -4978,6 +4990,30 @@
   },
   "plus.curseforge.unchecked.text": {
     "message": "CurseForge couldn’t be reached just now. Test the connection to try again."
+  },
+  "plus.curseforge.website.added": {
+    "message": "Added"
+  },
+  "plus.curseforge.website.adding": {
+    "message": "Adding it"
+  },
+  "plus.curseforge.website.choose": {
+    "message": "Choose file"
+  },
+  "plus.curseforge.website.intro": {
+    "message": "{count, plural, one {This file's author only allows} other {The authors of these files only allow}} downloads from CurseForge's website. Download {count, plural, one {it} other {each one}} there, and Pawrinth adds {count, plural, one {it} other {them}} from your Downloads folder once it has checked {count, plural, one {it's} other {they're}} the right {count, plural, one {file} other {files}}."
+  },
+  "plus.curseforge.website.keep": {
+    "message": "If your browser asks whether to keep a file, choose Keep."
+  },
+  "plus.curseforge.website.open-page": {
+    "message": "Download page"
+  },
+  "plus.curseforge.website.title": {
+    "message": "Download from CurseForge"
+  },
+  "plus.curseforge.website.waiting": {
+    "message": "Waiting for it in your Downloads folder"
   },
   "plus.diagnostics.confirmed": {
     "message": "The log says: {detail}"
@@ -5773,6 +5809,9 @@
   },
   "plus.mod-library.skip.no-matching-version": {
     "message": "{name}: no version for this Minecraft version and loader"
+  },
+  "plus.mod-library.skip.on-website": {
+    "message": "{name}: its author only allows downloads from CurseForge's website, so the library can't add it"
   },
   "plus.mod-library.skipped.title": {
     "message": "Some mods from your mod library weren’t added"

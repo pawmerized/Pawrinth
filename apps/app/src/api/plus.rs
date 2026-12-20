@@ -81,6 +81,8 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             plus_cf_install_options,
             plus_cf_plan_install,
             plus_cf_install,
+            plus_cf_find_download,
+            plus_cf_install_downloaded,
             plus_cf_check_updates,
             plus_cf_installed,
             plus_cf_apply_updates,
@@ -363,6 +365,32 @@ pub async fn plus_cf_installed(
     instance_id: String,
 ) -> Result<Vec<curseforge::InstalledFile>> {
     Ok(curseforge::installed_files(&instance_id).await?)
+}
+
+#[tauri::command]
+pub async fn plus_cf_find_download(
+    file_name: String,
+    file_length: u64,
+) -> Result<Option<std::path::PathBuf>> {
+    Ok(curseforge::find_download(&file_name, file_length).await?)
+}
+
+#[tauri::command]
+pub async fn plus_cf_install_downloaded(
+    instance_id: String,
+    project_id: u64,
+    file_id: u64,
+    path: std::path::PathBuf,
+    replace_path: Option<String>,
+) -> Result<()> {
+    Ok(curseforge::install_downloaded(
+        &instance_id,
+        project_id,
+        file_id,
+        &path,
+        replace_path.as_deref(),
+    )
+    .await?)
 }
 
 #[tauri::command]

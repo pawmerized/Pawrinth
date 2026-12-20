@@ -383,6 +383,26 @@ pub(super) fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+fn already_exists(folder: &Path) -> ErrorKind {
+    ErrorKind::InputError(format!(
+        "{} already exists; choose another place or remove it first",
+        folder.display()
+    ))
+}
+
+/// Creates the server folder only if nothing is there yet, which can change during the
+/// downloads before it. Cleaning up after a failure then only ever removes this run's
+/// own folder.
+async fn claim_folder(folder: &Path) -> crate::Result<()> {
+    match tokio::fs::create_dir(folder).await {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            bail!(already_exists(folder))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// Makes a server folder for an instance inside `parent`. The folder is new, so
 /// nothing that's already there is changed.
 pub async fn create(
@@ -411,10 +431,7 @@ pub async fn create(
         .collect();
     let folder = parent.join(folder_name.trim().trim_end_matches('.'));
     if folder.exists() {
-        bail!(ErrorKind::InputError(format!(
-            "{} already exists; choose another place or remove it first",
-            folder.display()
-        )));
+        bail!(already_exists(&folder));
     }
 
     let mojang = mojang_version(&game_version).await?;
@@ -515,8 +532,9 @@ pub async fn create(
         }
     }
 
-    tokio::fs::create_dir_all(folder.join("mods")).await?;
+    claim_folder(&folder).await?;
     let result = async {
+        tokio::fs::create_dir(folder.join("mods")).await?;
         let launch = loader_files(
             &folder,
             loader,
@@ -587,6 +605,25 @@ pub async fn create(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_folder_that_appeared_meanwhile_is_never_claimed() {
+        let root = tempfile::tempdir().unwrap();
+        let taken = root.path().join("Survival server");
+        std::fs::create_dir(&taken).unwrap();
+        std::fs::write(taken.join("start.bat"), b"someone else's").unwrap();
+
+        let refused = claim_folder(&taken).await.unwrap_err();
+        assert!(refused.to_string().contains("already exists"));
+        assert_eq!(
+            std::fs::read(taken.join("start.bat")).unwrap(),
+            b"someone else's"
+        );
+
+        let fresh = root.path().join("Creative server");
+        claim_folder(&fresh).await.unwrap();
+        assert!(fresh.is_dir());
+    }
 
     fn jar(entry: &str, text: &str) -> tempfile::NamedTempFile {
         let file = tempfile::NamedTempFile::new().unwrap();

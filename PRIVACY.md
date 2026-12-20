@@ -7,7 +7,7 @@ Pawrinth is a Minecraft launcher that runs on your computer. Its developer runs 
 ## What stays on your computer
 
 - **Minecraft accounts.** Signing in goes through Microsoft. The sign-in tokens Pawrinth needs to start the game are kept in Pawrinth's own database on your computer.
-- **CurseForge API key.** If you add one, it's kept in your operating system's credential store (Windows Credential Manager, macOS Keychain or the Secret Service on Linux). It is never written to a settings file or a log, and it's only ever sent to `api.curseforge.com`.
+- **CurseForge API key.** Pawrinth has its own key for CurseForge, built into the app. If you add one of your own, it's kept in your operating system's credential store (Windows Credential Manager, macOS Keychain or the Secret Service on Linux). It is never written to a settings file or a log, and it's only ever sent to `api.curseforge.com`.
 - **Instances, settings, themes, skins, world backups, Update history and your mod library.** These stay in Pawrinth's data folder.
 - **Logs.** Game and launcher logs stay on your computer unless you share them.
 
@@ -20,7 +20,7 @@ Pawrinth contacts these services only to do what you ask it to. Each one receive
 | Microsoft, Mojang (`minecraftservices.com`, `mojang.com`, `minecraft.net`) | Signing in, playing, skins and capes, downloading game files and server jars |
 | Modrinth (`modrinth.com`) | Browsing and installing content, checking for updates, and any Modrinth account features you use, such as friends and shared instances |
 | CurseForge (`api.curseforge.com`, `forgecdn.net`) | Only when CurseForge is set up: browsing, installing and recognising files. Files are matched by fingerprints calculated on your computer |
-| curse.tools | Only if you turn on the community proxy in API configuration, instead of using your own CurseForge key |
+| curse.tools | Only if you turn on the community proxy in API configuration, instead of the official CurseForge API |
 | Technic (`technicpack.net`) and the servers Technic packs are hosted on | Browsing and installing Technic packs |
 | Fabric, Quilt, Forge and NeoForge | Downloading mod loaders, and making server packs |
 | MineSkin (`mineskin.org`) | Browsing the skin gallery |

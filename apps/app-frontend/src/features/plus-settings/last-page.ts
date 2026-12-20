@@ -8,7 +8,9 @@ const LAST_PAGE_KEY = 'plus-last-page'
 export function restoreLastPage(router: Router): void {
 	const { settings } = usePlusSettings()
 
-	router.afterEach((to) => {
+	router.afterEach((to, _from, failure) => {
+		// A cancelled navigation, such as a middle click opening a pop-out, never showed `to`.
+		if (failure) return
 		try {
 			window.localStorage.setItem(LAST_PAGE_KEY, to.fullPath)
 		} catch {

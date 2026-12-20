@@ -1,9 +1,11 @@
-//! Where the CurseForge API key comes from. A key someone enters is kept in the
-//! operating system's credential store and nowhere else: not in the database, not in
-//! settings and not in logs. No command ever returns it.
+//! Where the CurseForge API key comes from. Release builds carry Pawrinth's own key,
+//! which CurseForge issued for this application. It's read from `CURSEFORGE_API_KEY`
+//! when the build is made, so it's never in the repository, and nothing ever shows,
+//! logs or returns it.
 //!
-//! CurseForge's terms make a key non-transferable, so builds don't ship one. A project
-//! key would be another `KeySource` here, once CurseForge allows that in writing.
+//! Someone can still use their own key instead. That one is kept in the operating
+//! system's credential store and nowhere else: not in the database, not in settings and
+//! not in logs. No command ever returns it either.
 
 use super::curseforge::{MINECRAFT_GAME_ID, api_base, keyed_client};
 use crate::{ErrorKind, State};
@@ -19,8 +21,54 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 const MIN_LENGTH_FOR_HINT: usize = 12;
 const HINT_CHARACTERS: usize = 4;
 const USUAL_KEY_START: &str = "$2a$";
-#[cfg(debug_assertions)]
-const DEVELOPMENT_KEY_ENV: &str = "CURSEFORGE_API_KEY";
+
+/// Pawrinth's key, kept masked so it isn't sitting in the program as plain text. Anyone
+/// with the program can still recover it; this only stops a simple text search.
+const BUILT_IN_KEY: Option<&str> = option_env!("CURSEFORGE_API_KEY");
+const BUILT_IN_LENGTH: usize = match BUILT_IN_KEY {
+    Some(key) => key.len(),
+    None => 0,
+};
+const MASKED_BUILT_IN_KEY: [u8; BUILT_IN_LENGTH] = mask_built_in_key();
+
+// `USUAL_KEY_START`, spelled out because a pattern can't use a string constant here.
+const _: () = assert!(
+    match BUILT_IN_KEY {
+        Some(key) => matches!(key.as_bytes(), [b'$', b'2', b'a', b'$', ..]),
+        None => true,
+    },
+    "CURSEFORGE_API_KEY doesn't start with $2a$. A shell may have read the $ signs as variables, so set it in single quotes."
+);
+
+const fn mask_byte(index: usize) -> u8 {
+    0xA5 ^ (index as u8).wrapping_mul(37)
+}
+
+const fn mask_built_in_key() -> [u8; BUILT_IN_LENGTH] {
+    let mut masked = [0; BUILT_IN_LENGTH];
+    if let Some(key) = BUILT_IN_KEY {
+        let bytes = key.as_bytes();
+        let mut index = 0;
+        while index < bytes.len() {
+            masked[index] = bytes[index] ^ mask_byte(index);
+            index += 1;
+        }
+    }
+    masked
+}
+
+fn unmask(masked: &[u8]) -> Option<ApiKey> {
+    let bytes: Vec<u8> = masked
+        .iter()
+        .enumerate()
+        .map(|(index, byte)| byte ^ mask_byte(index))
+        .collect();
+    ApiKey::parse(std::str::from_utf8(&bytes).ok()?)
+}
+
+fn built_in_key() -> Option<ApiKey> {
+    unmask(&MASKED_BUILT_IN_KEY)
+}
 
 /// Prints as redacted in logs and debug output.
 #[derive(Clone, Debug)]
@@ -74,8 +122,8 @@ impl ApiKey {
 #[serde(rename_all = "snake_case")]
 pub enum KeySource {
     User,
-    /// An environment variable, which only development builds read.
-    Development,
+    /// Pawrinth's own key, built into the program.
+    Pawrinth,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -159,26 +207,14 @@ async fn read_stored() -> crate::Result<Option<ApiKey>> {
     Ok(stored.and_then(|value| ApiKey::parse(&value)))
 }
 
-#[cfg(debug_assertions)]
-fn development_key() -> Option<ApiKey> {
-    std::env::var(DEVELOPMENT_KEY_ENV)
-        .ok()
-        .and_then(|value| ApiKey::parse(&value))
-}
-
-#[cfg(not(debug_assertions))]
-fn development_key() -> Option<ApiKey> {
-    None
-}
-
-/// A saved key always wins, so a stray environment variable can't replace it.
+/// Someone's own saved key wins over Pawrinth's.
 fn choose_key(
     stored: Option<ApiKey>,
-    development: Option<ApiKey>,
+    built_in: Option<ApiKey>,
 ) -> Option<(ApiKey, KeySource)> {
     stored
         .map(|key| (key, KeySource::User))
-        .or_else(|| development.map(|key| (key, KeySource::Development)))
+        .or_else(|| built_in.map(|key| (key, KeySource::Pawrinth)))
 }
 
 pub(crate) async fn resolve() -> Option<(ApiKey, KeySource)> {
@@ -188,7 +224,7 @@ pub(crate) async fn resolve() -> Option<(ApiKey, KeySource)> {
         );
         None
     });
-    choose_key(stored, development_key())
+    choose_key(stored, built_in_key())
 }
 
 pub(super) fn classify_status(status: u16) -> KeyCheck {
@@ -265,7 +301,7 @@ fn outcome(check: KeyCheck, saved: bool, key: Option<&ApiKey>) -> KeyOutcome {
 pub async fn status() -> KeyStatus {
     let stored = read_stored().await;
     let store_available = stored.is_ok();
-    let resolved = choose_key(stored.ok().flatten(), development_key());
+    let resolved = choose_key(stored.ok().flatten(), built_in_key());
     let Some((key, source)) = resolved else {
         return KeyStatus {
             source: None,
@@ -283,7 +319,7 @@ pub async fn status() -> KeyStatus {
     });
     KeyStatus {
         source: Some(source),
-        hint: Some(key.hint()),
+        hint: (source == KeySource::User).then(|| key.hint()),
         check,
         store_available,
     }
@@ -429,19 +465,36 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_key_wins_over_the_development_key() {
+    fn a_saved_key_wins_over_pawrinths_key() {
         let saved = ApiKey::parse("saved").unwrap();
-        let development = ApiKey::parse("development").unwrap();
+        let built_in = ApiKey::parse("built-in").unwrap();
         let (chosen, source) =
-            choose_key(Some(saved), Some(development.clone())).unwrap();
+            choose_key(Some(saved), Some(built_in.clone())).unwrap();
         assert_eq!(chosen.expose(), "saved");
         assert_eq!(source, KeySource::User);
 
-        let (chosen, source) = choose_key(None, Some(development)).unwrap();
-        assert_eq!(chosen.expose(), "development");
-        assert_eq!(source, KeySource::Development);
+        let (chosen, source) = choose_key(None, Some(built_in)).unwrap();
+        assert_eq!(chosen.expose(), "built-in");
+        assert_eq!(source, KeySource::Pawrinth);
 
         assert!(choose_key(None, None).is_none());
+    }
+
+    #[test]
+    fn the_masked_key_isnt_plain_text_and_unmasks_exactly() {
+        let masked: Vec<u8> = EXAMPLE
+            .bytes()
+            .enumerate()
+            .map(|(index, byte)| byte ^ mask_byte(index))
+            .collect();
+        assert!(!String::from_utf8_lossy(&masked).contains("xample"));
+        assert_eq!(unmask(&masked).unwrap().expose(), EXAMPLE);
+        assert_eq!(
+            built_in_key()
+                .map(|key| key.expose().to_string())
+                .as_deref(),
+            BUILT_IN_KEY.map(str::trim)
+        );
     }
 
     #[test]

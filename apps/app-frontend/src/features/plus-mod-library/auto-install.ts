@@ -1,6 +1,9 @@
 import { type AbstractWebNotificationManager, defineMessages, useVIntl } from '@modrinth/ui'
+import { emitTo, listen } from '@tauri-apps/api/event'
+import { onScopeDispose } from 'vue'
 
 import { useAppEvent } from '@/composables/use-app-event'
+import { isPageWindow } from '@/features/plus-windows/page-windows'
 import {
 	type LibraryReport,
 	type LibrarySkipReason,
@@ -28,6 +31,11 @@ const messages = defineMessages({
 		id: 'plus.mod-library.skip.curseforge-unavailable',
 		defaultMessage: '{name}: CurseForge isn’t set up in API configuration',
 	},
+	on_website: {
+		id: 'plus.mod-library.skip.on-website',
+		defaultMessage:
+			"{name}: its author only allows downloads from CurseForge's website, so the library can't add it",
+	},
 	failed: { id: 'plus.mod-library.skip.failed', defaultMessage: '{name}: {detail}' },
 })
 
@@ -36,6 +44,27 @@ const SKIPPED_QUIETLY = new Set<LibrarySkipReason>(['already_installed'])
 const held = new Set<string>()
 const waiting = new Set<string>()
 let installLibrary: ((instanceId: string) => Promise<void>) | null = null
+/** Pop-out windows don't install the library, so their holds go to the main window. */
+const HOLD_EVENT = 'plus://mod-library-hold'
+type HoldMessage = { instanceId: string; held: boolean }
+/** Holds a pop-out has sent and not released yet; each one is an install it's running. */
+const openHolds = new Set<string>()
+const waitingForRelease: (() => void)[] = []
+
+export function hasOpenHolds(): boolean {
+	return openHolds.size > 0
+}
+
+/** Resolves once every hold this pop-out sent has been released. */
+export function whenHoldsReleased(): Promise<void> {
+	if (openHolds.size === 0) return Promise.resolve()
+	return new Promise((resolve) => waitingForRelease.push(resolve))
+}
+
+function release(instanceId: string): void {
+	held.delete(instanceId)
+	if (waiting.delete(instanceId)) void installLibrary?.(instanceId)
+}
 
 /**
  * Keeps the mod library out of an instance while it's created with a mod of its own, so the
@@ -44,11 +73,18 @@ let installLibrary: ((instanceId: string) => Promise<void>) | null = null
  */
 export function holdModLibrary(instanceId: string): () => void {
 	// shortcut: a creation job that finishes before its id gets here isn't held; creating checks or downloads the whole game first, so it doesn't.
-	held.add(instanceId)
-	return () => {
-		held.delete(instanceId)
-		if (waiting.delete(instanceId)) void installLibrary?.(instanceId)
+	if (isPageWindow) {
+		const send = (message: HoldMessage) => void emitTo('main', HOLD_EVENT, message)
+		openHolds.add(instanceId)
+		send({ instanceId, held: true })
+		return () => {
+			if (!openHolds.delete(instanceId)) return
+			send({ instanceId, held: false })
+			if (openHolds.size === 0) for (const resolve of waitingForRelease.splice(0)) resolve()
+		}
 	}
+	held.add(instanceId)
+	return () => release(instanceId)
 }
 
 /**
@@ -96,6 +132,12 @@ export function useModLibraryAutoInstall(
 		}
 	}
 	installLibrary = install
+
+	const stopListening = listen<HoldMessage>(HOLD_EVENT, ({ payload }) => {
+		if (payload.held) held.add(payload.instanceId)
+		else release(payload.instanceId)
+	})
+	onScopeDispose(() => void stopListening.then((unlisten) => unlisten()))
 
 	useAppEvent(
 		'install_job',

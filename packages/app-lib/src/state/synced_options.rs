@@ -14,4 +14,9 @@ impl SyncedOptions {
     pub(crate) async fn lock(&self) -> MutexGuard<'_, ()> {
         self.lock.lock().await
     }
+
+    /// `None` while something else holds the lock.
+    pub(crate) fn try_lock(&self) -> Option<MutexGuard<'_, ()>> {
+        self.lock.try_lock().ok()
+    }
 }

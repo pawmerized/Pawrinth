@@ -10,6 +10,7 @@ import {
 } from '@modrinth/ui'
 import { computed, ref } from 'vue'
 
+import { useInstanceLoader } from '@/features/plus-horizon/instance-loader'
 import { loaderName } from '@/features/plus-install/loader-names'
 import { getInstanceIconUrl, list } from '@/helpers/instance'
 import {
@@ -94,9 +95,10 @@ const others = computed(() =>
 	instances.value.filter((instance) => instance.id !== sourceId.value && !instance.quarantined),
 )
 const copyable = computed(() => planned.value?.filter((item) => COPYABLE.has(item.status)) ?? [])
-const targetLabel = computed(() =>
-	target.value ? `${loaderName(target.value.loader)} ${target.value.game_version}` : '',
-)
+const loaderOf = useInstanceLoader()
+const instanceLabel = (instance: GameInstance) =>
+	`${loaderName(loaderOf(instance))} ${instance.game_version}`
+const targetLabel = computed(() => (target.value ? instanceLabel(target.value) : ''))
 
 async function show(instanceId: string, filePaths: string[]): Promise<void> {
 	sourceId.value = instanceId
@@ -188,7 +190,7 @@ defineExpose({ show })
 						<span class="flex min-w-0 flex-col">
 							<span class="truncate font-semibold text-contrast">{{ instance.name }}</span>
 							<span class="text-sm text-secondary">
-								{{ loaderName(instance.loader) }} {{ instance.game_version }}
+								{{ instanceLabel(instance) }}
 							</span>
 						</span>
 					</button>

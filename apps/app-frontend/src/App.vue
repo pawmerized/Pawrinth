@@ -87,12 +87,27 @@ import { config } from '@/config'
 import { provideMinecraftAccounts } from '@/features/minecraft-accounts/context'
 import CurseforgeModpackInstall from '@/features/plus-curseforge/modpack-install.vue'
 import { provideModpackInstall } from '@/features/plus-curseforge/modpack-install-context'
+import WebsiteDownloadModal from '@/features/plus-curseforge/website-download-modal.vue'
+import { closeWebsiteDownloads } from '@/features/plus-curseforge/website-downloads'
 import { CREATION_FIXED_VERSION_LOADERS, CREATION_LOADERS } from '@/features/plus-horizon/horizon'
-import { useModLibraryAutoInstall } from '@/features/plus-mod-library/auto-install'
+import {
+	hasOpenHolds,
+	useModLibraryAutoInstall,
+	whenHoldsReleased,
+} from '@/features/plus-mod-library/auto-install'
 import { rememberPrivateNames, usePrivacy } from '@/features/plus-privacy/use-privacy'
 import { restoreLastPage } from '@/features/plus-settings/last-page'
 import { initPlusSettings, reloadPlusSettings } from '@/features/plus-settings/use-plus-settings'
 import PlusBackgroundLayer from '@/features/plus-themes/background-layer.vue'
+import {
+	forgetMiddleClick,
+	handleMiddleClick,
+	isPageWindow,
+	keepSparePageWindow,
+	openMiddleClickedPagesInWindows,
+	startedAsSpare,
+	waitAsSpare,
+} from '@/features/plus-windows/page-windows'
 import SetupWizard from '@/features/plus-wizard/setup-wizard.vue'
 import AppSettingsModal from '@/features/settings/app-settings-modal/index.vue'
 import { provideSettingsActions } from '@/features/settings/settings-actions'
@@ -234,7 +249,27 @@ function isDiscoverSubpage(current) {
 const notificationManager = new AppNotificationManager()
 provideNotificationManager(notificationManager)
 const { handleError, addNotification } = notificationManager
-useModLibraryAutoInstall(appEvents, (notification) => addNotification(notification))
+if (!isPageWindow) {
+	useModLibraryAutoInstall(appEvents, (notification) => addNotification(notification))
+} else {
+	// Creating an instance with a mod runs here, so closing mid-way only hides the pop-out,
+	// and it comes back if that install ends with a warning or an error.
+	void getCurrentWindow().onCloseRequested(async (event) => {
+		if (!hasOpenHolds()) return
+		event.preventDefault()
+		// Nobody can download from CurseForge's website for a hidden window.
+		closeWebsiteDownloads()
+		const shown = new Set(notificationManager.getNotifications().map((n) => n.id))
+		await getCurrentWindow().hide()
+		await whenHoldsReleased()
+		const problem = notificationManager
+			.getNotifications()
+			.some((n) => !shown.has(n.id) && (n.type === 'error' || n.type === 'warning'))
+		await (problem ? invoke('show_window') : getCurrentWindow().destroy())
+	})
+}
+openMiddleClickedPagesInWindows(router, handleError)
+if (!isPageWindow) keepSparePageWindow(handleError)
 // A duplicate of a Horizon instance gets its Horizon setting from the backend.
 useAppEvent(
 	'install_job',
@@ -371,20 +406,25 @@ const isDevEnvironment = ref(false)
 const stateInitialized = ref(false)
 const globalSyncedOptionsQuery = useQuery({
 	...globalSyncedOptionsQueryOptions(),
-	enabled: computed(() => stateInitialized.value),
+	enabled: computed(() => stateInitialized.value && !isPageWindow),
 })
+// Pop-out windows only show a project page, so they skip the game options the library uses.
 useQueries({
 	queries: computed(() =>
 		[
 			appSettingsQueryOptions(),
 			instanceListQueryOptions(),
 			maxMemoryQueryOptions(),
-			gameSettingsQueryOptions(),
-			initializedSyncedOptionsQueryOptions(),
-			gameOptionsSyncSourcesQueryOptions(),
-			syncedServersQueryOptions(),
-			syncedPackQueryOptions('resourcepack'),
-			syncedPackQueryOptions('datapack'),
+			...(isPageWindow
+				? []
+				: [
+						gameSettingsQueryOptions(),
+						initializedSyncedOptionsQueryOptions(),
+						gameOptionsSyncSourcesQueryOptions(),
+						syncedServersQueryOptions(),
+						syncedPackQueryOptions('resourcepack'),
+						syncedPackQueryOptions('datapack'),
+					]),
 		].map((options) => ({
 			...options,
 			enabled: stateInitialized.value && options.enabled !== false,
@@ -410,6 +450,7 @@ const authServerQuery = useQuery({
 	refetchInterval: 5 * 60 * 1000, // 5 minutes
 	retry: false,
 	refetchOnWindowFocus: false,
+	enabled: !isPageWindow,
 })
 
 const authUnreachable = computed(() => {
@@ -441,15 +482,17 @@ onMounted(async () => {
 	await useCheckDisableMouseover()
 
 	document.querySelector('body').addEventListener('click', handleClick)
-	document.querySelector('body').addEventListener('auxclick', handleAuxClick)
+	document.querySelector('body').addEventListener('auxclick', handleMiddleClick)
+	document.addEventListener('pointerdown', forgetMiddleClick, true)
 	document.querySelector('body').addEventListener('contextmenu', handleContextMenu)
 
-	checkUpdates()
+	if (!isPageWindow) checkUpdates()
 })
 
 onUnmounted(async () => {
 	document.querySelector('body').removeEventListener('click', handleClick)
-	document.querySelector('body').removeEventListener('auxclick', handleAuxClick)
+	document.querySelector('body').removeEventListener('auxclick', handleMiddleClick)
+	document.removeEventListener('pointerdown', forgetMiddleClick, true)
 	document.querySelector('body').removeEventListener('contextmenu', handleContextMenu)
 	unlistenEditMenu?.()
 	clearDelayedUpdatePopup()
@@ -621,11 +664,13 @@ async function setupApp() {
 	appSettings.friendsPendingCollapsed = friends_pending_collapsed
 	appSettings.devMode = developer_mode
 	await initPlusSettings()
-	restoreLastPage(router)
+	if (!isPageWindow) restoreLastPage(router)
 	stateInitialized.value = true
 	debugStartup('App state initialized')
 	await traceStartupStep('Render initialized app', nextTick)
-	await newUpdateModal.value?.notifyForVersion(version, pending_update_toast_for_version)
+	if (!isPageWindow) {
+		await newUpdateModal.value?.notifyForVersion(version, pending_update_toast_for_version)
+	}
 
 	await traceStartupStep('Register window resize listener', () =>
 		getCurrentWindow().onResized(async () => {
@@ -634,7 +679,7 @@ async function setupApp() {
 		}),
 	)
 
-	if (telemetry) {
+	if (telemetry && !isPageWindow) {
 		initAnalytics()
 		if (dev) debugAnalytics()
 		trackEvent('Launched', { version, dev })
@@ -647,8 +692,9 @@ async function setupApp() {
 		document.getElementsByTagName('html')[0].classList.add('windows')
 	}
 
-	traceStartupStep('Read opening command', get_opening_command).then(handleCommand)
 	traceStartupStep('Refresh startup credentials', fetchCredentials)
+	if (isPageWindow) return
+	traceStartupStep('Read opening command', get_opening_command).then(handleCommand)
 
 	if (pending_update_toast_for_version !== null) {
 		const settings = await traceStartupStep(
@@ -664,6 +710,22 @@ const stateFailed = ref(false)
 const { loading, canNavigateBack, canNavigateForward, onSuspensePending, onSuspenseResolve } =
 	useRouteLoading({ stateInitialized, stateFailed })
 provideLoadingState(loading)
+// A pop-out has no splash screen: it shows once the app is ready, and its page loads inside.
+// A spare stays hidden until the main window gives it a page.
+if (isPageWindow) {
+	const stop = watch(
+		[stateInitialized, stateFailed],
+		([initialized, failed]) => {
+			if (!initialized && !failed) return
+			loading.setEnabled(true)
+			if (!startedAsSpare()) invoke('show_window')
+			else if (failed) getCurrentWindow().destroy()
+			else waitAsSpare(router).catch(handleError)
+			stop()
+		},
+		{ flush: 'post' },
+	)
+}
 
 traceStartupStep('Initialize backend state', () => initialize_state(appEventChannel))
 	.then(() => {
@@ -1158,7 +1220,7 @@ const modrinthAccountMenuOptions = computed(() => [
 ])
 
 onMounted(() => {
-	invoke('show_window')
+	if (!isPageWindow) invoke('show_window')
 
 	error.setErrorModal(errorModal.value)
 	error.setMinecraftAuthErrorModal(minecraftAuthErrorModal.value)
@@ -1176,8 +1238,10 @@ onMounted(() => {
 const sidebar = ref(null)
 provideMinecraftAccounts(computed(() => sidebar.value?.minecraftAccounts ?? null))
 
-useAppEvent('command', handleCommand, appEvents)
-useAppEvent('notification', handleLiveNotification, appEvents)
+if (!isPageWindow) {
+	useAppEvent('command', handleCommand, appEvents)
+	useAppEvent('notification', handleLiveNotification, appEvents)
+}
 
 async function handleLiveNotification(notification) {
 	if (!liveNotificationsEnabled || !notification?.body || notification.read) return
@@ -1602,20 +1666,6 @@ function handleClick(e) {
 	}
 }
 
-function handleAuxClick(e) {
-	// disables middle click -> new tab
-	if (e.button === 1) {
-		e.preventDefault()
-		// instead do a left click
-		const event = new MouseEvent('click', {
-			view: window,
-			bubbles: true,
-			cancelable: true,
-		})
-		e.target.dispatchEvent(event)
-	}
-}
-
 function handleContextMenu(event) {
 	const target = event.target
 	if (target instanceof Element) {
@@ -1647,13 +1697,16 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 
 <template>
 	<TooltipDirective />
-	<SplashScreen v-if="!stateFailed" ref="splashScreen" data-tauri-drag-region />
+	<SplashScreen v-if="!stateFailed && !isPageWindow" ref="splashScreen" data-tauri-drag-region />
 	<div id="teleports"></div>
 	<AccountSwitchOverlay :show="isSwitchingAccount" />
 	<div
 		v-if="stateInitialized"
 		class="app-grid-layout relative"
-		:class="{ 'disable-advanced-rendering': !appTheme.advancedRendering }"
+		:class="{
+			'disable-advanced-rendering': !appTheme.advancedRendering,
+			'page-window': isPageWindow,
+		}"
 	>
 		<Transition name="fade">
 			<div
@@ -1673,6 +1726,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		<AppSettingsModal ref="appSettingsModal" />
 		<NewUpdateModal ref="newUpdateModal" />
 		<CurseforgeModpackInstall ref="curseforgeModpackInstall" />
+		<WebsiteDownloadModal />
 		<Suspense>
 			<ModrinthAccountRequiredModal ref="modrinthLoginModal" :request-auth="requestModrinthAuth" />
 		</Suspense>
@@ -1699,6 +1753,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		/>
 		<UnknownPackWarningModal ref="unknownPackWarningModal" />
 		<div
+			v-if="!isPageWindow"
 			class="app-grid-navbar bg-bg-raised flex flex-col p-[0.5rem] pt-0 gap-[0.25rem] w-[--left-bar-width]"
 		>
 			<NavButton
@@ -1846,6 +1901,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		:class="{
 			'sidebar-enabled': sidebarVisible,
 			'disable-advanced-rendering': !appTheme.advancedRendering,
+			'page-window': isPageWindow,
 		}"
 	>
 		<div class="app-viewport flex-grow router-view">
@@ -1892,13 +1948,14 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			ref="sidebar"
 			:credentials="credentials"
 			:visible="sidebarVisible"
+			:page-only="isPageWindow"
 			:request-sign-in="() => requestSignIn()"
 			@create-instance="installationModal?.show()"
 			@login-modrinth="signIn"
 		/>
 	</div>
 	<PlusBackgroundLayer />
-	<SetupWizard v-if="stateInitialized" />
+	<SetupWizard v-if="stateInitialized && !isPageWindow" />
 	<I18nDebugPanel />
 	<NotificationPanel :has-sidebar="sidebarVisible" />
 	<PopupNotificationPanel :has-sidebar="sidebarVisible" />
@@ -1961,6 +2018,10 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	--top-bar-height: 3rem;
 	--left-bar-width: 4rem;
 	--right-bar-width: 300px;
+
+	&.page-window {
+		--left-bar-width: 0rem;
+	}
 }
 
 .app-grid-layout {

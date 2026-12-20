@@ -17,6 +17,7 @@ use futures::StreamExt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const API_BASE: &str = "https://api.curseforge.com/v1";
@@ -905,7 +906,10 @@ pub fn evaluate_compatibility(
 pub enum DependencyStatus {
     WillInstall,
     AlreadyInstalled,
-    /// The author doesn't allow third-party downloads, or no compatible file exists.
+    /// The author only allows downloads from CurseForge's website, so someone downloads
+    /// it there and Pawrinth adds the file (`install_downloaded`).
+    OnWebsite,
+    /// No compatible file exists.
     Unavailable,
 }
 
@@ -925,6 +929,9 @@ pub struct InstallPlan {
     pub file: ProjectFile,
     pub compatibility: Compatibility,
     pub can_download: bool,
+    /// Only CurseForge's website offers the file, so it's added once someone has
+    /// downloaded it there.
+    pub website_only: bool,
     pub required: Vec<PlannedDependency>,
     pub optional: Vec<PlannedDependency>,
     /// Installed CurseForge projects this file declares itself incompatible with.
@@ -935,6 +942,12 @@ pub(super) fn can_download(project: &Project, file: &ProjectFile) -> bool {
     project.allow_mod_distribution == Some(true)
         && file.is_available != Some(false)
         && file.download_url.is_some()
+}
+
+/// A file CurseForge still offers, but only on its website, usually because its author
+/// doesn't allow downloads through other apps.
+pub(super) fn website_only(project: &Project, file: &ProjectFile) -> bool {
+    !can_download(project, file) && file.is_available != Some(false)
 }
 
 fn newest_file<'a>(
@@ -1148,10 +1161,10 @@ async fn plan_dependency(
             project_id,
             name,
             website_url,
-            status: DependencyStatus::Unavailable,
-            file: None,
+            status: DependencyStatus::OnWebsite,
+            file: Some(file.clone()),
             reason: Some(
-                "its author doesn't allow downloads through other apps"
+                "its author only allows downloads from CurseForge's website"
                     .to_string(),
             ),
         });
@@ -1286,6 +1299,7 @@ pub async fn plan_install(
 
     Ok(InstallPlan {
         can_download: can_download(&project, &file),
+        website_only: website_only(&project, &file),
         project,
         file,
         compatibility,
@@ -1295,21 +1309,12 @@ pub async fn plan_install(
     })
 }
 
-async fn download(
-    file: &ProjectFile,
-    access: &Access,
-    state: &State,
-) -> crate::Result<tempfile::TempPath> {
-    let url = file.download_url.as_deref().ok_or_else(|| {
-        ErrorKind::InputError(format!(
-            "{} can't be downloaded through other apps",
-            file.file_name
-        ))
-    })?;
-    let bytes = send_get(url, access, state).await?;
+/// Checks that `bytes` are this file by its size and, when CurseForge gives one, its
+/// SHA-1.
+fn check_file(file: &ProjectFile, bytes: &[u8]) -> crate::Result<()> {
     if file.file_length > 0 && bytes.len() as u64 != file.file_length {
         bail!(ErrorKind::InputError(format!(
-            "{} downloaded with the wrong size",
+            "{} has the wrong size",
             file.file_name
         )));
     }
@@ -1317,7 +1322,7 @@ async fn download(
         file.hashes.iter().find(|hash| hash.algo == HASH_SHA1)
     {
         use sha1_smol::Sha1;
-        let actual = Sha1::from(&bytes).digest().to_string();
+        let actual = Sha1::from(bytes).digest().to_string();
         if !actual.eq_ignore_ascii_case(&expected.value) {
             bail!(ErrorKind::InputError(format!(
                 "{} failed its integrity check",
@@ -1325,11 +1330,7 @@ async fn download(
             )));
         }
     }
-    let temp_dir = state.directories.caches_dir();
-    crate::util::io::create_dir_all(&temp_dir).await?;
-    let temp = tempfile::NamedTempFile::new_in(&temp_dir)?;
-    tokio::fs::write(temp.path(), &bytes).await?;
-    Ok(temp.into_temp_path())
+    Ok(())
 }
 
 async fn install_file(
@@ -1345,14 +1346,57 @@ async fn install_file(
             project.name
         )));
     }
+    let url = file.download_url.as_deref().unwrap_or_default();
+    let access = require_access().await?;
+    let bytes = send_get(url, &access, state).await?;
+    install_bytes(instance_id, project, file, &bytes, previous_path, state)
+        .await
+}
+
+/// Reads a copy someone downloaded from CurseForge's website. It has to be exactly
+/// CurseForge's file, so a file CurseForge gives no size or SHA-1 for is refused.
+async fn read_downloaded(
+    file: &ProjectFile,
+    path: &Path,
+) -> crate::Result<Vec<u8>> {
+    if file.file_length == 0
+        || !file.hashes.iter().any(|hash| hash.algo == HASH_SHA1)
+    {
+        bail!(ErrorKind::InputError(format!(
+            "CurseForge doesn't say enough about {} to check a downloaded copy",
+            file.file_name
+        )));
+    }
+    if tokio::fs::metadata(path).await?.len() != file.file_length {
+        bail!(ErrorKind::InputError(format!(
+            "that isn't {}: it's a different size",
+            file.file_name
+        )));
+    }
+    let bytes = tokio::fs::read(path).await?;
+    check_file(file, &bytes)?;
+    Ok(bytes)
+}
+
+async fn install_bytes(
+    instance_id: &str,
+    project: &Project,
+    file: &ProjectFile,
+    bytes: &[u8],
+    previous_path: Option<&str>,
+    state: &State,
+) -> crate::Result<String> {
     if !path_util::is_safe_file_name(&file.file_name) {
         bail!(ErrorKind::InputError(
             "CurseForge returned an unsafe file name".to_string()
         ));
     }
+    check_file(file, bytes)?;
     let project_type = project_type_of(project, state).await?;
-    let access = require_access().await?;
-    let temp = download(file, &access, state).await?;
+    let temp_dir = state.directories.caches_dir();
+    crate::util::io::create_dir_all(&temp_dir).await?;
+    let temp = tempfile::NamedTempFile::new_in(&temp_dir)?.into_temp_path();
+    tokio::fs::write(&temp, bytes).await?;
     let stored = state.content_store.store_file(&temp).await?;
     let requested = format!("{}/{}", project_type.get_folder(), file.file_name);
     let path = install_stored_file(
@@ -1550,6 +1594,125 @@ pub async fn install(
     skip_unavailable: bool,
     loader_override: Option<&str>,
 ) -> crate::Result<InstallReport> {
+    install_from(
+        instance_id,
+        project_id,
+        file_id,
+        allow_incompatible,
+        skip_unavailable,
+        loader_override,
+        None,
+    )
+    .await
+}
+
+/// Installs a file someone downloaded from CurseForge's website, once it's checked to
+/// be exactly that file, with the required dependencies Pawrinth can download. Its
+/// version was picked for this instance, or by a modpack's author, so it isn't
+/// refused as incompatible. A modpack stops listing it as missing. With `replace`, it
+/// switches that installed file to this one as a recorded update instead.
+pub async fn install_downloaded(
+    instance_id: &str,
+    project_id: u64,
+    file_id: u64,
+    path: &Path,
+    replace: Option<&str>,
+) -> crate::Result<()> {
+    if let Some(relative_path) = replace {
+        let selection = UpdateSelection {
+            relative_path: relative_path.to_string(),
+            project_id,
+            file_id,
+        };
+        apply_selections(instance_id, &[selection], Some(path)).await?;
+        return Ok(());
+    }
+    install_from(
+        instance_id,
+        project_id,
+        file_id,
+        true,
+        true,
+        None,
+        Some(path),
+    )
+    .await?;
+    super::curseforge_pack::found_missing(instance_id, file_id).await
+}
+
+/// The newest copy of a file in the Downloads folder with the right size, under its
+/// own name or the "name (1).jar" a browser picks when that's taken. A browser only
+/// gives the file its name once it's finished. `install_downloaded` checks it's really
+/// the file.
+pub async fn find_download(
+    file_name: &str,
+    file_length: u64,
+) -> crate::Result<Option<PathBuf>> {
+    let Some(folder) = dirs::download_dir() else {
+        return Ok(None);
+    };
+    let Ok(mut entries) = tokio::fs::read_dir(&folder).await else {
+        return Ok(None);
+    };
+    let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
+    while let Some(entry) = entries.next_entry().await? {
+        if !entry
+            .file_name()
+            .to_str()
+            .is_some_and(|saved| is_saved_as(saved, file_name))
+        {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata().await else {
+            continue;
+        };
+        if !metadata.is_file()
+            || (file_length > 0 && metadata.len() != file_length)
+        {
+            continue;
+        }
+        let modified = metadata
+            .modified()
+            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        if newest.as_ref().is_none_or(|(time, _)| modified > *time) {
+            newest = Some((modified, entry.path()));
+        }
+    }
+    Ok(newest.map(|(_, path)| path))
+}
+
+/// Whether a browser could have saved `file_name` as `saved`: the same name, or with
+/// " (2)" or "(2)" before the extension.
+fn is_saved_as(saved: &str, file_name: &str) -> bool {
+    let saved = saved.to_lowercase();
+    let file_name = file_name.to_lowercase();
+    if saved == file_name {
+        return true;
+    }
+    let (stem, extension) = match file_name.rsplit_once('.') {
+        Some((stem, extension)) => (stem, format!(".{extension}")),
+        None => (file_name.as_str(), String::new()),
+    };
+    saved
+        .strip_prefix(stem)
+        .and_then(|rest| rest.strip_suffix(extension.as_str()))
+        .map(|rest| rest.strip_prefix(' ').unwrap_or(rest))
+        .and_then(|rest| rest.strip_prefix('('))
+        .and_then(|rest| rest.strip_suffix(')'))
+        .is_some_and(|number| {
+            !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
+async fn install_from(
+    instance_id: &str,
+    project_id: u64,
+    file_id: u64,
+    allow_incompatible: bool,
+    skip_unavailable: bool,
+    loader_override: Option<&str>,
+    downloaded: Option<&Path>,
+) -> crate::Result<InstallReport> {
     #[cfg(debug_assertions)]
     if samples::is_sample_id(project_id) {
         bail!(ErrorKind::InputError(
@@ -1558,7 +1721,7 @@ pub async fn install(
     }
     let plan =
         plan_install(instance_id, project_id, file_id, loader_override).await?;
-    if !plan.can_download {
+    if downloaded.is_none() && !plan.can_download {
         bail!(ErrorKind::InputError(format!(
             "the author of {} doesn't allow downloads through other apps",
             plan.project.name
@@ -1575,7 +1738,13 @@ pub async fn install(
     let unavailable: Vec<String> = plan
         .required
         .iter()
-        .filter(|d| d.status == DependencyStatus::Unavailable)
+        .filter(|d| {
+            !matches!(
+                d.status,
+                DependencyStatus::WillInstall
+                    | DependencyStatus::AlreadyInstalled
+            )
+        })
         .map(|d| d.name.clone())
         .collect();
     if !unavailable.is_empty() && !skip_unavailable {
@@ -1584,6 +1753,10 @@ pub async fn install(
             unavailable.join(", ")
         )));
     }
+    let downloaded = match downloaded {
+        Some(path) => Some(read_downloaded(&plan.file, path).await?),
+        None => None,
+    };
 
     let state = State::get().await?;
     let mut report = InstallReport {
@@ -1604,9 +1777,23 @@ pub async fn install(
             _ => {}
         }
     }
-    report.path =
-        install_file(instance_id, &plan.project, &plan.file, None, &state)
-            .await?;
+    report.path = match downloaded {
+        Some(bytes) => {
+            install_bytes(
+                instance_id,
+                &plan.project,
+                &plan.file,
+                &bytes,
+                None,
+                &state,
+            )
+            .await?
+        }
+        None => {
+            install_file(instance_id, &plan.project, &plan.file, None, &state)
+                .await?
+        }
+    };
     report.installed.push(plan.project.name.clone());
     crate::event::emit::emit_instance(
         instance_id,
@@ -1807,6 +1994,16 @@ pub async fn apply_updates(
     instance_id: &str,
     selections: Vec<UpdateSelection>,
 ) -> crate::Result<String> {
+    apply_selections(instance_id, &selections, None).await
+}
+
+/// `downloaded` is a copy of the one selected file someone downloaded from
+/// CurseForge's website.
+async fn apply_selections(
+    instance_id: &str,
+    selections: &[UpdateSelection],
+    downloaded: Option<&Path>,
+) -> crate::Result<String> {
     let state = State::get().await?;
     if crate::state::instance_has_running_process(instance_id, &state).await? {
         bail!(ErrorKind::InputError(
@@ -1829,20 +2026,37 @@ pub async fn apply_updates(
     .await?;
 
     let mut failure = None;
-    for selection in &selections {
+    for selection in selections {
         let result: crate::Result<()> = async {
             let project = fetch_project(selection.project_id, &state).await?;
             let file =
                 fetch_file(selection.project_id, selection.file_id, &state)
                     .await?;
-            install_file(
-                instance_id,
-                &project,
-                &file,
-                Some(&selection.relative_path),
-                &state,
-            )
-            .await?;
+            let previous = Some(selection.relative_path.as_str());
+            match downloaded {
+                Some(path) => {
+                    let bytes = read_downloaded(&file, path).await?;
+                    install_bytes(
+                        instance_id,
+                        &project,
+                        &file,
+                        &bytes,
+                        previous,
+                        &state,
+                    )
+                    .await?;
+                }
+                None => {
+                    install_file(
+                        instance_id,
+                        &project,
+                        &file,
+                        previous,
+                        &state,
+                    )
+                    .await?;
+                }
+            }
             Ok(())
         }
         .await;
@@ -2244,5 +2458,66 @@ mod tests {
         offered.download_url =
             Some("https://edge.forgecdn.net/files/9070/62/a.jar".to_string());
         assert!(!can_download(&opted_out, &offered));
+    }
+
+    #[test]
+    fn an_opted_out_file_is_offered_on_the_website_unless_withdrawn() {
+        let opted_out = Project {
+            allow_mod_distribution: Some(false),
+            ..Project::default()
+        };
+        assert!(website_only(&opted_out, &file(&[])));
+        let mut withdrawn = file(&[]);
+        withdrawn.is_available = Some(false);
+        assert!(!website_only(&opted_out, &withdrawn));
+        assert_eq!(
+            serde_json::to_string(&DependencyStatus::OnWebsite).unwrap(),
+            r#""on_website""#
+        );
+    }
+
+    #[test]
+    fn browser_copies_are_recognised_by_name() {
+        let name = "entityculling-fabric-1.9.4.jar";
+        assert!(is_saved_as("entityculling-fabric-1.9.4.jar", name));
+        assert!(is_saved_as("EntityCulling-Fabric-1.9.4.JAR", name));
+        assert!(is_saved_as("entityculling-fabric-1.9.4 (2).jar", name));
+        assert!(is_saved_as("entityculling-fabric-1.9.4(12).jar", name));
+        assert!(!is_saved_as(
+            "entityculling-fabric-1.9.4.jar.crdownload",
+            name
+        ));
+        assert!(!is_saved_as("entityculling-fabric-1.9.4 ().jar", name));
+        assert!(!is_saved_as("entityculling-fabric-1.9.4 (a).jar", name));
+        assert!(!is_saved_as("entityculling-fabric-1.9.5.jar", name));
+        assert!(is_saved_as("readme (1)", "readme"));
+    }
+
+    #[tokio::test]
+    async fn only_exactly_the_curseforge_file_is_accepted() {
+        let bytes = b"the real file";
+        let mut wanted = file(&[]);
+        wanted.file_name = "real.jar".to_string();
+        wanted.file_length = bytes.len() as u64;
+        wanted.hashes = vec![FileHash {
+            value: sha1_smol::Sha1::from(bytes).digest().to_string(),
+            algo: HASH_SHA1,
+        }];
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("real.jar");
+
+        tokio::fs::write(&path, bytes).await.unwrap();
+        assert_eq!(read_downloaded(&wanted, &path).await.unwrap(), bytes);
+
+        tokio::fs::write(&path, b"the fake file").await.unwrap();
+        assert!(read_downloaded(&wanted, &path).await.is_err());
+
+        tokio::fs::write(&path, b"short").await.unwrap();
+        assert!(read_downloaded(&wanted, &path).await.is_err());
+
+        tokio::fs::write(&path, bytes).await.unwrap();
+        let mut unchecked = wanted.clone();
+        unchecked.hashes.clear();
+        assert!(read_downloaded(&unchecked, &path).await.is_err());
     }
 }

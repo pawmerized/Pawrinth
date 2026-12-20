@@ -1,6 +1,7 @@
 const LOADER_NAMES: Record<string, string> = {
 	fabric: 'Fabric',
 	forge: 'Forge',
+	horizon: 'Horizon',
 	neoforge: 'NeoForge',
 	quilt: 'Quilt',
 	vanilla: 'Vanilla',

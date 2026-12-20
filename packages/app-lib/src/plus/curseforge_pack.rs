@@ -102,6 +102,9 @@ pub struct MissingFile {
     pub file_id: u64,
     pub name: String,
     pub file_name: Option<String>,
+    /// 0 when it isn't known, as for packs installed before it was kept.
+    #[serde(default)]
+    pub file_length: u64,
     /// Where someone can download it themselves, when CurseForge says.
     pub download_page: Option<String>,
     pub reason: MissingReason,
@@ -546,11 +549,12 @@ async fn resolve_files(
                 |project| project.name.clone(),
             ),
             file_name: file.map(|file| file.file_name.clone()),
+            file_length: file.map_or(0, |file| file.file_length),
             download_page: project
                 .and_then(|project| project.links.website_url.as_deref())
                 .map(|url| {
                     format!(
-                        "{}/files/{}",
+                        "{}/download/{}",
                         url.trim_end_matches('/'),
                         entry.file_id
                     )
@@ -1133,6 +1137,39 @@ pub(crate) async fn finish_install(
     .execute(&state.pool)
     .await?;
     super::pack_updates::forget();
+    Ok(())
+}
+
+/// Stops listing a file as missing from an instance's pack once someone has added it
+/// from CurseForge's website.
+pub(super) async fn found_missing(
+    instance_id: &str,
+    file_id: u64,
+) -> crate::Result<()> {
+    let state = State::get().await?;
+    let Some(stored): Option<String> = sqlx::query_scalar(
+        "SELECT missing FROM plus_curseforge_packs WHERE instance_id = $1",
+    )
+    .bind(instance_id)
+    .fetch_optional(&state.pool)
+    .await?
+    else {
+        return Ok(());
+    };
+    let mut missing: Vec<MissingFile> =
+        serde_json::from_str(&stored).unwrap_or_default();
+    let before = missing.len();
+    missing.retain(|file| file.file_id != file_id);
+    if missing.len() == before {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE plus_curseforge_packs SET missing = $1 WHERE instance_id = $2",
+    )
+    .bind(serde_json::to_string(&missing)?)
+    .bind(instance_id)
+    .execute(&state.pool)
+    .await?;
     Ok(())
 }
 

@@ -60,6 +60,12 @@
 							{{ formatMessage(plusMessages.packMissingModalText) }}
 						</p>
 						<MissingFilesList :files="curseforgePack.missing" />
+						<div v-if="packWebsiteDownloads.length > 0" class="flex justify-end">
+							<Button color="brand" @click="downloadPackFiles">
+								<DownloadIcon aria-hidden="true" />
+								{{ formatMessage(plusMessages.packMissingDownload) }}
+							</Button>
+						</div>
 					</div>
 				</NewModal>
 				<UpdateHistoryModal
@@ -169,6 +175,7 @@ import {
 	ArrowLeftRightIcon,
 	ClipboardCopyIcon,
 	CopyIcon,
+	DownloadIcon,
 	FolderOpenIcon,
 	HistoryIcon,
 	LibraryIcon,
@@ -228,6 +235,12 @@ import { curseforgeKeyRevision } from '@/features/plus-curseforge/key-state'
 import MissingFilesList from '@/features/plus-curseforge/missing-files-list.vue'
 import { injectModpackInstall } from '@/features/plus-curseforge/modpack-install-context'
 import { installedRowView, toVersionView } from '@/features/plus-curseforge/project-adapter'
+import {
+	missingDownload,
+	requestWebsiteDownloads,
+	switchCurseforgeFile,
+	type WebsiteDownload,
+} from '@/features/plus-curseforge/website-downloads'
 import { HORIZON_LOADER } from '@/features/plus-horizon/horizon'
 import {
 	type HorizonPack,
@@ -535,7 +548,11 @@ const plusMessages = defineMessages({
 	packMissingModalText: {
 		id: 'plus.content.curseforge-pack.missing.modal',
 		defaultMessage:
-			'You can download these from CurseForge and add them to this instance yourself.',
+			"Files that CurseForge's website still offers can be added here: Download from CurseForge opens their pages and adds each one once your browser has saved it.",
+	},
+	packMissingDownload: {
+		id: 'plus.content.curseforge-pack.missing.download',
+		defaultMessage: 'Download from CurseForge',
 	},
 	compare: { id: 'plus.content.compare', defaultMessage: 'Compare' },
 	noSpaceTitle: { id: 'plus.content.no-space', defaultMessage: 'Not enough disk space' },
@@ -558,6 +575,17 @@ const curseforgeFiles = ref(new Map<string, CfInstalledFile>())
 const curseforgePack = ref<CfPackInfo | null>(null)
 const modpackInstall = injectModpackInstall()
 const packMissingModal = ref<InstanceType<typeof NewModal> | null>(null)
+const packWebsiteDownloads = computed<WebsiteDownload[]>(() => {
+	const pack = curseforgePack.value
+	if (!pack) return []
+	return pack.missing.flatMap((file) => missingDownload(pack.instance_id, file) ?? [])
+})
+
+async function downloadPackFiles() {
+	packMissingModal.value?.hide()
+	await requestWebsiteDownloads(packWebsiteDownloads.value)
+	await loadCurseforgePack()
+}
 
 const technicPack = ref<TechnicInstalledPack | null>(null)
 const technicInstaller = ref<InstanceType<typeof TechnicInstall> | null>(null)
@@ -1546,13 +1574,12 @@ async function applyCurseforgeVersion(
 	version: Labrinth.Versions.v2.Version,
 ) {
 	try {
-		await plus_cf_apply_updates(instance.value.id, [
-			{
-				relative_path: installed.relative_path,
-				project_id: installed.project_id,
-				file_id: Number(version.id),
-			},
-		])
+		await switchCurseforgeFile(
+			instance.value.id,
+			installed.relative_path,
+			installed.project_id,
+			Number(version.id),
+		)
 		await refreshContentState('must_revalidate')
 		await refreshCurseforgeFiles()
 	} catch (error) {

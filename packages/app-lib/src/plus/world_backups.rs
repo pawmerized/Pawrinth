@@ -440,7 +440,7 @@ fn unpack(backup: &Path, world: &str, target: &Path) -> crate::Result<()> {
     Ok(())
 }
 
-fn unique_beside(folder: &Path, label: &str) -> PathBuf {
+pub(super) fn unique_beside(folder: &Path, label: &str) -> PathBuf {
     let parent = folder.parent().unwrap_or(folder);
     let base = folder
         .file_name()

@@ -37,7 +37,7 @@ const messages = defineMessages({
 	missingText: {
 		id: 'plus.curseforge.pack.missing.text',
 		defaultMessage:
-			"{count, plural, one {# file} other {# files}} in {pack} can't be installed through Pawrinth, so the pack may not work properly without {count, plural, one {it} other {them}}. You can download {count, plural, one {it} other {them}} from CurseForge and add {count, plural, one {it} other {them}} to the instance yourself.",
+			"{count, plural, one {# file} other {# files}} in {pack} can't be installed through Pawrinth, so the pack may not work properly without {count, plural, one {it} other {them}}. Once the pack is installed, its Content page can add {count, plural, one {it} other {them}} from CurseForge's website if CurseForge still offers {count, plural, one {it} other {them}}.",
 	},
 	keptHeader: { id: 'plus.curseforge.pack.kept.header', defaultMessage: 'Your changes stay' },
 	keptText: {

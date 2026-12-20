@@ -86,6 +86,21 @@ fn world_folder(path: &str) -> Option<&str> {
     .ok()
 }
 
+/// Copies a world beside its final place first, so a copy that fails partway, for
+/// example on a full disk, never shows up as a broken world.
+fn copy_world(
+    from: &std::path::Path,
+    to: &std::path::Path,
+) -> std::io::Result<()> {
+    let staging = super::world_backups::unique_beside(to, "copying");
+    let copied = super::server_pack::copy_folder(from, &staging)
+        .and_then(|()| std::fs::rename(&staging, to));
+    if copied.is_err() {
+        let _ = std::fs::remove_dir_all(&staging);
+    }
+    copied
+}
+
 /// A name for the copied world that the other instance doesn't have yet.
 fn free_world_name(saves: &std::path::Path, folder: &str) -> String {
     if !saves.join(folder).exists() {
@@ -419,10 +434,16 @@ async fn plan_file(
     if !known.curseforge_live {
         return Some(as_file(CopyStatus::CurseforgeUnavailable));
     }
-    let name = cf::project(project_id)
-        .await
-        .map(|project| project.name)
-        .unwrap_or_else(|_| file.file_name.clone());
+    let project = cf::project(project_id).await.ok();
+    // Only CurseForge's website offers it, so the file itself is copied.
+    if project
+        .as_ref()
+        .is_some_and(|project| project.allow_mod_distribution != Some(true))
+    {
+        return Some(as_file(CopyStatus::NoVersion));
+    }
+    let name =
+        project.map_or_else(|| file.file_name.clone(), |project| project.name);
     let options =
         cf::install_options(&known.target_id, project_id, false, None)
             .await
@@ -517,12 +538,10 @@ pub async fn copy(
                 let name = free_world_name(&target_saves, &folder);
                 let from = source_dir.join("saves").join(&folder);
                 let to = target_saves.join(&name);
-                tokio::task::spawn_blocking(move || {
-                    super::server_pack::copy_folder(&from, &to)
-                })
-                .await?
-                .map(|()| None)
-                .map_err(crate::Error::from)
+                tokio::task::spawn_blocking(move || copy_world(&from, &to))
+                    .await?
+                    .map(|()| None)
+                    .map_err(crate::Error::from)
             }
             Step::File { project_type } => {
                 crate::api::instance::add_project_from_path(
@@ -570,6 +589,35 @@ pub async fn copy(
 mod tests {
     use super::*;
     use crate::state::ModLoader;
+
+    #[test]
+    fn a_world_appears_only_once_it_is_fully_copied() {
+        let root = tempfile::tempdir().unwrap();
+        let from = root.path().join("source");
+        std::fs::create_dir_all(from.join("region")).unwrap();
+        std::fs::write(from.join("level.dat"), b"level").unwrap();
+        std::fs::write(from.join("region").join("r.0.0.mca"), b"chunks")
+            .unwrap();
+        let saves = root.path().join("saves");
+        std::fs::create_dir_all(&saves).unwrap();
+
+        copy_world(&from, &saves.join("World")).unwrap();
+        assert_eq!(
+            std::fs::read(saves.join("World").join("region").join("r.0.0.mca"))
+                .unwrap(),
+            b"chunks"
+        );
+
+        assert!(
+            copy_world(&root.path().join("missing"), &saves.join("Broken"))
+                .is_err()
+        );
+        let left: Vec<_> = std::fs::read_dir(&saves)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, vec![std::ffi::OsString::from("World")]);
+    }
 
     #[test]
     fn only_mods_need_a_matching_version_to_be_copied_as_files() {

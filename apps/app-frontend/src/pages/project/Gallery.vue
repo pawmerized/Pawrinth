@@ -54,6 +54,11 @@ const props = defineProps({
 		type: Object,
 		default: () => ({}),
 	},
+	/** For image servers that refuse the webview's own requests, such as CurseForge's. */
+	loadThroughApp: {
+		type: Boolean,
+		default: false,
+	},
 })
 
 const filteredGallery = computed(
@@ -68,6 +73,8 @@ const galleryViewerItems = computed(() =>
 		alt: image.title || 'Gallery image',
 		title: image.title,
 		description: image.description,
+		editorSource:
+			props.loadThroughApp && image.raw_url ? { id: image.url, path: image.raw_url } : undefined,
 	})),
 )
 

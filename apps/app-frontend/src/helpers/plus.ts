@@ -91,6 +91,7 @@ export type LibrarySkipReason =
 	| 'already_installed'
 	| 'no_matching_version'
 	| 'curseforge_unavailable'
+	| 'on_website'
 	| 'failed'
 
 export interface LibraryReport {
@@ -455,7 +456,7 @@ export interface CfPlannedDependency {
 	project_id: number
 	name: string
 	website_url: string | null
-	status: 'will_install' | 'already_installed' | 'unavailable'
+	status: 'will_install' | 'already_installed' | 'on_website' | 'unavailable'
 	file: CfFile | null
 	reason: string | null
 }
@@ -465,6 +466,8 @@ export interface CfInstallPlan {
 	file: CfFile
 	compatibility: CfCompatibility
 	can_download: boolean
+	/** Only CurseForge's website offers the file, so it's downloaded there first. */
+	website_only: boolean
 	required: CfPlannedDependency[]
 	optional: CfPlannedDependency[]
 	conflicts: string[]
@@ -491,8 +494,9 @@ export type CfKeyCheck =
 	| 'malformed'
 
 export interface CfKeyStatus {
-	source: 'user' | 'development' | null
-	/** Only the last few characters. No command ever returns the key itself. */
+	/** `pawrinth` is the key built into Pawrinth, which nothing ever shows. */
+	source: 'user' | 'pawrinth' | null
+	/** Only the last few characters of the user's own key. No command ever returns a key. */
 	hint: string | null
 	check: CfKeyCheck | null
 	store_available: boolean
@@ -618,6 +622,34 @@ export async function plus_cf_install(
 	})
 }
 
+/** A file in the Downloads folder that may be this one; installing it checks that it is. */
+export async function plus_cf_find_download(
+	fileName: string,
+	fileLength: number,
+): Promise<string | null> {
+	return await invoke('plugin:plus|plus_cf_find_download', { fileName, fileLength })
+}
+
+/**
+ * Installs a copy downloaded from CurseForge's website once it's checked to be that file.
+ * With `replacePath`, it switches that installed file to this one instead.
+ */
+export async function plus_cf_install_downloaded(
+	instanceId: string,
+	projectId: number,
+	fileId: number,
+	path: string,
+	replacePath: string | null,
+): Promise<void> {
+	return await invoke('plugin:plus|plus_cf_install_downloaded', {
+		instanceId,
+		projectId,
+		fileId,
+		path,
+		replacePath,
+	})
+}
+
 export interface CfInstalledFile {
 	relative_path: string
 	project_id: number
@@ -645,6 +677,8 @@ export interface CfMissingFile {
 	file_id: number
 	name: string
 	file_name: string | null
+	/** 0 when it isn't known. */
+	file_length: number
 	download_page: string | null
 	reason: CfMissingReason
 }

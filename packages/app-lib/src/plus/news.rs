@@ -108,6 +108,8 @@ fn is_https(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|parsed| parsed.scheme() == "https")
 }
 
+/// A plain day becomes noon UTC, which is the same day everywhere from UTC−11 to UTC+11.
+/// Midnight UTC showed as the day before across the Americas.
 fn normalized_date(date: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(date)
         .map(|parsed| parsed.with_timezone(&Utc))
@@ -115,7 +117,7 @@ fn normalized_date(date: &str) -> Option<DateTime<Utc>> {
         .or_else(|| {
             NaiveDate::parse_from_str(date, "%Y-%m-%d")
                 .ok()?
-                .and_hms_opt(0, 0, 0)
+                .and_hms_opt(12, 0, 0)
                 .map(|parsed| parsed.and_utc())
         })
 }
@@ -226,6 +228,20 @@ mod tests {
         assert_eq!(feed.articles[0].title, "New");
         assert_eq!(feed.articles[1].title, "Old");
         assert!(feed.configured);
+    }
+
+    #[test]
+    fn a_plain_day_is_the_same_day_on_both_sides_of_utc() {
+        let date = normalized_date("2026-11-18").unwrap();
+        for offset_hours in [-11, -5, 0, 9, 11] {
+            let zone =
+                chrono::FixedOffset::east_opt(offset_hours * 3600).unwrap();
+            assert_eq!(
+                date.with_timezone(&zone).date_naive().to_string(),
+                "2026-11-18",
+                "UTC{offset_hours:+}"
+            );
+        }
     }
 
     #[test]

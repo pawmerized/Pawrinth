@@ -52,6 +52,8 @@ pub enum SkipReason {
     AlreadyInstalled,
     NoMatchingVersion,
     CurseforgeUnavailable,
+    /// Its author only allows downloads from CurseForge's website.
+    OnWebsite,
     Failed,
 }
 
@@ -131,6 +133,14 @@ async fn install_curseforge(
         .project_id
         .parse::<u64>()
         .map_err(|_| (SkipReason::Failed, None))?;
+    if cf::project(project_id)
+        .await
+        .map_err(failed)?
+        .allow_mod_distribution
+        != Some(true)
+    {
+        return Err((SkipReason::OnWebsite, None));
+    }
     let options = cf::install_options(instance_id, project_id, false, None)
         .await
         .map_err(failed)?;

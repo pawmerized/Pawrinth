@@ -25,7 +25,7 @@ Pawrinth connects to other services to do what you ask, as [PRIVACY.md](PRIVACY.
 
 - the [Minecraft End User License Agreement](https://aka.ms/MinecraftEULA) and Microsoft's terms for your account;
 - Modrinth's terms when you use Modrinth content or a Modrinth account;
-- CurseForge's terms when you use CurseForge content, including the terms of your own CurseForge API key.
+- CurseForge's terms when you use CurseForge content, including the terms of any CurseForge API key of your own.
 
 Pawrinth doesn't control these services and can't promise they're available, correct or unchanged. A service may stop working with Pawrinth at any time.
 
@@ -38,7 +38,7 @@ Mods, modpacks, resource packs, shaders, data packs, skins and themes come from 
 Use Pawrinth only in ways the law and the services above allow. In particular, don't use it to:
 
 - get into accounts, servers or content you aren't allowed to use;
-- share or publish another person's sign-in details or API keys, including your CurseForge key;
+- share or publish another person's sign-in details or API keys, including Pawrinth's or your own CurseForge key;
 - redistribute content whose license doesn't allow it;
 - overload or disrupt the services Pawrinth connects to.
 

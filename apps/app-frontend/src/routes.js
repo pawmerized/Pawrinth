@@ -14,6 +14,12 @@ export default new createRouter({
 			},
 		},
 		{
+			// A spare pop-out waits here, showing nothing, until a middle click gives it a page.
+			path: '/pop-out',
+			name: 'PopOut',
+			component: { render: () => null },
+		},
+		{
 			path: '/browse/:projectType',
 			name: 'Discover content',
 			component: () => import('@/platform/adapters/browse/browse-page.vue'),

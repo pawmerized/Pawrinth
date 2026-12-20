@@ -28,7 +28,12 @@ pub async fn store_set_cache_limit(bytes: u64) -> crate::Result<()> {
 #[tracing::instrument]
 pub async fn get() -> crate::Result<Settings> {
     let state = State::get().await?;
-    let _guard = state.synced_options.lock().await;
+    // Startup reconciles every instance's synced options under this lock, which made the
+    // window wait for all of them. The saved settings are fine meanwhile; the shared
+    // fullscreen value is picked up by the next read.
+    let Some(_guard) = state.synced_options.try_lock() else {
+        return Settings::get(&state.pool).await;
+    };
     let mut settings = Settings::get(&state.pool).await?;
     if crate::state::game_options_sync_is_enabled(&state.pool).await?
         && let Some(fullscreen) =

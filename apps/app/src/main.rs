@@ -27,10 +27,11 @@ mod updater_impl_noop;
 #[tauri::command]
 async fn initialize_state(
     app: tauri::AppHandle,
+    window: tauri::Window,
     events: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
 ) -> api::Result<()> {
     tracing::info!("Initializing app event state...");
-    theseus::EventState::init(app.clone(), events).await?;
+    theseus::EventState::init(app.clone(), window.label(), events).await?;
 
     tracing::info!("Initializing app state...");
     State::init(app.config().identifier.clone()).await?;
@@ -48,11 +49,16 @@ async fn initialize_state(
     Ok(())
 }
 
-// Should be call once Vue has mounted the app
+// Should be call once Vue has mounted the app. Shows the window that asks.
 #[tracing::instrument(skip_all)]
 #[tauri::command]
-fn show_window(app: tauri::AppHandle) {
-    let win = app.get_window("main").unwrap();
+fn show_window(win: tauri::Window) {
+    if win.label() != "main" {
+        if let Err(e) = win.show().and_then(|()| win.set_focus()) {
+            tracing::warn!("Failed to show page window: {e}");
+        }
+        return;
+    }
     if let Err(e) = win.show() {
         DialogBuilder::message()
             .set_level(MessageLevel::Error)
@@ -207,7 +213,9 @@ fn main() {
         builder = builder.plugin(
             tauri::plugin::Builder::<_, ()>::new("window-frame")
                 .on_window_ready(|window| {
-                    if window.label() != "main" {
+                    if window.label() != "main"
+                        && !window.label().starts_with("page-")
+                    {
                         return;
                     }
 
@@ -257,6 +265,19 @@ fn main() {
                 .with_state_flags(window_state_flags)
                 .build(),
         )
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                theseus::EventState::forget_window(window.label());
+                // Page windows opened from the main one don't outlive it.
+                if window.label() == "main" {
+                    for page in
+                        window.app_handle().webview_windows().into_values()
+                    {
+                        let _ = page.destroy();
+                    }
+                }
+            }
+        })
         .setup(|app| {
             #[cfg(target_os = "macos")]
             {

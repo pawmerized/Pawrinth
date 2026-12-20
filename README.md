@@ -31,8 +31,8 @@ Pawrinth is a Minecraft launcher for mods and modpacks from Modrinth, CurseForge
 ### Modrinth and CurseForge in one launcher
 
 - **Browse both** from the same Discover page, with the same filters, project pages, versions and creator pages.
-- **One-click installs.** Inside an instance, Install picks the newest version that fits its Minecraft version and loader, and brings its required dependencies along.
-- **CurseForge modpacks** install and update like Modrinth ones, with progress, pausing and retrying in the download manager. Files an author keeps off other apps are listed with links before anything is installed. Updates keep your worlds, your own config changes and the mods you turned off.
+- **One-click installs.** Inside an instance, Install picks the newest version that fits its Minecraft version and loader, and brings its required dependencies along. Mods whose authors only allow downloads from CurseForge's website open their download page instead, and Pawrinth adds the file once your browser has saved it.
+- **CurseForge modpacks** install and update like Modrinth ones, with progress, pausing and retrying in the download manager. Files an author keeps off other apps are listed before anything is installed, and the instance can add them afterwards through a guided download from CurseForge's website. Updates keep your worlds, your own config changes and the mods you turned off.
 - **Export for CurseForge.** Share an instance as a CurseForge `.zip` as well as a Modrinth `.mrpack`, so friends on either app can play the same pack.
 - **Technic modpacks** have their own tab on the Modpacks page and install as new instances, with their Forge, Fabric or NeoForge version read from the pack itself.
 - **Mods from anywhere get recognised.** Jars from Technic, the FTB App, other launchers or a folder you copied in are matched to Modrinth or CurseForge by their exact file, so they get updates too. Check mods also finds the same mod installed twice, even from different sites, and removes the extra copy only when you say so.
@@ -43,7 +43,7 @@ Pawrinth is a Minecraft launcher for mods and modpacks from Modrinth, CurseForge
 - **Copy to another instance:** mods, resource packs, shaders and worlds, with the right version picked for the other instance. Mods you turned off stay off.
 - **One-click server packs:** a server folder with the mod loader, start scripts and every mod except the client-only ones.
 
-CurseForge needs a free API key from CurseForge, added once under Settings. Pawrinth keeps it in Windows' credential store and only sends it to CurseForge's official API. You can turn on the community proxy curse.tools there instead, if you'd rather not get a key. [How both work](PAWRINTH.md#curseforge).
+CurseForge works out of the box with Pawrinth's own API key, through CurseForge's official API. You can add a key of your own under Settings instead, which Pawrinth keeps in Windows' credential store and only sends to CurseForge, or turn on the community proxy curse.tools there. [How both work](PAWRINTH.md#curseforge).
 
 <p align="center">
 	<img src=".github/assets/screenshots/curseforge.png" alt="Browsing CurseForge modpacks in Pawrinth" width="49%">
@@ -116,7 +116,6 @@ Everything Modrinth App does is still here: instances, Microsoft sign-in, Modrin
 
 1. Download **[Pawrinth-Setup.exe](https://github.com/pawmerized/Pawrinth/releases/latest/download/Pawrinth-Setup.exe)** from the latest release.
 2. Run it. It installs for your Windows account only, so it doesn't ask for administrator permission.
-3. Optional: add your CurseForge API key under **Settings, Pawrinth, API configuration**.
 
 Windows may warn about the installer the first time, because it isn't signed with a code signing certificate yet. Choose **More info**, then **Run anyway**.
 

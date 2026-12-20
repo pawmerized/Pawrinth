@@ -289,6 +289,8 @@ const props = defineProps<{
 	linkTarget: string
 	hideLicense?: boolean
 	showFollowers?: boolean
+	/** For projects from outside Modrinth, which Modrinth has no disclosures for. */
+	hideDisclosures?: boolean
 }>()
 
 const modalLicense = useTemplateRef('modalLicense')
@@ -358,6 +360,7 @@ const { data: disclosuresResponse } = useQuery({
 	queryKey: computed(() => ['project', 'disclosures', 'v3', props.project.id] as const),
 	queryFn: () => labrinth.projects_v3.getDisclosures(props.project.id),
 	staleTime: DISCLOSURE_STALE_TIME,
+	enabled: computed(() => !props.hideDisclosures),
 })
 
 const disclosures = computed(() => getActiveDisclosures(disclosuresResponse.value?.disclosures))

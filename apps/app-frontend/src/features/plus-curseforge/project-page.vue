@@ -38,7 +38,6 @@ import {
 	type CfInstalledOrigin,
 	type CfProject,
 	plus_cf_all_files,
-	plus_cf_apply_updates,
 	plus_cf_changelog,
 	plus_cf_classes,
 	plus_cf_data_mode,
@@ -64,6 +63,7 @@ import {
 	toVersionView,
 } from './project-adapter'
 import { classInfo, LOADER_TYPE_IDS } from './provider-mapping'
+import { switchCurseforgeFile } from './website-downloads'
 
 const route = useRoute()
 const router = useRouter()
@@ -87,6 +87,11 @@ const messages = defineMessages({
 		id: 'plus.curseforge.project.not-distributable',
 		defaultMessage:
 			"This project's author doesn't allow downloads through other apps. You can still get it from the CurseForge website.",
+	},
+	websiteOnly: {
+		id: 'plus.curseforge.project.website-only',
+		defaultMessage:
+			"This project's author only allows downloads from CurseForge's website. Installing opens its download page, and Pawrinth adds the file once your browser has saved it.",
 	},
 	unsupportedHeader: {
 		id: 'plus.curseforge.project.unsupported.header',
@@ -132,12 +137,12 @@ const messages = defineMessages({
 	},
 	keyRejectedHeader: {
 		id: 'plus.curseforge.browse.key-rejected',
-		defaultMessage: 'CurseForge rejected your API key',
+		defaultMessage: 'CurseForge rejected the API key',
 	},
 	keyRejectedText: {
 		id: 'plus.curseforge.browse.key-rejected.text',
 		defaultMessage:
-			'No projects can be shown until this is fixed. The key may have been revoked, so check it in Settings.',
+			'No projects can be shown until this is fixed. The key may have been revoked. Add a key of your own or turn on curse.tools in API configuration.',
 	},
 	openApiSettings: {
 		id: 'plus.curseforge.browse.open-api-settings',
@@ -195,13 +200,14 @@ const view = computed(() => (project.value ? toProjectView(project.value, classS
 const creators = computed(() => (project.value ? toCreators(project.value) : []))
 const versionViews = computed(() => files.value.map(toVersionView))
 const safeDescription = computed(() => configuredXss.process(description.value))
+const isModpack = computed(() => classSlug.value === 'modpacks')
+const websiteOnly = computed(() => project.value?.allowModDistribution !== true)
 const canInstall = computed(
 	() =>
-		project.value?.allowModDistribution === true &&
+		!(websiteOnly.value && isModpack.value) &&
 		classInfo(classSlug.value).installable &&
 		mode.value !== 'sample',
 )
-const isModpack = computed(() => classSlug.value === 'modpacks')
 const busy = computed(
 	() => installing.value || modpackInstall.value?.preparing === project.value?.id,
 )
@@ -431,9 +437,7 @@ async function chooseVersion(fileId: number): Promise<void> {
 	if (installed.file_id === fileId || busy.value) return
 	installing.value = true
 	try {
-		await plus_cf_apply_updates(instanceId.value, [
-			{ relative_path: installed.relative_path, project_id: current.id, file_id: fileId },
-		])
+		await switchCurseforgeFile(instanceId.value, installed.relative_path, current.id, fileId)
 		installedFile.value = await plus_cf_installed_file(instanceId.value, current.id)
 	} catch (cause) {
 		handleError(cause as Error)
@@ -532,6 +536,7 @@ async function openChangelog(file: CfFile): Promise<void> {
 					:has-versions="files.length > 0"
 					link-target="_blank"
 					hide-license
+					hide-disclosures
 					class="project-sidebar-section"
 				/>
 			</Teleport>
@@ -586,11 +591,11 @@ async function openChangelog(file: CfFile): Promise<void> {
 			</ProjectPageHeader>
 
 			<Admonition
-				v-if="mode !== 'sample' && project.allowModDistribution !== true"
+				v-if="mode !== 'sample' && websiteOnly"
 				type="info"
 				:header="formatMessage(messages.notDistributableHeader)"
 			>
-				{{ formatMessage(messages.notDistributable) }}
+				{{ formatMessage(canInstall ? messages.websiteOnly : messages.notDistributable) }}
 			</Admonition>
 			<Admonition
 				v-else-if="mode !== 'sample' && !classInfo(classSlug).installable"
@@ -647,7 +652,7 @@ async function openChangelog(file: CfFile): Promise<void> {
 					</template>
 				</ProjectPageVersions>
 			</template>
-			<Gallery v-else-if="tab === 'gallery'" :project="view" />
+			<Gallery v-else-if="tab === 'gallery'" :project="view" load-through-app />
 			<Card v-else>
 				<!-- eslint-disable-next-line vue/no-v-html -- sanitized with configuredXss -->
 				<div v-if="safeDescription" class="markdown-body" v-html="safeDescription" />

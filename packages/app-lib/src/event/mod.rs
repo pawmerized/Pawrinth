@@ -3,6 +3,8 @@ use dashmap::DashMap;
 #[cfg(feature = "tauri")]
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "tauri")]
+use std::collections::HashMap;
 #[cfg(feature = "export-ts")]
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,34 +20,51 @@ pub mod emit;
 // Global event state
 // Stores the Tauri app handle and other event-related state variables
 static EVENT_STATE: OnceCell<Arc<EventState>> = OnceCell::const_new();
+#[cfg(feature = "tauri")]
+const MAIN_WINDOW: &str = "main";
+
 pub struct EventState {
     /// Tauri app
     #[cfg(feature = "tauri")]
     pub app: tauri::AppHandle,
+    /// Every open window gets every event, by window label.
     #[cfg(feature = "tauri")]
-    event_channel: RwLock<Channel<InvokeResponseBody>>,
+    event_channels: RwLock<HashMap<String, Channel<InvokeResponseBody>>>,
     pub loading_bars: DashMap<Uuid, LoadingBar>,
 }
 
 impl EventState {
+    /// A window that loads again replaces its own channel, never another window's.
     #[cfg(feature = "tauri")]
     pub async fn init(
         app: tauri::AppHandle,
+        window_label: &str,
         event_channel: Channel<InvokeResponseBody>,
     ) -> crate::Result<Arc<Self>> {
         let state = EVENT_STATE
             .get_or_try_init(|| async {
                 Ok::<_, crate::Error>(Arc::new(Self {
                     app,
-                    event_channel: RwLock::new(event_channel.clone()),
+                    event_channels: RwLock::new(HashMap::new()),
                     loading_bars: DashMap::new(),
                 }))
             })
             .await
             .cloned()?;
 
-        *state.event_channel.write() = event_channel;
+        state
+            .event_channels
+            .write()
+            .insert(window_label.to_string(), event_channel);
         Ok(state)
+    }
+
+    /// Stops sending events to a window that closed.
+    #[cfg(feature = "tauri")]
+    pub fn forget_window(window_label: &str) {
+        if let Some(state) = EVENT_STATE.get() {
+            state.event_channels.write().remove(window_label);
+        }
     }
 
     #[cfg(not(feature = "tauri"))]
@@ -76,10 +95,13 @@ impl EventState {
     pub fn send(&self, event: AppEvent) -> crate::Result<()> {
         let payload =
             postcard::to_allocvec(&event).map_err(EventError::from)?;
-        self.event_channel
-            .read()
-            .send(InvokeResponseBody::Raw(payload))
-            .map_err(EventError::from)?;
+        for (label, channel) in self.event_channels.read().iter() {
+            let sent = channel.send(InvokeResponseBody::Raw(payload.clone()));
+            // A page window that can't take an event mustn't fail the work that sent it.
+            if label == MAIN_WINDOW {
+                sent.map_err(EventError::from)?;
+            }
+        }
         Ok(())
     }
 
@@ -96,7 +118,7 @@ impl EventState {
     pub async fn get_main_window() -> crate::Result<Option<tauri::Window>> {
         use tauri::Manager;
         let value = Self::get();
-        Ok(value.app.get_window("main"))
+        Ok(value.app.get_window(MAIN_WINDOW))
     }
 }
 

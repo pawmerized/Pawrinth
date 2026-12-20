@@ -8,7 +8,6 @@ import { get } from '@/helpers/instance'
 import {
 	type CfCategory,
 	type CfProject,
-	plus_cf_apply_updates,
 	plus_cf_files,
 	plus_cf_install,
 	plus_cf_install_options,
@@ -21,6 +20,7 @@ import { type ExternalInstallInstance, injectContentInstall } from '@/providers/
 
 import { classSlugOf, errorText, installTargets, projectPath } from './project-adapter'
 import { classInfo } from './provider-mapping'
+import { fileDownload, requestWebsiteDownloads, switchCurseforgeFile } from './website-downloads'
 
 const messages = defineMessages({
 	installedTitle: { id: 'plus.curseforge.direct.installed', defaultMessage: 'Installed {name}' },
@@ -35,8 +35,7 @@ const messages = defineMessages({
 	},
 	missingDependencies: {
 		id: 'plus.curseforge.direct.missing-dependencies',
-		defaultMessage:
-			"It also needs {names}, which can't be downloaded through Pawrinth. Get {count, plural, one {it} other {them}} from CurseForge's website.",
+		defaultMessage: "It also needs {names}, which Pawrinth couldn't add.",
 	},
 	conflicts: {
 		id: 'plus.curseforge.direct.conflicts',
@@ -62,9 +61,9 @@ const messages = defineMessages({
 		id: 'plus.curseforge.direct.incompatible',
 		defaultMessage: "That version doesn't work with {instance}: {reason}.",
 	},
-	notDistributable: {
-		id: 'plus.curseforge.direct.not-distributable',
-		defaultMessage: "Its author only allows downloads from CurseForge's website.",
+	withdrawn: {
+		id: 'plus.curseforge.direct.withdrawn',
+		defaultMessage: "CurseForge doesn't offer that version any more.",
 	},
 	unknownVersion: {
 		id: 'plus.curseforge.direct.unknown-version',
@@ -133,7 +132,7 @@ export function useCurseforgeInstall(classes: Ref<readonly CfCategory[]>) {
 				}
 			}
 			const plan = await plus_cf_plan_install(instance.id, project.id, chosen, null)
-			if (!plan.can_download) return fail(formatMessage(messages.notDistributable))
+			if (!plan.can_download && !plan.website_only) return fail(formatMessage(messages.withdrawn))
 			if (plan.compatibility.status === 'incompatible') {
 				return fail(
 					formatMessage(messages.incompatible, {
@@ -148,9 +147,8 @@ export function useCurseforgeInstall(classes: Ref<readonly CfCategory[]>) {
 					(file) => file.project_id === project.id,
 				)
 				if (current && current.file_id !== chosen) {
-					await plus_cf_apply_updates(instance.id, [
-						{ relative_path: current.relative_path, project_id: project.id, file_id: chosen },
-					])
+					if (!(await switchCurseforgeFile(instance.id, current.relative_path, project.id, chosen)))
+						return false
 					contentInstall.endExternalInstall(instance.id, [], true)
 					addNotification({
 						type: 'success',
@@ -170,10 +168,12 @@ export function useCurseforgeInstall(classes: Ref<readonly CfCategory[]>) {
 			}
 
 			const dependencies = plan.required.filter((item) => item.status === 'will_install')
+			const onWebsite = plan.required.filter((item) => item.status === 'on_website')
 			const unavailable = plan.required.filter((item) => item.status === 'unavailable')
-			projectIds = [project.id, ...dependencies.map((item) => item.project_id)].map(
-				(id) => `curseforge:${id}`,
-			)
+			projectIds = [
+				project.id,
+				...[...dependencies, ...onWebsite].map((item) => item.project_id),
+			].map((id) => `curseforge:${id}`)
 			contentInstall.beginExternalInstall(
 				instance.id,
 				{
@@ -184,7 +184,7 @@ export function useCurseforgeInstall(classes: Ref<readonly CfCategory[]>) {
 				},
 				plan.file.displayName,
 			)
-			for (const dependency of dependencies) {
+			for (const dependency of [...dependencies, ...onWebsite]) {
 				contentInstall.beginExternalInstall(
 					instance.id,
 					{
@@ -196,21 +196,48 @@ export function useCurseforgeInstall(classes: Ref<readonly CfCategory[]>) {
 				)
 			}
 
-			await plus_cf_install(instance.id, project.id, chosen, false, true, null)
+			if (!plan.website_only)
+				await plus_cf_install(instance.id, project.id, chosen, false, true, null)
+			const websiteFiles = [
+				...(plan.website_only
+					? [
+							fileDownload(
+								instance.id,
+								{ id: project.id, name: project.name, websiteUrl: project.links.websiteUrl },
+								plan.file,
+							),
+						]
+					: []),
+				...onWebsite.flatMap((item) =>
+					item.file
+						? [
+								fileDownload(
+									instance.id,
+									{ id: item.project_id, name: item.name, websiteUrl: item.website_url },
+									item.file,
+								),
+							]
+						: [],
+				),
+			]
+			const notAdded = websiteFiles.length > 0 ? await requestWebsiteDownloads(websiteFiles) : []
 			contentInstall.endExternalInstall(instance.id, projectIds, true)
+			if (notAdded.some((item) => item.projectId === project.id)) return false
 
+			const missing = [
+				...unavailable.map((item) => item.name),
+				...notAdded.map((item) => item.name),
+			]
+			const addedDependencies = dependencies.length + onWebsite.length - notAdded.length
 			const text = [
-				dependencies.length > 0
+				addedDependencies > 0
 					? formatMessage(messages.installedWithDependencies, {
 							instance: instance.name,
-							count: dependencies.length,
+							count: addedDependencies,
 						})
 					: formatMessage(messages.installedText, { instance: instance.name }),
-				unavailable.length > 0
-					? formatMessage(messages.missingDependencies, {
-							names: unavailable.map((item) => item.name).join(', '),
-							count: unavailable.length,
-						})
+				missing.length > 0
+					? formatMessage(messages.missingDependencies, { names: missing.join(', ') })
 					: '',
 				plan.conflicts.length > 0
 					? formatMessage(messages.conflicts, { count: plan.conflicts.length })
@@ -219,7 +246,7 @@ export function useCurseforgeInstall(classes: Ref<readonly CfCategory[]>) {
 				.filter(Boolean)
 				.join(' ')
 			addNotification({
-				type: unavailable.length > 0 || plan.conflicts.length > 0 ? 'warning' : 'success',
+				type: missing.length > 0 || plan.conflicts.length > 0 ? 'warning' : 'success',
 				title: formatMessage(messages.installedTitle, { name: project.name }),
 				text,
 			})
