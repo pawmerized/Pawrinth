@@ -59,9 +59,11 @@ pub(crate) async fn maybe_backup_existing_app_db(
             return Err(err);
         }
     };
-    if stored_version.as_deref() == Some(CURRENT_APP_VERSION) {
+    if stored_version.as_deref() == Some(CURRENT_APP_VERSION)
+        && !has_pending_migrations(&mut conn).await?
+    {
         tracing::debug!(
-            "Skipping pre-migration app database backup because app version is already recorded as {CURRENT_APP_VERSION}"
+            "Skipping pre-migration app database backup because {CURRENT_APP_VERSION} is already recorded and nothing is left to migrate"
         );
         return Ok(());
     }
@@ -215,6 +217,24 @@ async fn read_stored_app_version(
     .await?)
 }
 
+/// Every Pawrinth release has the same crate version, so the version alone
+/// doesn't show that an update is about to change the database.
+async fn has_pending_migrations(
+    conn: &mut SqliteConnection,
+) -> crate::Result<bool> {
+    if !has_table(conn, "_sqlx_migrations").await? {
+        return Ok(true);
+    }
+    let applied: Vec<i64> =
+        sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
+            .fetch_all(&mut *conn)
+            .await?;
+
+    Ok(super::db::MIGRATOR
+        .iter()
+        .any(|migration| !applied.contains(&migration.version)))
+}
+
 async fn has_table(
     conn: &mut SqliteConnection,
     table_name: &str,
@@ -301,4 +321,28 @@ pub(crate) async fn create_sqlite_snapshot(
         .await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn an_update_that_changes_the_database_is_noticed() {
+        let mut conn =
+            SqliteConnection::connect("sqlite::memory:").await.unwrap();
+        assert!(has_pending_migrations(&mut conn).await.unwrap());
+
+        super::super::db::MIGRATOR.run(&mut conn).await.unwrap();
+        assert!(!has_pending_migrations(&mut conn).await.unwrap());
+
+        sqlx::query(
+            "DELETE FROM _sqlx_migrations
+            WHERE version = (SELECT MIN(version) FROM _sqlx_migrations)",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        assert!(has_pending_migrations(&mut conn).await.unwrap());
+    }
 }

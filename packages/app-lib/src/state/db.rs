@@ -7,6 +7,8 @@ use sqlx::{Pool, Sqlite};
 use std::path::Path;
 use std::time::Duration;
 
+pub(crate) static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
+
 pub(crate) async fn connect(
     app_identifier: &str,
 ) -> crate::Result<Pool<Sqlite>> {
@@ -44,7 +46,7 @@ pub(crate) async fn open_migrated_app_db(
         );
     }
 
-    sqlx::migrate!().run(&pool).await?;
+    MIGRATOR.run(&pool).await?;
     record_current_app_version(&pool).await?;
 
     if let Err(err) = stale_data_cleanup(&pool).await {
