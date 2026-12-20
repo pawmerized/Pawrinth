@@ -1,3 +1,5 @@
+import type { Labrinth } from '@modrinth/api-client'
+
 import type { CfAuthor, CfCategory, CfFile, CfInstalledFile, CfProject } from '@/helpers/plus'
 
 import { classInfo, projectLoaders } from './provider-mapping'
@@ -91,7 +93,17 @@ export function toVersionView(file: CfFile) {
 		dependencies: [],
 		displayUrlEnding: String(file.id),
 		curseforge: file,
-	}
+	} as unknown as Labrinth.Versions.v3.Version & { displayUrlEnding: string; curseforge: CfFile }
+}
+
+type ProjectView = Omit<Labrinth.Projects.v2.Project, 'donation_urls' | 'gallery'> & {
+	actualProjectType: string
+	donation_urls: (Labrinth.Projects.v2.DonationLink & { id: string; url: string })[]
+	gallery: (Labrinth.Projects.v2.GalleryImage & { raw_url: string })[]
+	issues_url: string
+	source_url: string
+	wiki_url: string
+	discord_url: string
 }
 
 /**
@@ -107,6 +119,7 @@ export function toProjectView(project: CfProject, classSlug: string) {
 		description: project.summary,
 		status: 'approved',
 		project_type: classInfo(classSlug).projectType,
+		actualProjectType: classInfo(classSlug).projectType,
 		downloads: Math.round(project.downloadCount),
 		followers: project.thumbsUpCount ?? 0,
 		categories: [...new Set(project.categories.map((category) => category.name))],
@@ -135,7 +148,7 @@ export function toProjectView(project: CfProject, classSlug: string) {
 				description: image.description ?? '',
 				featured: false,
 			})),
-	}
+	} as unknown as ProjectView
 }
 
 export function toCreators(project: CfProject) {

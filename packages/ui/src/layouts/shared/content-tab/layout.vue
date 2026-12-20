@@ -24,6 +24,7 @@ import {
 	groupingMessages,
 } from '#ui/utils/common-messages'
 
+import ClassicContentToolbar from './components/ClassicContentToolbar.vue'
 import ContentTable from './components/content-table/index.vue'
 import type { ContentTableAction, ContentTableSection } from './components/content-table/types'
 import ContentGroupHeader from './components/ContentGroupHeader.vue'
@@ -49,7 +50,7 @@ import {
 import { injectContentHeader } from './providers/content-header'
 import { injectContentManager } from './providers/content-manager'
 import { getUpdateCandidates } from './queries'
-import type { ContentItem, ContentSide, ContentTableItem } from './types'
+import type { ContentItem, ContentSide, ContentTableItem, ContentType } from './types'
 import { UNGROUPED_CONTENT_SECTION_ID } from './utils/content-groups'
 
 const props = withDefaults(
@@ -131,6 +132,8 @@ const headerTarget = computed(() => contentHeader?.target.value ?? null)
 const {
 	types,
 	activeType,
+	presentTypes,
+	listTypes,
 	typeItems,
 	sortMode,
 	sortFields,
@@ -145,6 +148,7 @@ const {
 } = useContentViewState({
 	items: ctx.items,
 	types: ctx.types,
+	singleList: ctx.singleList,
 	persistKey: ctx.persistKey,
 	searchQueryParam: ctx.searchQueryParam,
 	showSharedContentFilter: ctx.showSharedContentFilter,
@@ -152,11 +156,16 @@ const {
 	showEnvironmentWarnings: isServer,
 })
 
+const singleList = computed(() => !!ctx.singleList?.value)
+const itemTypeLabel = computed<ContentType | 'project'>(() =>
+	singleList.value ? 'project' : activeType.value,
+)
+
 const { selectedIds, selectedItems, clearSelection, removeFromSelection } = useContentSelection(
 	ctx.items,
 	(item) => item.id,
 )
-watch(activeType, clearSelection)
+watch([activeType, singleList], clearSelection)
 
 const bulk = useBulkOperation()
 const { isBulkOperating, bulkProgress, bulkTotal, bulkOperation, bulkWaiting } = bulk
@@ -177,6 +186,7 @@ const layoutRows = computed(() => typeItems.value.map(toRow))
 
 const grouping = useContentGrouping({
 	manager: ctx.groups,
+	disabled: singleList,
 	activeType,
 	typeItems,
 	visibleItems,
@@ -257,7 +267,7 @@ const flowState: ContentFlowState = {
 	markChanging,
 	unmarkChanging,
 	retain,
-	itemType: activeType,
+	itemType: itemTypeLabel,
 }
 
 const toggleFlow = ref<InstanceType<typeof ToggleFlow>>()
@@ -286,7 +296,7 @@ const removableSelectedItems = computed(() =>
 	selectedItems.value.filter((item) => ctx.permissions(item).remove),
 )
 const selectionBarTypeLabel = computed(() => {
-	if (bulkOperation.value !== 'update') return activeType.value
+	if (bulkOperation.value !== 'update') return itemTypeLabel.value
 	const updateTypes = new Set(
 		(updateAllFlow.value?.bulkUpdateItems ?? []).map((item) => item.project_type),
 	)
@@ -295,7 +305,11 @@ const selectionBarTypeLabel = computed(() => {
 const searchPlaceholder = computed(() =>
 	formatMessage(messages.searchPlaceholder, {
 		count: typeItems.value.length,
-		contentType: formatContentTypeSentence(formatMessage, activeType.value, typeItems.value.length),
+		contentType: formatContentTypeSentence(
+			formatMessage,
+			itemTypeLabel.value,
+			typeItems.value.length,
+		),
 	}),
 )
 
@@ -447,7 +461,35 @@ async function setEnabledFor(id: string, side: ContentSide, enabled: boolean) {
 				</Teleport>
 
 				<div v-if="ctx.items.value.length > 0" class="flex flex-col gap-4">
+					<ClassicContentToolbar
+						v-if="singleList"
+						v-model:search="searchQuery"
+						v-model:types="listTypes"
+						v-model:filters="filters"
+						v-model:sort="sortMode"
+						:search-placeholder="searchPlaceholder"
+						:present-types="presentTypes"
+						:add-disabled="isBusy || !ctx.canAdd.value"
+						:add-tooltip="addTooltip"
+						:show-update-all="supportsUpdateAll && hasOutdatedItems"
+						:refreshing="refreshing"
+						:operating="isContentOperating"
+						:busy-tooltip="busyMessage"
+						:filter-categories="metadataFilterCategories"
+						:quick-filters="quickFilters"
+						:sort-fields="sortFields"
+						@browse="ctx.browse()"
+						@upload="ctx.upload(activeType)"
+						@update-all="updateAllFlow?.promptUpdate(ctx.items.value)"
+						@prefetch-update-all="prefetchUpdates(ctx.items.value)"
+						@refresh="refresh"
+					>
+						<template #page-actions>
+							<slot name="page-actions" />
+						</template>
+					</ClassicContentToolbar>
 					<ContentToolbar
+						v-else
 						v-model:search="searchQuery"
 						v-model:type="activeType"
 						v-model:filters="filters"

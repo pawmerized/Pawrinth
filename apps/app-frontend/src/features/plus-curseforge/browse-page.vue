@@ -40,6 +40,7 @@ import { type Component, computed, onBeforeUnmount, onMounted, ref, shallowRef, 
 import { useRoute, useRouter } from 'vue-router'
 
 import { instanceDetailQueryOptions } from '@/features/instances/queries'
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
 import {
 	hasSyncedFilter,
 	useInstanceFilterSync,
@@ -103,6 +104,7 @@ const CLASS_ICONS: Record<string, Component> = {
 }
 
 const { formatMessage } = useVIntl()
+const classic = useClassicLayout()
 const route = useRoute()
 const router = useRouter()
 const settingsActions = injectSettingsActions()
@@ -695,7 +697,7 @@ function getCardActions(result: CfSearchHit): CardAction[] {
 					mode.value === 'sample'
 						? undefined
 						: formatMessage(restricted ? messages.restricted : messages.unsupported),
-				onClick: () => router.push(projectPath(project, instanceId.value)),
+				onClick: () => void router.push(projectPath(project, instanceId.value)),
 			},
 		]
 	}
@@ -796,7 +798,7 @@ provideProviderBrowse({
 				</template>
 			</Admonition>
 		</template>
-		<BrowsePageLayout v-else sidebar-to="#sidebar-teleport-target">
+		<BrowsePageLayout v-else :stacked="classic" sidebar-to="#sidebar-teleport-target">
 			<template v-if="pageActive" #sidebar>
 				<ProviderBrowseSidebar :locked-by="instance?.name" />
 			</template>

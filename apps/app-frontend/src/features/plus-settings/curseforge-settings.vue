@@ -416,7 +416,7 @@ function remove(): Promise<void> {
 	})
 }
 
-async function setProxy(enabled: boolean): Promise<void> {
+async function setProxy(enabled = false): Promise<void> {
 	proxyBusy.value = true
 	result.value = null
 	try {

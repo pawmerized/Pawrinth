@@ -1,6 +1,6 @@
 # Pawrinth: fork notes
 
-Maintained by pawmerized. Fork of `modrinth/code` from commit `e5a5663` (v0.22.1 + 2 commits), first modified 2026-10-31. GPL-3.0 section 5(a) requires modified versions to say so; this file and the README notice do that.
+Maintained by pawmerized. Fork of `modrinth/code` from commit `e5a5663` (v0.22.1 + 2 commits), first modified 2026-10-31, with upstream's `main` merged up to `b3371db9a` on 2026-12-19. GPL-3.0 section 5(a) requires modified versions to say so; this file and the README notice do that.
 
 ## Differences from upstream
 
@@ -86,6 +86,16 @@ Mods, resource packs, shaders and data packs can be copied from an instance's co
 ## Server packs
 
 Make a server pack, in an instance's ⋯ menu, builds a new folder named after the instance in a folder you choose (`packages/app-lib/src/plus/server_pack.rs`). It has the enabled mods, `config`, `defaultconfigs`, `kubejs` and `scripts`, the loader's server and `start.bat` and `start.sh` with the instance's memory. A mod is left out only when something says it only works in the client: `"environment": "client"` in its `fabric.mod.json` or `quilt.mod.json`, Modrinth saying servers are unsupported, or CurseForge tagging the file Client without Server. Every other mod stays, and `README.txt` lists what was left out. The server comes from Mojang for vanilla, Fabric's server launcher, or the Quilt, Forge or NeoForge installer, which the start script runs once before the first start. Everything is downloaded over HTTPS, and a failed build removes its folder. The Minecraft EULA isn't accepted for anyone; the server asks on its first start.
+
+## Importing a .zip
+
+Create instance, Upload a modpack also takes a `.zip` (`packages/app-lib/src/plus/zip_import.rs`), and so does opening one with Pawrinth. `.zip` isn't registered as Pawrinth's file type, so Windows keeps opening them as before. What's inside decides what happens, never the name:
+
+- **A CurseForge modpack** (`manifest.json` at the top) goes through the same steps as one picked on its project page (`prepare_file` in `curseforge_pack.rs`), so its mods come from CurseForge and missing ones are listed first. The file doesn't say which CurseForge project it is. The instance records project 0, which means unknown, and gets no update checks or project link.
+- **An instance exported from Prism Launcher or MultiMC** (`instance.cfg` and `mmc-pack.json`, at the top or in one folder) is unpacked into `zip-imports` in the caches folder and handed to the existing Prism importer. The unpacked copy is removed once it's imported. A copy whose import failed stays a day, so it can be retried.
+- **A Modrinth modpack** with the wrong extension installs like any `.mrpack`.
+
+Anything else is refused with a message. Mods inside the file itself are listed and confirmed first, like the ones in an unknown `.mrpack`. Unpacking checks free space, skips links, and stops at any path that would leave its folder.
 
 ## Importing from the FTB App
 
@@ -200,16 +210,34 @@ Themes are exported as `<name>.pawrinth-theme.json`:
 
 `palette` needs every key above, each as `#rrggbb`. An optional `background` object holds how a background image is adjusted, such as fit, opacity and blur. The image itself and its path are never included. Files must be `.json` and at most 256 KB, and files with a newer `version` than the app understands are refused. Version 1 files have no `background` and still import.
 
+### The Winter preset
+
+Winter is the only preset that does more than color the app: snow falls behind the content (`snowfall.vue`). It's three CSS layers with no scripts or pictures, moved twelve small steps a second, because moving them on every frame took about a third of a processor core on a 179 Hz screen. It holds still while another window is in front, with Reduce motion on, or when Windows' own animations are off, and it's gone when advanced rendering is off. A customized copy of the theme has the colors without the snow.
 
 ### Theme gallery
 
 The Themes tab shows the theme gallery as Coming soon (`apps/app-frontend/src/features/plus-themes/theme-gallery.vue`), with a few sample themes behind it and nothing to download, because sharing themes needs somewhere to host them first. The sample themes are in `gallery.json`, and `readGallery` already checks a gallery file the way an imported theme file is checked, so the gallery can be filled in there later. Its test checks every theme in the file passes with no contrast warnings.
+
+## Classic pages
+
+Modrinth redesigned its pages in December 2026. **Settings > Interface > Classic pages** (`interface.classic_layout`, off by default, read with `useClassicLayout` in `features/plus-classic`) brings the older layouts back:
+
+- **Content tab:** every type in one list with a filter for each type, instead of a tab for each type. Content groups aren't shown, but they're kept for when the setting is off again.
+- **Library:** no Installed and Cloud tabs. Shared instances that aren't installed are in the same list, so nothing is hidden.
+- **Worlds tab:** servers and worlds in one list, under the tab's old name.
+- **Browse pages and Screenshots:** the old toolbars, and the old filter sidebar where there is one.
+
+Only the layouts are old. They sit on top of Modrinth's current data code, so fixes and new features reach both, and merges rarely touch them. The Files tab, instance settings and dialogs have no classic version.
 
 ## Page windows
 
 Middle-clicking anything that opens a Modrinth, CurseForge or Technic project page opens that page in a slim pop-out window instead, and the window you clicked in stays where it was (`features/plus-windows/page-windows.ts`). The middle click becomes a normal click, and the first navigation it starts goes to a window labelled `page-1`, `page-2` and so on, reusing free numbers so saved window positions don't pile up. Other middle clicks still act like normal clicks.
 
 A pop-out shows only the page: no navigation rail, no splash screen, and a sidebar holding just what the page puts there, such as a project's details (`page-only` on `app/shell/sidebar`). It shows as soon as the app inside it is ready, and its page loads with the usual loading bar. To make that near-instant, the main window keeps one spare pop-out booted and hidden on an empty route (`/pop-out` in `routes.js`): ten seconds after startup, and three seconds after a spare is used, so it never competes with what someone is doing. A middle click hands the spare its page and it shows at once (about 0.1 s against 1.9 s before, measured with the production bundle), having already loaded the code of project pages. Without a ready spare a new pop-out opens as before. A spare costs about 120 MB of memory and no CPU while it waits. Middle clicks inside a pop-out go to the main window, so they use its spare too. It still has the install dialogs, so installing from it works as usual. It skips work for the whole app, which the main window does: update checks, deep links and opening commands, the mod library's auto-install, live notifications, the setup wizard, restoring the last page, analytics, the auth server check, and the synced game options the library uses. Because only the main window adds the mod library to new instances, a pop-out that creates an instance with a mod of its own sends its library hold there (`plus://mod-library-hold` in `plus-mod-library/auto-install.ts`), so the mod still can't be added twice. That install runs in the pop-out itself, so closing the pop-out while it's going only hides it, and it closes once its holds are released (`onCloseRequested` in `App.vue`, which is why `core.json` allows `destroy`). If the install ends with a new warning or error, such as a dependency that couldn't be downloaded, the pop-out comes back instead, so the message isn't lost. The backend keeps one event channel per window (`EventState` in `packages/app-lib/src/event/mod.rs`), so a page window can't take the main window's events over, and a page window that can't take an event never fails the work that sent it. Closing the main window closes its page windows. The capabilities in `apps/app/capabilities` cover `page-*` windows, except the updater's.
+
+**Keeping windows in step.** Each window loads settings and accounts for itself, so a change is announced to the others (`window-sync.ts`), which load it again. That covers app settings, Pawrinth's settings and themes, and signing in or out, for open pop-outs and the waiting spare alike.
+
+**Closing.** The app used to freeze now and then when a pop-out closed, because the close button asked the window state plugin to save while another window was being created, and each waited for the other. The plugin saves by itself when a window closes, so nothing asks it to any more.
 
 ## Privacy and streaming
 
@@ -235,16 +263,16 @@ Discord answers a handshake in a fraction of a second most of the time, but it h
 
 The Developer Portal's Rich Presence Visualizer writes sample C code, which is only for previewing and isn't saved or used. These are the matching fields Pawrinth sends, from `presence_content`:
 
-| Visualizer field | Pawrinth sends |
-| --- | --- |
-| `details` | `Playing {instance}` or your own text |
-| `state` | `Minecraft {version} · {loader}` or your own text |
-| `startTimestamp` | When the game started |
-| `largeImageKey`, `largeImageText` | The logo, `Pawrinth` or your own text |
-| `smallImageKey`, `smallImageText` | The mod loader, if turned on in custom mode |
-| `endTimestamp` | Nothing, because a launcher can't know when you'll stop |
-| `partyId`, `partySize`, `partyMax` | Nothing, because a launcher doesn't know who you're playing with |
-| `joinSecret` | Nothing, because Pawrinth has no way to accept a join from Discord |
+| Visualizer field                   | Pawrinth sends                                                     |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| `details`                          | `Playing {instance}` or your own text                              |
+| `state`                            | `Minecraft {version} · {loader}` or your own text                  |
+| `startTimestamp`                   | When the game started                                              |
+| `largeImageKey`, `largeImageText`  | The logo, `Pawrinth` or your own text                              |
+| `smallImageKey`, `smallImageText`  | The mod loader, if turned on in custom mode                        |
+| `endTimestamp`                     | Nothing, because a launcher can't know when you'll stop            |
+| `partyId`, `partySize`, `partyMax` | Nothing, because a launcher doesn't know who you're playing with   |
+| `joinSecret`                       | Nothing, because Pawrinth has no way to accept a join from Discord |
 
 ## Automatic updates
 
@@ -301,17 +329,17 @@ Interface settings can swap the paw for one of two original characters, Mochi th
 
 Your own logo is a picture chosen in the same place (`apps/app-frontend/src/features/plus-logos/custom-logo.ts`). It's checked and copied into Pawrinth's data the way background pictures are, so the original can move. Its width and height are set in pixels for the title bar, from 16 to 320 wide and 12 to 44 tall. With Keep the picture's proportions on, changing one side changes the other, and with it off, the sides set the space the picture gets: either way the picture is fitted inside, never stretched. Rounded corners are optional and follow the shorter side. Changes show in a preview and only apply with Apply, and Reset to default goes back to the paw. The window icon is drawn from the picture too, and stays the paw if it can't be. If the picture goes missing, the paw shows instead.
 
-| File | Size | Use |
-| --- | --- | --- |
-| `.github/assets/pawrinth-banner.png` | 1600×520 | Top of the README |
-| `.github/assets/pawrinth-social-preview.png` | 1280×640 | GitHub's social preview, under Settings, General |
-| `.github/assets/screenshots/` | 3200×2000 | README screenshots, from a release build with temporary data at twice the pixel density, so they stay sharp |
-| `branding/discord/server-icon.png` | 1024×1024 | Discord server icon. The paw fits inside Discord's circle |
-| `branding/discord/server-banner.png` | 1920×1080 | Discord server banner, 16:9 as Discord asks |
-| `apps/app/icons/discord/pawrinth.png` | 1024×1024 | The logo on Pawrinth's Discord application |
+| File                                         | Size      | Use                                                                                                         |
+| -------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------- |
+| `.github/assets/pawrinth-banner.png`         | 1600×520  | Top of the README                                                                                           |
+| `.github/assets/pawrinth-social-preview.png` | 1280×640  | GitHub's social preview, under Settings, General                                                            |
+| `.github/assets/screenshots/`                | 3200×2000 | README screenshots, from a release build with temporary data at twice the pixel density, so they stay sharp |
+| `branding/discord/server-icon.png`           | 1024×1024 | Discord server icon. The paw fits inside Discord's circle                                                   |
+| `branding/discord/server-banner.png`         | 1920×1080 | Discord server banner, 16:9 as Discord asks                                                                 |
+| `apps/app/icons/discord/pawrinth.png`        | 1024×1024 | The logo on Pawrinth's Discord application                                                                  |
 
 ## Upstream merges
 
-Merge release tags, not arbitrary `main` commits. New code lives under `packages/app-lib/src/plus/`, `apps/app/src/api/plus.rs` and `apps/app-frontend/src/features/plus-*`. Run `cargo sqlx prepare --package theseus` after each merge.
+Merge release tags, not arbitrary `main` commits. Afterwards, type check with `npx vue-tsc --noEmit -p tsconfig.app.json` in `apps/app-frontend`. Without `-p` it checks no files at all. Modrinth's own code has errors, but none may be in `src/features/plus-*`. New code lives under `packages/app-lib/src/plus/`, `apps/app/src/api/plus.rs` and `apps/app-frontend/src/features/plus-*`. Run `cargo sqlx prepare --package theseus` after each merge.
 
 Upstream's GitHub workflows, issue templates and `.github/assets` are deleted here, because they deploy Modrinth's website and servers, use Modrinth's secrets or are Modrinth's branding. Pawrinth's own are `pawrinth-checks.yml` and `pawrinth-release.yml`. Keep them deleted when merging.

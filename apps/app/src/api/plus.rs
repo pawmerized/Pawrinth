@@ -32,6 +32,7 @@ use theseus::plus::theme_files;
 use theseus::plus::world_backups::{
     self, InstanceBackups, RestoreReport as WorldRestoreReport, WorldBackup,
 };
+use theseus::plus::zip_import;
 
 pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("plus")
@@ -88,6 +89,9 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             plus_cf_apply_updates,
             plus_cf_pack_prepare,
             plus_cf_pack_install,
+            plus_cf_pack_prepare_file,
+            plus_zip_inspect,
+            plus_zip_import_instance,
             plus_cf_pack_list,
             plus_cf_export,
             plus_cf_installed_in,
@@ -423,6 +427,27 @@ pub async fn plus_cf_pack_install(
     instance_id: Option<String>,
 ) -> Result<theseus::install::InstallJobSnapshot> {
     Ok(curseforge_pack::install(&token, instance_id).await?)
+}
+
+#[tauri::command]
+pub async fn plus_cf_pack_prepare_file(
+    path: std::path::PathBuf,
+) -> Result<PreparedPack> {
+    Ok(curseforge_pack::prepare_file(path).await?)
+}
+
+#[tauri::command]
+pub async fn plus_zip_inspect(
+    path: std::path::PathBuf,
+) -> Result<zip_import::ZipContents> {
+    Ok(zip_import::inspect(path).await?)
+}
+
+#[tauri::command]
+pub async fn plus_zip_import_instance(
+    path: std::path::PathBuf,
+) -> Result<theseus::install::InstallJobSnapshot> {
+    Ok(zip_import::import_instance(path).await?)
 }
 
 #[tauri::command]

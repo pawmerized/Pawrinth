@@ -119,16 +119,22 @@ pub(in crate::api::instance) async fn ensure_link(
     if let Some(parent) = target.parent() {
         io::create_dir_all(parent).await?;
     }
-    if tokio::fs::symlink_metadata(target)
-        .await
-        .is_ok_and(|metadata| metadata.file_type().is_symlink())
-        && tokio::fs::read_link(target)
-            .await
-            .is_ok_and(|current| current == source)
-    {
-        return Ok(LinkMode::Symbolic);
-    }
-    if tokio::fs::symlink_metadata(target).await.is_ok() {
+    if let Ok(metadata) = tokio::fs::symlink_metadata(target).await {
+        if metadata.file_type().is_symlink()
+            && tokio::fs::read_link(target)
+                .await
+                .is_ok_and(|current| current == source)
+        {
+            return Ok(LinkMode::Symbolic);
+        }
+        // Replacing a hard link that's already right looks like a change to the instance
+        // watcher, which comes straight back here.
+        #[cfg(windows)]
+        if !metadata.file_type().is_symlink()
+            && same_file::is_same_file(source, target).unwrap_or(false)
+        {
+            return Ok(LinkMode::Hard);
+        }
         io::remove_file(target).await?;
     }
 
@@ -361,4 +367,44 @@ pub(in crate::api::instance) fn nbt_from_bytes(
         quartz_nbt::io::Flavor::Uncompressed,
     )?;
     Ok(root)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    #[tokio::test]
+    async fn an_existing_hard_link_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("shared.txt");
+        let target = dir.path().join("instance").join("shared.txt");
+        std::fs::write(&source, "shared").unwrap();
+        std::fs::create_dir(target.parent().unwrap()).unwrap();
+        std::fs::hard_link(&source, &target).unwrap();
+
+        const FILE_SHARE_READ: u32 = 1;
+        let _blocks_replacing = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&target)
+            .unwrap();
+
+        assert!(matches!(
+            ensure_link(&source, &target).await.unwrap(),
+            LinkMode::Hard
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_file_that_is_not_the_shared_one_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("shared.txt");
+        let target = dir.path().join("local.txt");
+        std::fs::write(&source, "shared").unwrap();
+        std::fs::write(&target, "shared").unwrap();
+
+        ensure_link(&source, &target).await.unwrap();
+        assert!(same_file::is_same_file(&source, &target).unwrap());
+    }
 }

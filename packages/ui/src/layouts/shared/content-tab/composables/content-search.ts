@@ -34,12 +34,13 @@ export function syncRefToRouteQuery<T extends string>(
 ) {
 	const route = useRoute()
 	const router = useRouter()
-	const path = route.path
+	// Replacing only the query also rewrites an encoded path, such as `local%3A` in an instance id.
+	const path = decodeURIComponent(route.path)
 	const initial = route.query[param]
 	if (typeof initial === 'string' && isValid(initial)) value.value = initial
 
 	watch(value, (next) => {
-		if (route.path !== path) return
+		if (decodeURIComponent(route.path) !== path) return
 		router.replace({
 			query: { ...route.query, [param]: next === defaultValue ? undefined : next },
 		})

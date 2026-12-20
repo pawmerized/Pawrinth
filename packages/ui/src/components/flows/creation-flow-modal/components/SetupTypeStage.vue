@@ -72,7 +72,7 @@
 					:disabled="ctx.navigating.value"
 					:icon="UploadIcon"
 					:title="formatMessage(messages.uploadModpackTitle)"
-					:description="formatMessage(messages.uploadModpackDescription)"
+					:description="formatMessage(messages.importPackFileDescription)"
 					@click="triggerFileInput"
 				/>
 				<BigOptionButton
@@ -213,6 +213,10 @@ const messages = defineMessages({
 		id: 'creation-flow.modal.setup-type.option.upload-modpack.description',
 		defaultMessage: 'Install a modpack from an .mrpack file on your device.',
 	},
+	importPackFileDescription: {
+		id: 'creation-flow.modal.setup-type.option.import-pack-file.description',
+		defaultMessage: 'Install a .mrpack, or a .zip from CurseForge, Prism Launcher or MultiMC.',
+	},
 	importInstanceTitle: {
 		id: 'creation-flow.modal.setup-type.option.import-instance.title',
 		defaultMessage: 'Import instance',
@@ -277,6 +281,7 @@ async function triggerFileInput() {
 
 	const picked = await filePicker.pickModpackFile({
 		readFile: ctx.flowType !== 'instance',
+		allowZip: ctx.flowType === 'instance',
 	})
 	if (!picked) return
 

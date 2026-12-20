@@ -51,6 +51,12 @@ const messages = defineMessages({
 		id: 'plus.interface.compact.description',
 		defaultMessage: 'Tightens text and spacing throughout the app so more fits on screen.',
 	},
+	classicTitle: { id: 'plus.interface.classic', defaultMessage: 'Classic pages' },
+	classicDescription: {
+		id: 'plus.interface.classic.description',
+		defaultMessage:
+			"Brings back the layouts from before Modrinth's December 2026 redesign: all content in one list, servers and worlds together, and the old filters and toolbars. The Files tab and instance settings keep their new look.",
+	},
 	motionTitle: { id: 'plus.interface.motion', defaultMessage: 'Reduce motion' },
 	motionDescription: {
 		id: 'plus.interface.motion.description',
@@ -130,6 +136,7 @@ function resetAll(): Promise<void> {
 		density: 'comfortable',
 		reduce_motion: false,
 		remember_last_page: false,
+		classic_layout: false,
 	})
 }
 </script>
@@ -207,6 +214,20 @@ function resetAll(): Promise<void> {
 					unit="%"
 					force-step
 					@update:model-value="updateScale($event)"
+				/>
+			</div>
+
+			<div class="flex items-center justify-between gap-4">
+				<div>
+					<h3 class="m-0 text-lg font-semibold text-contrast">
+						{{ formatMessage(messages.classicTitle) }}
+					</h3>
+					<p class="m-0 mt-1">{{ formatMessage(messages.classicDescription) }}</p>
+				</div>
+				<Toggle
+					id="plus-classic-layout"
+					:model-value="settings.interface.classic_layout"
+					@update:model-value="update({ classic_layout: $event })"
 				/>
 			</div>
 

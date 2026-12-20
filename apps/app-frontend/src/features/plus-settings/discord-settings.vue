@@ -378,7 +378,7 @@ watch(
 )
 watch(applicationId, () => void saveApplication())
 
-async function setEnabled(value: boolean): Promise<void> {
+async function setEnabled(value = false): Promise<void> {
 	enabled.value = value
 	try {
 		const current = await get()
@@ -392,7 +392,7 @@ async function setEnabled(value: boolean): Promise<void> {
 	}
 }
 
-function setMode(next: Mode): void {
+function setMode(next?: Mode | null): void {
 	void save({ use_custom: next === 'custom' })
 }
 

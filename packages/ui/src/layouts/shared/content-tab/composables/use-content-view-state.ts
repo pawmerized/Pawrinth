@@ -33,6 +33,7 @@ export function contentTypeOf(item: ContentItem) {
 export interface ContentViewStateOptions {
 	items: Readonly<Ref<ContentItem[]>>
 	types: Readonly<Ref<ContentType[]>>
+	singleList?: Readonly<Ref<boolean>>
 	persistKey?: string
 	searchQueryParam?: string
 	showSharedContentFilter?: Readonly<Ref<boolean>>
@@ -71,9 +72,32 @@ export function useContentViewState(options: ContentViewStateOptions) {
 		if (next.length > 0 && !next.includes(activeType.value)) activeType.value = next[0]
 	})
 
-	const typeItems = computed(() =>
+	const activeTypeItems = computed(() =>
 		options.items.value.filter((item) => contentTypeOf(item) === activeType.value),
 	)
+	const typeItems = computed(() =>
+		options.singleList?.value ? options.items.value : activeTypeItems.value,
+	)
+	const viewKey = computed(() => (options.singleList?.value ? 'all' : activeType.value))
+
+	const presentTypes = computed(() => {
+		const counts = new Map<ContentType, number>()
+		for (const item of options.items.value) {
+			const type = contentTypeOf(item)
+			counts.set(type, (counts.get(type) ?? 0) + 1)
+		}
+		return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)!)
+	})
+	const storedListTypes = persisted<ContentType[]>(
+		options.persistKey ? `content-list-types:${options.persistKey}` : undefined,
+		[],
+	)
+	const listTypes = computed<ContentType[]>({
+		get: () => storedListTypes.value.filter((type) => presentTypes.value.includes(type)),
+		set: (value) => {
+			storedListTypes.value = value
+		},
+	})
 
 	let autoSelectedType: ContentType | null =
 		!restoredStoredType && activeType.value === defaultType ? defaultType : null
@@ -83,7 +107,7 @@ export function useContentViewState(options: ContentViewStateOptions) {
 	watch(
 		options.items,
 		(items) => {
-			if (autoSelectedType === null || typeItems.value.length > 0) return
+			if (autoSelectedType === null || activeTypeItems.value.length > 0) return
 			const populated = types.value.find((type) =>
 				items.some((item) => contentTypeOf(item) === type),
 			)
@@ -94,28 +118,28 @@ export function useContentViewState(options: ContentViewStateOptions) {
 		{ immediate: true },
 	)
 
-	const sortModes = persisted<Partial<Record<ContentType, ContentSortMode>>>(
+	const sortModes = persisted<Partial<Record<ContentType | 'all', ContentSortMode>>>(
 		options.persistKey ? `content-sort-by-type:${options.persistKey}` : undefined,
 		{},
 	)
 	const sortMode = computed<ContentSortMode>({
 		get: () => {
-			const mode = sortModes.value[activeType.value]
+			const mode = sortModes.value[viewKey.value]
 			return isContentSortMode(mode) ? mode : defaultContentSortMode
 		},
 		set: (mode) => {
-			sortModes.value = { ...sortModes.value, [activeType.value]: mode }
+			sortModes.value = { ...sortModes.value, [viewKey.value]: mode }
 		},
 	})
 
-	const filtersByType = persisted<Partial<Record<ContentType, ContentMetadataFilterValue>>>(
+	const filtersByType = persisted<Partial<Record<ContentType | 'all', ContentMetadataFilterValue>>>(
 		options.persistKey ? `content-filters-by-type:${options.persistKey}` : undefined,
 		{},
 	)
 	const filters = computed<ContentMetadataFilterValue>({
-		get: () => filtersByType.value[activeType.value] ?? {},
+		get: () => filtersByType.value[viewKey.value] ?? {},
 		set: (value) => {
-			filtersByType.value = { ...filtersByType.value, [activeType.value]: value }
+			filtersByType.value = { ...filtersByType.value, [viewKey.value]: value }
 		},
 	})
 
@@ -145,10 +169,15 @@ export function useContentViewState(options: ContentViewStateOptions) {
 		retainedIds.value.clear()
 	}
 
-	watch([searchQuery, filters, activeType], clearRetained)
+	watch([searchQuery, filters, activeType, listTypes], clearRetained)
 
 	const visibleItems = computed(() => {
-		const searched = search(sortedItems.value)
+		const searched = search(sortedItems.value).filter(
+			(item) =>
+				!options.singleList?.value ||
+				listTypes.value.length === 0 ||
+				listTypes.value.includes(contentTypeOf(item)),
+		)
 		const matching = applyMetadataFilters(searched)
 		if (retainedIds.value.size === 0) return matching
 		const matchingIds = new Set(matching.map((item) => item.id))
@@ -158,12 +187,15 @@ export function useContentViewState(options: ContentViewStateOptions) {
 	function reveal(item: ContentItem) {
 		searchQuery.value = ''
 		activeType.value = contentTypeOf(item)
+		listTypes.value = []
 		filters.value = {}
 	}
 
 	return {
 		types,
 		activeType,
+		presentTypes,
+		listTypes,
 		typeItems,
 		sortMode,
 		sortFields,

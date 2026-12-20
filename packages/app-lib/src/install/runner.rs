@@ -1470,7 +1470,7 @@ async fn run_request(
                         crate::api::pack::import::import_instance_with_reporter(
                             &instance_id,
                             launcher_type,
-                            base_path,
+                            base_path.clone(),
                             instance_folder,
                             InstallProgressReporter::new(
                                 job_id,
@@ -1480,6 +1480,8 @@ async fn run_request(
                         ),
                     )
                     .await?;
+                    crate::plus::zip_import::finish_import(&base_path, &state)
+                        .await;
                     crate::plus::mod_matching::link_in_background(
                         instance_id.clone(),
                     );
@@ -1525,12 +1527,12 @@ async fn run_request(
 				),
             )
             .await?;
-            crate::plus::horizon::copy_choice(
-                &source_instance_id,
-                &instance_id,
-                &state.pool,
-            )
-            .await?;
+                    crate::plus::horizon::copy_choice(
+                        &source_instance_id,
+                        &instance_id,
+                        &state.pool,
+                    )
+                    .await?;
                     let context =
                 crate::state::instances::commands::get_instance_launch_context(
                     &instance_id,

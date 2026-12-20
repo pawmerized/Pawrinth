@@ -1,8 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { nextTick, reactive } from 'vue'
 
 import type { CfMissingFile } from '@/helpers/plus'
 
-import { downloadPage, missingDownload } from './website-downloads'
+import {
+	downloadPage,
+	finishWebsiteDownloads,
+	missingDownload,
+	type WebsiteDownload,
+	type WebsiteDownloadRow,
+} from './website-downloads'
 
 const missing = (reason: CfMissingFile['reason'], fileName: string | null): CfMissingFile => ({
 	project_id: 448233,
@@ -15,6 +22,22 @@ const missing = (reason: CfMissingFile['reason'], fileName: string | null): CfMi
 })
 
 describe('downloads from CurseForge’s website', () => {
+	it('counts a file that was still being added when the dialog closed', async () => {
+		const item = (fileId: number) => ({ fileId }) as WebsiteDownload
+		const rows = reactive<WebsiteDownloadRow[]>([
+			{ item: item(1), status: 'adding', error: null },
+			{ item: item(2), status: 'waiting', error: null },
+		])
+		const finish = vi.fn()
+		const finished = finishWebsiteDownloads({ items: [], finish }, rows)
+		await nextTick()
+		expect(finish).not.toHaveBeenCalled()
+
+		rows[0].status = 'added'
+		await finished
+		expect(finish).toHaveBeenCalledWith([item(2)])
+	})
+
 	it('links to the page that starts the download', () => {
 		expect(downloadPage('https://www.curseforge.com/minecraft/mc-mods/entityculling/', 5)).toBe(
 			'https://www.curseforge.com/minecraft/mc-mods/entityculling/download/5',

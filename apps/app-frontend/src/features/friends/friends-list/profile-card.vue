@@ -52,15 +52,24 @@ const messages = friendProfileCardMessages
 		@mouseleave="card.cardLeave"
 	>
 		<div class="flex items-center gap-3">
-			<UserAvatar :src="friend.avatar" :alt="friend.username" size="44px" :badge="isOnline" />
+			<UserAvatar
+				class="plus-private-stream"
+				:src="friend.avatar"
+				:alt="friend.username"
+				size="44px"
+				:badge="isOnline"
+			/>
 			<div class="flex min-w-0 flex-col">
-				<span class="truncate text-lg font-bold leading-tight text-contrast">{{
+				<span class="plus-private-stream truncate text-lg font-bold leading-tight text-contrast">{{
 					friend.username
 				}}</span>
 				<FriendStatus class="text-secondary" :friend="friend" :incoming="incoming" show-last-seen />
 			</div>
 		</div>
-		<p v-if="friend.bio" class="m-0 mt-3 whitespace-pre-line break-words text-primary">
+		<p
+			v-if="friend.bio"
+			class="plus-private-stream m-0 mt-3 whitespace-pre-line break-words text-primary"
+		>
 			{{ friend.bio }}
 		</p>
 		<div

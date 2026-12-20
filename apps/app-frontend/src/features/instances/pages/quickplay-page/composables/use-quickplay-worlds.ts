@@ -162,6 +162,7 @@ export function useQuickplayWorlds() {
 	return {
 		worldsQuery,
 		worldsKey,
+		visibleWorlds,
 		serverWorlds,
 		singleplayerWorlds,
 		isManagedServerWorld,

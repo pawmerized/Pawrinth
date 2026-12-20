@@ -14,6 +14,8 @@ import {
 } from '@modrinth/ui'
 import { computed } from 'vue'
 
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
+
 import type { ScreenshotGroupBy, ScreenshotSortField } from './types'
 
 const props = defineProps<{
@@ -31,6 +33,7 @@ const emit = defineEmits<{
 }>()
 
 const { formatMessage } = useVIntl()
+const classic = useClassicLayout()
 const messages = defineMessages({
 	searchLabel: { id: 'app.screenshots.search.label', defaultMessage: 'Search screenshots' },
 	searchPlaceholder: {
@@ -62,6 +65,8 @@ const groupOptions = computed<GroupOption<ScreenshotGroupBy>[]>(() =>
 		.map((option) => ({ value: option, label: formatMessage(groupLabels[option]) })),
 )
 
+const controlsSlot = computed(() => (classic.value ? 'filters' : 'controls'))
+
 const searchPlaceholder = computed(() =>
 	formatMessage(messages.searchPlaceholder, { count: props.screenshotCount }),
 )
@@ -69,11 +74,12 @@ const searchPlaceholder = computed(() =>
 
 <template>
 	<div class="flex flex-col gap-4">
-		<div class="flex flex-wrap items-center justify-between gap-2">
+		<div v-if="heading || !classic" class="flex flex-wrap items-center justify-between gap-2">
 			<h1 v-if="heading" class="m-0 text-2xl font-semibold text-contrast">
 				{{ heading }}
 			</h1>
 			<Button
+				v-if="!classic"
 				type="outlined"
 				size="lg"
 				class="ml-auto"
@@ -88,8 +94,15 @@ const searchPlaceholder = computed(() =>
 			v-model:search="search"
 			:search-label="formatMessage(messages.searchLabel)"
 			:search-placeholder="searchPlaceholder"
+			:filters-shown="classic"
 		>
-			<template #controls>
+			<template v-if="classic" #actions>
+				<Button type="outlined" size="lg" @click="emit('newGroup')">
+					<SquarePlusIcon aria-hidden="true" />
+					{{ formatMessage(groupingMessages.newGroup) }}
+				</Button>
+			</template>
+			<template #[controlsSlot]>
 				<SortMenu v-model="sort" :fields="sortFields" />
 				<GroupMenu v-model="group" :options="groupOptions" />
 			</template>

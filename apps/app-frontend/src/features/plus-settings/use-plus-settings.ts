@@ -6,6 +6,7 @@ import { readCustomLogo, setCurrentCustomLogo } from '@/features/plus-logos/cust
 import { currentLogo, resolveLogo, setCurrentLogo } from '@/features/plus-logos/logos'
 import { applyCustomWindowIcon, applyWindowIcon } from '@/features/plus-logos/window-icon'
 import { setThemeLibrary, startThemeEngine } from '@/features/plus-themes/theme-engine'
+import { announceChange, onChangeElsewhere } from '@/features/plus-windows/window-sync'
 import {
 	plus_settings_get,
 	plus_settings_patch,
@@ -60,6 +61,11 @@ function applyInterfaceClasses(value: PlusSettings['interface']): void {
 /** Loads the settings and applies them. Failures leave stock behavior in place. */
 export async function initPlusSettings(): Promise<void> {
 	startThemeEngine()
+	onChangeElsewhere('plus-settings', async () => {
+		const changed = await plus_settings_get()
+		settings.value = changed
+		setThemeLibrary(changed.appearance.themes, changed.appearance.active_theme_id)
+	})
 	try {
 		const loaded = await plus_settings_get()
 		settings.value = loaded
@@ -80,11 +86,13 @@ export async function initPlusSettings(): Promise<void> {
 /** Reads the settings again after something else changed them, such as turning Horizon on. */
 export async function reloadPlusSettings(): Promise<void> {
 	settings.value = await plus_settings_get()
+	await announceChange('plus-settings')
 }
 
 export async function patchPlusSettings(patch: PlusSettingsPatch): Promise<PlusSettings> {
 	const updated = await plus_settings_patch(patch)
 	settings.value = updated
+	await announceChange('plus-settings')
 	return updated
 }
 

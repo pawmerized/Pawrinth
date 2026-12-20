@@ -207,6 +207,7 @@ async function triggerFileInput() {
 
 	const picked = await filePicker.pickModpackFile({
 		readFile: ctx.flowType !== 'instance',
+		allowZip: ctx.flowType === 'instance',
 	})
 	if (picked) {
 		ctx.modpackFile.value = picked.file ?? null

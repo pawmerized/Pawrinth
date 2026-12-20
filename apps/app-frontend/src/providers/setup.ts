@@ -9,6 +9,7 @@ import {
 } from '@/features/instances/content/managed-content-modal-memory'
 import { setupInstanceActionsProvider } from '@/features/instances/instance-actions/context'
 import { setupSharedInstanceActionsProvider } from '@/features/library/shared-instances/setup-shared-instance-actions'
+import type ModpackInstall from '@/features/plus-curseforge/modpack-install.vue'
 
 import type { AppEvents } from './app-events'
 import { setupOnboardingChecklistProvider } from './onboarding-checklist'
@@ -26,6 +27,7 @@ export function setupProviders(
 	_popupNotificationManager: AbstractPopupNotificationManager,
 	appEvents: AppEvents,
 	getGeneratedIconConfig?: (iconPath: string) => IconConfig | null,
+	getCurseforgeInstaller?: () => InstanceType<typeof ModpackInstall> | null,
 ) {
 	setupUserCountryProvider(client)
 	const tags = setupTagsProvider(notificationManager)
@@ -40,7 +42,7 @@ export function setupProviders(
 	provideManagedContentModalMemory(createManagedContentModalMemory())
 
 	return {
-		...setupCreationModal(notificationManager, getGeneratedIconConfig),
+		...setupCreationModal(notificationManager, getGeneratedIconConfig, getCurseforgeInstaller),
 		onboardingChecklist,
 		tags,
 	}

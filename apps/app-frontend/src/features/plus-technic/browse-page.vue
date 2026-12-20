@@ -13,6 +13,7 @@ import { useDebounceFn } from '@vueuse/core'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
 import { errorText } from '@/features/plus-curseforge/project-adapter'
 import { provideProviderBrowse } from '@/features/plus-curseforge/provider-browse'
 import ProviderSwitch from '@/features/plus-curseforge/provider-switch.vue'
@@ -24,6 +25,7 @@ import TechnicInstall from './technic-install.vue'
 import { technicPackPath, technicPreparing } from './technic-state'
 
 const { formatMessage } = useVIntl()
+const classic = useClassicLayout()
 const route = useRoute()
 const router = useRouter()
 
@@ -115,7 +117,7 @@ watch(maxResults, () => {
 })
 
 function getCardActions(result: TechnicSearchHit): CardAction[] {
-	const preparing = technicPreparing.value === result.slug
+	const preparing = technicPreparing.value === result.technic.slug
 	return [
 		{
 			key: 'install',
@@ -127,7 +129,7 @@ function getCardActions(result: TechnicSearchHit): CardAction[] {
 			disabled: technicPreparing.value !== null,
 			color: 'brand',
 			type: 'outlined',
-			onClick: () => installer.value?.install(result.slug, result.name),
+			onClick: () => installer.value?.install(result.technic.slug, result.name),
 		},
 	]
 }
@@ -137,8 +139,8 @@ provideProviderBrowse({
 	loadFailed: computed(() => loadError.value !== null),
 	actions: (result: TechnicSearchHit) => getCardActions(result),
 	links: {
-		project: (result: TechnicSearchHit) => technicPackPath(result.slug),
-		author: (result: TechnicSearchHit) => technicPackPath(result.slug),
+		project: (result: TechnicSearchHit) => technicPackPath(result.technic.slug),
+		author: (result: TechnicSearchHit) => technicPackPath(result.technic.slug),
 	},
 	view: {
 		query,
@@ -175,7 +177,7 @@ onMounted(load)
 
 <template>
 	<div class="flex flex-col gap-2 p-6">
-		<BrowsePageLayout>
+		<BrowsePageLayout :stacked="classic">
 			<template #before-tabs>
 				<ProviderSwitch />
 				<p v-if="!searching" class="m-0 text-sm text-secondary">

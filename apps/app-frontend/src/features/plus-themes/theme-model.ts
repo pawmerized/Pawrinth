@@ -160,6 +160,8 @@ export function themeTokens(theme: Pick<CustomTheme, 'base' | 'palette'>): Recor
 		'--color-brand': palette.accent,
 		'--color-brand-highlight': withAlpha(palette.accent, 0.25),
 		'--color-brand-shadow': withAlpha(palette.accent, 0.7),
+		'--color-brand-stroke': mix(palette.accent, '#000000', 0.5),
+		'--loading-bar-gradient': `linear-gradient(to right, ${palette.accent} 0%, ${mix(palette.accent, '#ffffff', 0.3)} 100%)`,
 		'--color-accent-contrast': accentContrast,
 		'--color-button-bg-selected': isDark ? withAlpha(palette.accent, 0.25) : palette.accent,
 		'--color-button-text-selected': isDark ? palette.accent : accentContrast,

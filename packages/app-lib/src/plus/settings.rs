@@ -53,6 +53,8 @@ pub struct InterfaceSettings {
     pub reduce_motion: bool,
     pub density: Density,
     pub remember_last_page: bool,
+    /// Shows the page layouts from before Modrinth's December 2026 redesign.
+    pub classic_layout: bool,
 }
 
 impl Default for InterfaceSettings {
@@ -62,6 +64,7 @@ impl Default for InterfaceSettings {
             reduce_motion: false,
             density: Density::Comfortable,
             remember_last_page: false,
+            classic_layout: false,
         }
     }
 }

@@ -29,7 +29,27 @@ export const LIGHT_STARTER: ThemePalette = {
 	selection: '#00af5c',
 }
 
+export const WINTER_THEME_ID = 'preset:winter'
+
 export const THEME_PRESETS: CustomTheme[] = [
+	{
+		id: WINTER_THEME_ID,
+		name: 'Winter',
+		base: 'dark',
+		palette: {
+			background: '#0e1b21',
+			panel: '#13242b',
+			surface: '#1a2e36',
+			raised: '#243c45',
+			sidebar: '#13242b',
+			button: '#243c45',
+			border: '#37545e',
+			text: '#f4fafc',
+			textMuted: '#a6bfc7',
+			accent: '#9adcf2',
+			selection: '#e8636c',
+		},
+	},
 	{
 		id: 'preset:midnight',
 		name: 'Midnight',

@@ -28,6 +28,7 @@ import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { injectInstancePage } from '@/features/instances/instance-context'
 import { instanceContentQueryOptions, instanceKeys } from '@/features/instances/queries'
 import { injectSharedInstance } from '@/features/instances/shared-instance-context'
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
 import { usePlusItemMenu } from '@/features/plus-content/item-menu'
 import { parseCurseforgeId, useProviderContent } from '@/features/plus-content/provider-content'
 import { useProviderPack } from '@/features/plus-content/provider-pack'
@@ -444,6 +445,7 @@ export function useInstanceContentManager() {
 		menu,
 		copyItems: instancePage.isServerInstance.value ? undefined : plusMenu.copyItems,
 		groups: useInstanceContentGroups(() => instance.value.id),
+		singleList: useClassicLayout(),
 		persistKey: instance.value.id,
 		searchQueryParam: 'q',
 		showSharedContentFilter,

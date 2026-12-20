@@ -23,6 +23,7 @@ Pawrinth contacts these services only to do what you ask it to. Each one receive
 | curse.tools | Only if you turn on the community proxy in API configuration, instead of the official CurseForge API |
 | Technic (`technicpack.net`) and the servers Technic packs are hosted on | Browsing and installing Technic packs |
 | Fabric, Quilt, Forge and NeoForge | Downloading mod loaders, and making server packs |
+| Azul (`azul.com`) | Downloading Java when Pawrinth installs it for you |
 | MineSkin (`mineskin.org`) | Browsing the skin gallery |
 | mclo.gs | Only if you turn on sending logs for crash analysis. Pawrinth's own crash help works without it |
 | GitHub (`github.com`, `githubusercontent.com`, `github.io`) | Checking for Pawrinth updates, Pawrinth News, Horizon downloads, and Horizon's registry of resource packs and shader packs when you open it |

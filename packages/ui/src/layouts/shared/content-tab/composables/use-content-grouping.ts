@@ -28,6 +28,7 @@ export interface ContentGroupSection {
 
 export interface ContentGroupingOptions {
 	manager: ContentGroupsManager | undefined
+	disabled?: Readonly<Ref<boolean>>
 	activeType: Ref<ContentType>
 	typeItems: Ref<ContentItem[]>
 	visibleItems: Ref<ContentItem[]>
@@ -46,7 +47,9 @@ export function useContentGrouping(options: ContentGroupingOptions) {
 	const formatters = { formatMessage }
 	const manager = options.manager
 
-	const supported = computed(() => !!manager?.supportsType(options.activeType.value))
+	const supported = computed(
+		() => !options.disabled?.value && !!manager?.supportsType(options.activeType.value),
+	)
 
 	const groupByOptions = computed(() =>
 		contentGroupByOptions.filter(

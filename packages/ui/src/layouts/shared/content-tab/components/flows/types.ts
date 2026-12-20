@@ -11,5 +11,5 @@ export interface ContentFlowState {
 	markChanging: (id: string) => void
 	unmarkChanging: (id: string) => void
 	retain: (id: string) => void
-	itemType: Readonly<Ref<ContentType>>
+	itemType: Readonly<Ref<ContentType | 'project'>>
 }

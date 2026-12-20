@@ -20,6 +20,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 		events.handlers.set(event, handler)
 		return () => {}
 	},
+	emit: async () => {},
 	emitTo: async (target: string, event: string, payload: string) => {
 		events.sent.push({ target, event, payload })
 	},
@@ -131,6 +132,17 @@ describe('middle-clicking a resource', () => {
 		await vi.advanceTimersByTimeAsync(3000)
 		expect(opened).toHaveLength(2)
 		expect(opened[1].url).toBe('/pop-out')
+		vi.useRealTimers()
+	})
+
+	it('takes back the spare that was waiting before the main window reloaded', async () => {
+		vi.resetModules()
+		vi.useFakeTimers()
+		const reloaded = await import('./page-windows')
+		reloaded.keepSparePageWindow(() => {})
+		events.handlers.get('plus://page-window-ready')?.({ payload: 'page-1' })
+		await vi.advanceTimersByTimeAsync(10000)
+		expect(opened).toHaveLength(0)
 		vi.useRealTimers()
 	})
 

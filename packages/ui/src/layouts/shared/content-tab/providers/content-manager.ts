@@ -50,6 +50,8 @@ export interface ContentManagerContext {
 	refresh: () => Promise<void>
 
 	types: Readonly<Ref<ContentType[]>>
+	/** Shows every type in one list with the older toolbar, instead of a tab for each type. */
+	singleList?: Readonly<Ref<boolean>>
 	target: Readonly<Ref<{ kind: 'instance' | 'server'; gameVersion: string; loader: string }>>
 	busy: Readonly<Ref<{ message?: string } | null>>
 

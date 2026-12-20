@@ -220,7 +220,7 @@ async function updateInterface(
 	}
 }
 
-async function setRecovery(enabled: boolean): Promise<void> {
+async function setRecovery(enabled = false): Promise<void> {
 	try {
 		await patchPlusSettings({ rollback: { enabled } })
 	} catch (error) {
@@ -228,7 +228,7 @@ async function setRecovery(enabled: boolean): Promise<void> {
 	}
 }
 
-async function setMclogs(send_logs_to_mclogs: boolean): Promise<void> {
+async function setMclogs(send_logs_to_mclogs = false): Promise<void> {
 	try {
 		await patchPlusSettings({ diagnostics: { send_logs_to_mclogs } })
 	} catch (error) {

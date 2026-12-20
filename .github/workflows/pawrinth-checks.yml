@@ -49,6 +49,22 @@ jobs:
       - name: Backend tests
         run: cargo nextest run -p theseus
 
-      - name: Frontend type check and tests
+      - name: Frontend tests
         working-directory: apps/app-frontend
         run: pnpm test
+
+      # `vue-tsc --noEmit` in the scripts above checks no files, because tsconfig.json only has
+      # references. Modrinth's own code has type errors, so only Pawrinth's folders can fail this.
+      - name: Type check Pawrinth's features
+        working-directory: apps/app-frontend
+        shell: bash
+        run: |
+          pnpm exec vue-tsc --noEmit -p tsconfig.app.json > types.log || grep -q "error TS" types.log
+          if grep -E "^(src/features/plus-|error TS)" types.log; then exit 1; fi
+
+      - name: Build the frontend
+        working-directory: apps/app-frontend
+        run: pnpm exec vite build
+
+      - name: Compile the app
+        run: cargo check -p theseus_gui

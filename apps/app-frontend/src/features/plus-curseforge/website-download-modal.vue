@@ -10,18 +10,13 @@ import { plus_cf_find_download, plus_cf_install_downloaded } from '@/helpers/plu
 import { errorText } from './project-adapter'
 import {
 	closeWebsiteDownloads,
-	type WebsiteDownload,
+	finishWebsiteDownloads,
 	websiteDownloadRequest,
+	type WebsiteDownloadRow as Row,
 } from './website-downloads'
 
 /** How often the Downloads folder is checked while the dialog is open. */
 const CHECK_EVERY_MS = 1500
-
-type Row = {
-	item: WebsiteDownload
-	status: 'waiting' | 'adding' | 'added' | 'failed'
-	error: string | null
-}
 
 const { formatMessage } = useVIntl()
 
@@ -53,7 +48,7 @@ let checking = false
 
 watch(websiteDownloadRequest, (request, previous) => {
 	stopChecking()
-	previous?.finish(rows.value.filter((row) => row.status !== 'added').map((row) => row.item))
+	if (previous) void finishWebsiteDownloads(previous, rows.value)
 	if (!request) {
 		modal.value?.hide()
 		return
@@ -80,11 +75,13 @@ async function checkDownloads() {
 	if (checking) return
 	checking = true
 	try {
-		for (const row of rows.value) {
+		const open = rows.value
+		for (const row of open) {
 			if (row.status !== 'waiting') continue
 			const path = await plus_cf_find_download(row.item.fileName, row.item.fileLength).catch(
 				() => null,
 			)
+			if (!timer || rows.value !== open) return
 			if (path && row.status === 'waiting') await add(row, path)
 		}
 	} finally {

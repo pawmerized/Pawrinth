@@ -137,11 +137,13 @@ pub async fn parse_command(
     {
         Ok(handle_url(sublink).await?)
     } else {
-        // We assume anything else is a filepath to an .mrpack file
+        // We assume anything else is a filepath to an .mrpack or .zip file
         let path = PathBuf::from(command_string);
         let path = io::canonicalize(path)?;
         if let Some(ext) = path.extension()
-            && ext == "mrpack"
+            && ["mrpack", "zip"]
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
         {
             return Ok(CommandPayload::RunMRPack {
                 path: path.to_string_lossy().into_owned(),

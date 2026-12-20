@@ -19,6 +19,7 @@ import { patchPlusSettings, usePlusSettings } from '@/features/plus-settings/use
 import { plus_background_import } from '@/helpers/plus'
 
 import {
+	type BackgroundFit,
 	type BackgroundSettings,
 	DEFAULT_BACKGROUND,
 	isGif,
@@ -120,7 +121,7 @@ async function choose(): Promise<void> {
 	}
 }
 
-const fitOptions = computed(() => [
+const fitOptions = computed<{ value: BackgroundFit; label: string }[]>(() => [
 	{ value: 'cover', label: formatMessage(messages.fitCover) },
 	{ value: 'contain', label: formatMessage(messages.fitContain) },
 	{ value: 'tile', label: formatMessage(messages.fitTile) },

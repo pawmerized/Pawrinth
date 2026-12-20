@@ -13,12 +13,14 @@ import { useRouter } from 'vue-router'
 
 import ModpackAlreadyInstalledModal from '@/components/ui/modal/ModpackAlreadyInstalledModal.vue'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
+import type { InstallJobSnapshot } from '@/helpers/install'
 import { list } from '@/helpers/instance'
 import {
 	type CfPreparedPack,
 	plus_cf_pack_install,
 	plus_cf_pack_list,
 	plus_cf_pack_prepare,
+	plus_cf_pack_prepare_file,
 } from '@/helpers/plus'
 
 import MissingFilesList from './missing-files-list.vue'
@@ -88,8 +90,22 @@ const confirmLabel = computed(() =>
 	),
 )
 
-async function start(pack: CfPreparedPack, instanceId: string | null): Promise<void> {
-	await plus_cf_pack_install(pack.token, instanceId)
+/** Tells whoever asked for the prepared pack whether it was started in the end. */
+let answer: ((job?: InstallJobSnapshot) => void) | null = null
+
+/** Installs the pack, once someone has agreed to what it leaves out. */
+async function start(
+	pack: CfPreparedPack,
+	instanceId: string | null,
+): Promise<InstallJobSnapshot | undefined> {
+	if (pack.missing.length === 0 && pack.kept.length === 0) {
+		return await plus_cf_pack_install(pack.token, instanceId)
+	}
+	prepared.value = pack
+	preparedFor.value = instanceId
+	answer?.()
+	confirmModal.value?.show()
+	return await new Promise((resolve) => (answer = resolve))
 }
 
 async function prepareAndStart(
@@ -102,12 +118,7 @@ async function prepareAndStart(
 	preparing.value = projectId
 	try {
 		const pack = await plus_cf_pack_prepare(projectId, fileId, instanceId)
-		if (pack.missing.length > 0 || pack.kept.length > 0) {
-			prepared.value = pack
-			preparedFor.value = instanceId
-			confirmModal.value?.show()
-			return
-		}
+		preparing.value = null
 		await start(pack, instanceId)
 	} catch (error) {
 		addNotification({
@@ -145,6 +156,19 @@ async function install(
 	await prepareAndStart(project.id, project.name, fileId, null)
 }
 
+/** Installs a pack someone downloaded themselves, as a new instance. */
+async function installFile(path: string, name: string): Promise<InstallJobSnapshot | undefined> {
+	try {
+		return await start(await plus_cf_pack_prepare_file(path), null)
+	} catch (error) {
+		addNotification({
+			type: 'error',
+			title: formatMessage(messages.installFailed, { name }),
+			text: errorText(error),
+		})
+	}
+}
+
 /** Moves an instance installed from a CurseForge modpack to another version of it. */
 async function update(
 	instanceId: string,
@@ -159,7 +183,9 @@ async function confirm(): Promise<void> {
 	if (!pack || starting.value) return
 	starting.value = true
 	try {
-		await start(pack, preparedFor.value)
+		const job = await plus_cf_pack_install(pack.token, preparedFor.value)
+		answer?.(job)
+		answer = null
 		confirmModal.value?.hide()
 	} catch (error) {
 		addNotification({
@@ -185,11 +211,16 @@ function onGoToInstance(instanceId: string): void {
 	void router.push(`/instance/${encodeURIComponent(instanceId)}`)
 }
 
-defineExpose({ install, update, preparing })
+function onConfirmHide(): void {
+	answer?.()
+	answer = null
+}
+
+defineExpose({ install, installFile, update, preparing })
 </script>
 
 <template>
-	<NewModal ref="confirmModal" :header="header" max-width="560px">
+	<NewModal ref="confirmModal" :header="header" max-width="560px" :on-hide="onConfirmHide">
 		<div v-if="prepared" class="flex flex-col gap-3">
 			<template v-if="missing.length > 0">
 				<p class="m-0 text-secondary">

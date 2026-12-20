@@ -14,6 +14,8 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { injectInstancePage } from '@/features/instances/instance-context'
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
+import ClassicWorldsToolbar from '@/features/plus-classic/classic-worlds-toolbar.vue'
 import CopyContentModal from '@/features/plus-copy/copy-content-modal.vue'
 import WorldBackupsModal from '@/features/plus-worlds/world-backups-modal.vue'
 import { showWorldInFolder } from '@/features/worlds/actions'
@@ -76,8 +78,15 @@ const highlightedWorld = computed(() =>
 	typeof route.query.highlight === 'string' ? route.query.highlight : undefined,
 )
 
-const { worldsQuery, serverWorlds, singleplayerWorlds, isManagedServerWorld, invalidateWorlds } =
-	useQuickplayWorlds()
+const {
+	worldsQuery,
+	visibleWorlds,
+	serverWorlds,
+	singleplayerWorlds,
+	isManagedServerWorld,
+	invalidateWorlds,
+} = useQuickplayWorlds()
+const classic = useClassicLayout()
 const readyPending = useReadyState(worldsQuery)
 
 const { protocolVersion, getServerData, getServerAvailability, refreshServer, refreshAllServers } =
@@ -94,6 +103,7 @@ const {
 } = useQuickplayFilters({
 	serverWorlds,
 	singleplayerWorlds,
+	singleList: computed(() => (classic.value ? visibleWorlds.value : null)),
 	getServerAvailability,
 	highlightedWorld,
 	loaded: () => worldsQuery.isSuccess.value,
@@ -194,8 +204,20 @@ function worldKey(world: World) {
 	/>
 	<ReadyTransition :pending="readyPending">
 		<div class="flex flex-col gap-4">
+			<ClassicWorldsToolbar
+				v-if="classic && hasAnyWorlds"
+				v-model:search="searchQuery"
+				v-model:filters="selectedFilters"
+				:world-count="activeWorlds.length"
+				:filter-options="filterOptions"
+				:refreshing="refreshing"
+				@add-server="addServerModal?.show($event)"
+				@browse-servers="instancePage.browseServers"
+				@world-backups="worldBackupsModal?.show($event)"
+				@refresh="refresh"
+			/>
 			<QuickplayToolbar
-				v-if="hasAnyWorlds"
+				v-else-if="hasAnyWorlds"
 				v-model:tab="activeTab"
 				v-model:search="searchQuery"
 				v-model:filters="selectedFilters"
@@ -246,6 +268,10 @@ function worldKey(world: World) {
 				:description="formatMessage(messages.noServersDescription)"
 			>
 				<template #actions>
+					<Button v-if="classic" type="outlined" size="lg" @click="worldBackupsModal?.show($event)">
+						<DatabaseBackupIcon aria-hidden="true" />
+						{{ formatMessage(quickplayMessages.worldBackups) }}
+					</Button>
 					<Button type="outlined" size="lg" @click="addServerModal?.show($event)">
 						<PlusIcon aria-hidden="true" />
 						{{ formatMessage(quickplayMessages.addServer) }}

@@ -147,6 +147,7 @@ const messages = defineMessages({
 			>
 				<template #option="{ item }">
 					<Avatar
+						class="plus-private-stream"
 						:src="findUser(item.value)?.avatarUrl"
 						:tint-by="item.label"
 						:size="large ? '2rem' : '1.5rem'"
@@ -154,7 +155,7 @@ const messages = defineMessages({
 						no-shadow
 					/>
 					<span
-						class="min-w-0 truncate font-semibold text-contrast"
+						class="plus-private-stream min-w-0 truncate font-semibold text-contrast"
 						:class="large ? 'text-base' : 'text-sm'"
 					>
 						{{ item.label }}
@@ -198,13 +199,14 @@ const messages = defineMessages({
 					@click="removeUser(user.id)"
 				>
 					<Avatar
+						class="plus-private-stream"
 						:src="user.avatarUrl"
 						:tint-by="user.username"
 						:size="large ? '1.5rem' : '1.25rem'"
 						circle
 						no-shadow
 					/>
-					<span class="min-w-0 truncate">{{ user.username }}</span>
+					<span class="plus-private-stream min-w-0 truncate">{{ user.username }}</span>
 					<XIcon
 						class="shrink-0 text-secondary transition-colors duration-150 group-hover:text-contrast"
 						:class="large ? 'size-5' : 'size-4'"

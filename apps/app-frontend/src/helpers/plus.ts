@@ -18,6 +18,7 @@ export interface PlusSettings {
 		reduce_motion: boolean
 		density: Density
 		remember_last_page: boolean
+		classic_layout: boolean
 	}
 	rollback: {
 		enabled: boolean
@@ -701,6 +702,7 @@ export interface CfPreparedPack {
 
 export interface CfPackInfo {
 	instance_id: string
+	/** 0 for a pack from a `.zip` that isn't known to be any CurseForge project. */
 	project_id: number
 	file_id: number
 	name: string
@@ -715,6 +717,24 @@ export async function plus_cf_pack_prepare(
 	instanceId: string | null,
 ): Promise<CfPreparedPack> {
 	return await invoke('plugin:plus|plus_cf_pack_prepare', { projectId, fileId, instanceId })
+}
+
+export interface ZipContents {
+	kind: 'modrinth_pack' | 'curseforge_pack' | 'instance'
+	/** Mods inside the file itself, which no site has checked. */
+	bundled_mods: string[]
+}
+
+export async function plus_zip_inspect(path: string): Promise<ZipContents> {
+	return await invoke('plugin:plus|plus_zip_inspect', { path })
+}
+
+export async function plus_zip_import_instance(path: string): Promise<InstallJobSnapshot> {
+	return await invoke('plugin:plus|plus_zip_import_instance', { path })
+}
+
+export async function plus_cf_pack_prepare_file(path: string): Promise<CfPreparedPack> {
+	return await invoke('plugin:plus|plus_cf_pack_prepare_file', { path })
 }
 
 export async function plus_cf_pack_install(

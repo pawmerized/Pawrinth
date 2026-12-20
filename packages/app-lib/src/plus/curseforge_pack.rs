@@ -37,6 +37,8 @@ const RECORD_NAME: &str = "pawrinth-curseforge.json";
 const ICON_NAME: &str = "icon.png";
 const PACKS_FOLDER: &str = "curseforge-packs";
 const PACK_OVERRIDES: &str = "overrides";
+/// The project of a pack installed from a `.zip` someone already had, which doesn't say.
+pub(super) const UNKNOWN_PROJECT: u64 = 0;
 /// Converted packs are kept this long, so a failed install can be retried.
 const KEEP_CONVERTED_PACKS: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
@@ -159,6 +161,7 @@ struct PackRecord {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PackInfo {
     pub instance_id: String,
+    /// 0 for a pack from a `.zip` that isn't known to be any CurseForge project.
     pub project_id: u64,
     pub file_id: u64,
     pub name: String,
@@ -831,67 +834,9 @@ pub async fn prepare(
     let source = downloaded.path().to_path_buf();
     let read =
         tokio::task::spawn_blocking(move || read_pack(&source)).await??;
-    let (loader, loader_version) = pack_loader(&read.manifest)?;
-    let game_version = read.manifest.minecraft.version.clone();
-    if game_version.trim().is_empty() {
-        bail!(ErrorKind::InputError(
-            "this modpack doesn't say which Minecraft version it needs"
-                .to_string()
-        ));
-    }
-    let resolved = resolve_files(&read.manifest, &state).await?;
-    let (skipped, kept) = match &previous {
-        Some(previous) => overrides_to_keep(&read.overrides, previous),
-        None => (HashSet::new(), Vec::new()),
-    };
     let icon = match previous {
         Some(_) => None,
         None => pack_icon(&project, &state).await,
-    };
-
-    let name = read
-        .manifest
-        .name
-        .clone()
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| project.name.clone());
-    let version = read
-        .manifest
-        .version
-        .clone()
-        .filter(|version| !version.trim().is_empty())
-        .unwrap_or_else(|| file.display_name.clone());
-    let index = PackFormat {
-        game: "minecraft".to_string(),
-        format_version: 1,
-        version_id: version.clone(),
-        name: name.clone(),
-        summary: Some(project.summary.clone()),
-        files: resolved.files,
-        dependencies: pack_dependencies(
-            &game_version,
-            loader,
-            loader_version.as_deref(),
-        ),
-    };
-    let record = PackRecord {
-        project_id,
-        file_id: file.id,
-        name: name.clone(),
-        version: version.clone(),
-        file_name: file.file_name.clone(),
-        for_instance: instance_id.clone(),
-        files: resolved.record_files,
-        overrides: read
-            .overrides
-            .iter()
-            .map(|entry| (entry.relative.clone(), entry.sha1.clone()))
-            .collect(),
-        missing: resolved.missing.clone(),
-        kept: kept.clone(),
-        keep_disabled: previous
-            .map(|previous| previous.keep_disabled)
-            .unwrap_or_default(),
     };
     let token = match &instance_id {
         Some(instance_id) => format!(
@@ -905,7 +850,137 @@ pub async fn prepare(
         ),
         None => format!("{project_id}-{}", file.id),
     };
-    let destination_dir = packs_dir(&state).join(&token);
+    let source = PackSource {
+        path: downloaded.path().to_path_buf(),
+        project_id,
+        file_id: file.id,
+        name: project.name,
+        version: file.display_name,
+        summary: Some(project.summary),
+        file_name: file.file_name,
+        icon,
+        token,
+    };
+    convert(read, source, previous, instance_id, &state).await
+}
+
+/// Gets a pack someone already has as a `.zip` ready to install. The file doesn't say
+/// which CurseForge project it is, so it installs without update checks.
+pub async fn prepare_file(path: PathBuf) -> crate::Result<PreparedPack> {
+    api::require_access().await?;
+    let state = State::get().await?;
+    remove_old_packs(&state).await;
+    let file_name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let stem = path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let _bar = init_loading(
+        LoadingBarType::PackImport {
+            pack_name: stem.clone(),
+        },
+        1.0,
+        "Reading the modpack",
+    )
+    .await
+    .ok();
+    let source = path.clone();
+    let read =
+        tokio::task::spawn_blocking(move || read_pack(&source)).await??;
+    let source = PackSource {
+        path,
+        project_id: UNKNOWN_PROJECT,
+        file_id: UNKNOWN_PROJECT,
+        name: stem,
+        version: String::new(),
+        summary: None,
+        file_name,
+        icon: None,
+        token: format!("file-{}", uuid::Uuid::new_v4()),
+    };
+    convert(read, source, None, None, &state).await
+}
+
+struct PackSource {
+    path: PathBuf,
+    project_id: u64,
+    file_id: u64,
+    /// Used when the pack's own manifest doesn't say.
+    name: String,
+    version: String,
+    summary: Option<String>,
+    file_name: String,
+    icon: Option<bytes::Bytes>,
+    token: String,
+}
+
+/// Writes the pack as an `.mrpack` that the normal install jobs understand.
+async fn convert(
+    read: ReadPack,
+    source: PackSource,
+    previous: Option<Previous>,
+    instance_id: Option<String>,
+    state: &State,
+) -> crate::Result<PreparedPack> {
+    let (loader, loader_version) = pack_loader(&read.manifest)?;
+    let game_version = read.manifest.minecraft.version.clone();
+    if game_version.trim().is_empty() {
+        bail!(ErrorKind::InputError(
+            "this modpack doesn't say which Minecraft version it needs"
+                .to_string()
+        ));
+    }
+    let resolved = resolve_files(&read.manifest, state).await?;
+    let (skipped, kept) = match &previous {
+        Some(previous) => overrides_to_keep(&read.overrides, previous),
+        None => (HashSet::new(), Vec::new()),
+    };
+    let stated = |value: &Option<String>, fallback: String| {
+        value
+            .clone()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(fallback)
+    };
+    let name = stated(&read.manifest.name, source.name);
+    let version = stated(&read.manifest.version, source.version);
+    let index = PackFormat {
+        game: "minecraft".to_string(),
+        format_version: 1,
+        version_id: version.clone(),
+        name: name.clone(),
+        summary: source.summary,
+        files: resolved.files,
+        dependencies: pack_dependencies(
+            &game_version,
+            loader,
+            loader_version.as_deref(),
+        ),
+    };
+    let record = PackRecord {
+        project_id: source.project_id,
+        file_id: source.file_id,
+        name: name.clone(),
+        version: version.clone(),
+        file_name: source.file_name,
+        for_instance: instance_id,
+        files: resolved.record_files,
+        overrides: read
+            .overrides
+            .iter()
+            .map(|entry| (entry.relative.clone(), entry.sha1.clone()))
+            .collect(),
+        missing: resolved.missing.clone(),
+        kept: kept.clone(),
+        keep_disabled: previous
+            .map(|previous| previous.keep_disabled)
+            .unwrap_or_default(),
+    };
+    let destination_dir = packs_dir(state).join(&source.token);
     let file_count = index.files.len();
     let total_bytes = index
         .files
@@ -913,11 +988,11 @@ pub async fn prepare(
         .map(|file| u64::from(file.file_size))
         .sum();
     let pack_file_name = format!("{}.mrpack", display_name(&name));
-    let source = downloaded.path().to_path_buf();
+    let (path, icon) = (source.path, source.icon);
     let written_overrides = read.overrides;
     tokio::task::spawn_blocking(move || {
         write_pack(
-            &source,
+            &path,
             &destination_dir,
             &pack_file_name,
             &index,
@@ -930,9 +1005,9 @@ pub async fn prepare(
     .await??;
 
     Ok(PreparedPack {
-        token,
-        project_id,
-        file_id: file.id,
+        token: source.token,
+        project_id: source.project_id,
+        file_id: source.file_id,
         name,
         version,
         game_version,

@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core'
 
 import type { FeatureFlag } from '@/composables/use-app-settings.ts'
 import type { ColorTheme } from '@/composables/use-theme.ts'
+import { announceChange } from '@/features/plus-windows/window-sync'
 import type { Hooks, MemorySettings, SandboxSettings, WindowSize } from '@/helpers/types'
 
 // Settings object
@@ -137,7 +138,8 @@ export async function get() {
 
 // Set full settings object
 export async function set(settings: AppSettings) {
-	return await invoke('plugin:settings|settings_set', { settings })
+	await invoke('plugin:settings|settings_set', { settings })
+	await announceChange('app-settings')
 }
 
 export async function cancel_directory_change(): Promise<void> {

@@ -127,6 +127,8 @@ pub async fn check(force: bool) -> crate::Result<Vec<PackUpdate>> {
     let instances = crate::state::list_instances(&state.pool).await?;
     let mut from_curseforge =
         curseforge_pack::installed_packs().await.unwrap_or_default();
+    from_curseforge
+        .retain(|pack| pack.project_id != curseforge_pack::UNKNOWN_PROJECT);
     // Asking how CurseForge is reached checks the key with CurseForge, so it's only asked
     // when there's a CurseForge pack to check.
     if !from_curseforge.is_empty()

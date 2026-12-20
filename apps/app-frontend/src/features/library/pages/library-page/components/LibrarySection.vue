@@ -15,6 +15,8 @@ import { injectInstanceCreation } from '@/features/instances/instance-creation-c
 import { useInstanceMenu } from '@/features/instances/use-instance-menu'
 import type { UninstalledSharedInstance } from '@/features/library/shared-instances/types'
 import { useSharedInstanceMenu } from '@/features/library/shared-instances/use-shared-instance-menu'
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
+import ClassicLibraryToolbar from '@/features/plus-classic/classic-library-toolbar.vue'
 import type { GameInstance } from '@/helpers/types'
 import { FAVORITES_GROUP_ID } from '@/platform/app-lib/instance-groups/types'
 
@@ -80,6 +82,7 @@ const messages = defineMessages({
 })
 
 const instanceCreation = injectInstanceCreation()
+const classic = useClassicLayout()
 const { getInstanceOptions } = useInstanceMenu()
 const { getSharedInstanceOptions } = useSharedInstanceMenu()
 
@@ -269,7 +272,8 @@ function handleToggleInstance(groupId: string, instanceId: string, shiftKey: boo
 				{{ formatMessage(messages.library) }}
 			</h2>
 			<div data-library-page-background class="flex flex-col gap-4">
-				<LibraryToolbar />
+				<ClassicLibraryToolbar v-if="classic" />
+				<LibraryToolbar v-else />
 				<EmptyState
 					v-if="groupsLoaded && activeTab === 'available' && tabInstances.length === 0"
 					:icon="UserPlusIcon"

@@ -1,4 +1,4 @@
-import { defineMessages, type FilterPillOption, useVIntl } from '@modrinth/ui'
+import { commonMessages, defineMessages, type FilterPillOption, useVIntl } from '@modrinth/ui'
 import { computed, type MaybeRefOrGetter, type Ref, ref, toValue, watch } from 'vue'
 
 import { getWorldIdentifier, worldNameMatchesQuery } from '@/features/worlds/world-utils'
@@ -32,6 +32,8 @@ function isModded(server: ServerWorld) {
 export function useQuickplayFilters(options: {
 	serverWorlds: Ref<ServerWorld[]>
 	singleplayerWorlds: Ref<SingleplayerWorld[]>
+	/** Servers and worlds together, when they share one list instead of having a tab each. */
+	singleList?: Ref<World[] | null>
 	getServerAvailability: (server: ServerWorld) => ServerAvailability
 	highlightedWorld: MaybeRefOrGetter<string | undefined>
 	loaded: MaybeRefOrGetter<boolean>
@@ -47,13 +49,19 @@ export function useQuickplayFilters(options: {
 		() => serverWorlds.value.length > 0 || singleplayerWorlds.value.length > 0,
 	)
 
-	const activeWorlds = computed<World[]>(() =>
-		activeTab.value === 'servers' ? serverWorlds.value : singleplayerWorlds.value,
+	const activeWorlds = computed<World[]>(
+		() =>
+			options.singleList?.value ??
+			(activeTab.value === 'servers' ? serverWorlds.value : singleplayerWorlds.value),
 	)
 
 	const filterOptions = computed(() => {
 		const filters: FilterPillOption[] = []
 		const servers = serverWorlds.value
+
+		if (options.singleList?.value && servers.length > 0 && singleplayerWorlds.value.length > 0) {
+			filters.push({ id: 'singleplayer', label: formatMessage(commonMessages.singleplayerLabel) })
+		}
 
 		if (servers.some((server) => !isModded(server)) && servers.some(isModded)) {
 			filters.push({ id: 'vanilla', label: formatMessage(messages.vanillaFilter) })
@@ -98,9 +106,18 @@ export function useQuickplayFilters(options: {
 		return passesType && passesStatus
 	}
 
+	function passesSingleListFilters(world: World) {
+		const selected = selectedFilters.value
+		if (!options.singleList?.value || selected.length === 0) return true
+		return world.type === 'singleplayer'
+			? selected.includes('singleplayer')
+			: selected.some((id) => id !== 'singleplayer')
+	}
+
 	const filteredWorlds = computed(() =>
 		activeWorlds.value.filter((world) => {
 			if (searchQuery.value && !worldNameMatchesQuery(world.name, searchQuery.value)) return false
+			if (!passesSingleListFilters(world)) return false
 			return world.type !== 'server' || passesServerFilters(world)
 		}),
 	)

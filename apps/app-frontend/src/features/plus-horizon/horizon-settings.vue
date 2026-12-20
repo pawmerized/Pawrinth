@@ -142,7 +142,7 @@ function setUp() {
 	})
 }
 
-function setEnabled(enabled: boolean) {
+function setEnabled(enabled = false) {
 	return run(() => plus_horizon_set_enabled(instance.value.id, enabled))
 }
 

@@ -122,6 +122,7 @@ import { rememberPrivateNames, usePrivacy } from '@/features/plus-privacy/use-pr
 import { restoreLastPage } from '@/features/plus-settings/last-page'
 import { initPlusSettings, reloadPlusSettings } from '@/features/plus-settings/use-plus-settings'
 import PlusBackgroundLayer from '@/features/plus-themes/background-layer.vue'
+import PlusSnowfall from '@/features/plus-themes/snowfall.vue'
 import {
 	forgetMiddleClick,
 	handleMiddleClick,
@@ -131,6 +132,7 @@ import {
 	startedAsSpare,
 	waitAsSpare,
 } from '@/features/plus-windows/page-windows'
+import { onChangeElsewhere } from '@/features/plus-windows/window-sync'
 import SetupWizard from '@/features/plus-wizard/setup-wizard.vue'
 import AppSettingsModal from '@/features/settings/app-settings-modal/index.vue'
 import { provideSettingsActions } from '@/features/settings/settings-actions'
@@ -139,7 +141,6 @@ import { getAccountAppearance, rememberAccountAppearance } from '@/helpers/accou
 import { check_reachable } from '@/helpers/auth.js'
 import { get_user, get_user_many, get_version } from '@/helpers/cache.js'
 import { gameSettingsQueryOptions } from '@/helpers/game-options'
-import { install_create_modpack_instance, install_get_modpack_preview } from '@/helpers/install'
 import {
 	can_current_user_use_shared_instances,
 	get as getInstance,
@@ -367,6 +368,7 @@ const {
 	unknownPackWarningModal,
 	fetchExistingInstanceNames,
 	handleCreate,
+	installPackFile,
 	handleBrowseModpacks,
 	searchProjects,
 	getLoaderManifest,
@@ -382,6 +384,7 @@ const {
 	appEvents,
 	(iconPath) =>
 		creationGeneratedIcon.value?.path === iconPath ? creationGeneratedIcon.value.config : null,
+	() => curseforgeModpackInstall.value,
 )
 
 async function randomizeCreationIcon() {
@@ -594,104 +597,91 @@ const messages = defineMessages({
 	},
 })
 
+/** At startup, and again when another window changes them. */
+async function applyAppSettings(settings) {
+	if (settings.locale && i18n.global.locale.value !== settings.locale) {
+		await setLocale(settings.locale)
+	}
+	appSettings.appZoom = settings.app_zoom
+	Object.assign(appSettings.featureFlags, settings.feature_flags)
+	appSettings.nativeDecorations = settings.native_decorations
+	appTheme.preferred = settings.theme
+	appTheme.advancedRendering = settings.advanced_rendering
+	appTheme.syncAcrossDevices = settings.sync_theme_across_devices
+	appSettings.syncBehaviorAcrossDevices = settings.sync_behavior_across_devices
+	appSettings.syncFeaturesAcrossDevices = settings.sync_features_across_devices
+	appSettings.hideNametagSkinsPage = settings.hide_nametag_skins_page
+	appSettings.toggleSidebar = settings.toggle_sidebar
+	appSettings.showFilesTabInInstances = settings.show_files_tab_in_instances
+	appSettings.showWorldsTabInInstances = settings.show_worlds_tab_in_instances
+	appSettings.showScreenshotsTabInInstances = settings.show_screenshots_tab_in_instances
+	appSettings.showSkinSelectorInSidebar = settings.show_skin_selector_in_sidebar
+	appSettings.refocusOnGameClose = settings.refocus_on_game_close
+	appSettings.compactInstanceCards = settings.compact_instance_cards
+	appSettings.showPlayTime = settings.show_play_time
+	appSettings.warnOnUnknownModpacks = settings.warn_on_unknown_modpacks
+	appSettings.skipNonEssentialWarnings = settings.skip_non_essential_warnings
+	appSettings.showJumpIn = settings.show_jump_in
+	appSettings.alwaysShowCopyDetails = settings.always_show_copy_details
+	appSettings.hideInstalledModpacks = settings.hide_installed_modpacks
+	appSettings.advancedFiltersCollapsed = settings.advanced_filters_collapsed
+	appSettings.dismissedPhotosensitivityFilterWarning =
+		settings.dismissed_photosensitivity_filter_warning
+	appSettings.friendsActiveCollapsed = settings.friends_active_collapsed
+	appSettings.friendsOnlineCollapsed = settings.friends_online_collapsed
+	appSettings.friendsOfflineCollapsed = settings.friends_offline_collapsed
+	appSettings.friendsPendingCollapsed = settings.friends_pending_collapsed
+	appSettings.friendsRequestsCollapsed = settings.friends_requests_collapsed
+	appSettings.devMode = settings.developer_mode
+}
+
 async function setupApp() {
 	traceStartupStep('Refresh startup credentials', fetchCredentials)
 	tags.initialize()
 	await traceStartupStep('Initialize onboarding checklist', () => onboardingChecklist.initialize())
 
-	const {
-		native_decorations,
-		theme,
-		locale,
-		hide_nametag_skins_page,
-		advanced_rendering,
-		app_zoom,
-		toggle_sidebar,
-		sync_theme_across_devices,
-		sync_behavior_across_devices,
-		sync_features_across_devices,
-		show_files_tab_in_instances,
-		show_worlds_tab_in_instances,
-		show_screenshots_tab_in_instances,
-		show_skin_selector_in_sidebar,
-		refocus_on_game_close,
-		compact_instance_cards,
-		show_play_time,
-		warn_on_unknown_modpacks,
-		skip_non_essential_warnings,
-		show_jump_in,
-		always_show_copy_details,
-		hide_installed_modpacks,
-		advanced_filters_collapsed,
-		dismissed_photosensitivity_filter_warning,
-		friends_active_collapsed,
-		friends_online_collapsed,
-		friends_offline_collapsed,
-		friends_pending_collapsed,
-		friends_requests_collapsed,
-		developer_mode,
-		feature_flags,
-		pending_update_toast_for_version,
-	} = await traceStartupStep('Read startup settings', getSettings)
+	const startupSettings = await traceStartupStep('Read startup settings', getSettings)
 
-	// Initialize locale from saved settings
-	if (locale) {
-		await traceStartupStep('Apply startup locale', () => setLocale(locale))
-	}
-
-	appSettings.appZoom = app_zoom
-	Object.assign(appSettings.featureFlags, feature_flags)
-	isMaximized.value = await traceStartupStep('Read window maximized state', () =>
-		getCurrentWindow().isMaximized(),
+	const [maximized, fullscreen, osName, dev, version] = await traceStartupStep(
+		'Read window and system state',
+		() =>
+			Promise.all([
+				getCurrentWindow().isMaximized(),
+				getCurrentWindow().isFullscreen(),
+				getOS(),
+				isDev(),
+				getVersion(),
+				traceStartupStep('Apply startup settings', () => applyAppSettings(startupSettings)),
+			]),
 	)
-	isFullscreen.value = await traceStartupStep('Read window fullscreen state', () =>
-		getCurrentWindow().isFullscreen(),
-	)
-	os.value = await traceStartupStep('Read operating system', getOS)
-	const dev = await traceStartupStep('Read development mode', isDev)
+	isMaximized.value = maximized
+	isFullscreen.value = fullscreen
+	os.value = osName
 	isDevEnvironment.value = dev
-	const version = await traceStartupStep('Read app version', getVersion)
-	appSettings.nativeDecorations = native_decorations
 	if (os.value !== 'MacOS') {
 		await traceStartupStep('Apply window decorations', () =>
-			getCurrentWindow().setDecorations(native_decorations),
+			getCurrentWindow().setDecorations(startupSettings.native_decorations),
 		)
 	}
-
-	appTheme.preferred = theme
-	appTheme.advancedRendering = advanced_rendering
-	appTheme.syncAcrossDevices = sync_theme_across_devices
-	appSettings.syncBehaviorAcrossDevices = sync_behavior_across_devices
-	appSettings.syncFeaturesAcrossDevices = sync_features_across_devices
-	appSettings.hideNametagSkinsPage = hide_nametag_skins_page
-	appSettings.toggleSidebar = toggle_sidebar
-	appSettings.showFilesTabInInstances = show_files_tab_in_instances
-	appSettings.showWorldsTabInInstances = show_worlds_tab_in_instances
-	appSettings.showScreenshotsTabInInstances = show_screenshots_tab_in_instances
-	appSettings.showSkinSelectorInSidebar = show_skin_selector_in_sidebar
-	appSettings.refocusOnGameClose = refocus_on_game_close
-	appSettings.compactInstanceCards = compact_instance_cards
-	appSettings.showPlayTime = show_play_time
-	appSettings.warnOnUnknownModpacks = warn_on_unknown_modpacks
-	appSettings.skipNonEssentialWarnings = skip_non_essential_warnings
-	appSettings.showJumpIn = show_jump_in
-	appSettings.alwaysShowCopyDetails = always_show_copy_details
-	appSettings.hideInstalledModpacks = hide_installed_modpacks
-	appSettings.advancedFiltersCollapsed = advanced_filters_collapsed
-	appSettings.dismissedPhotosensitivityFilterWarning = dismissed_photosensitivity_filter_warning
-	appSettings.friendsActiveCollapsed = friends_active_collapsed
-	appSettings.friendsOnlineCollapsed = friends_online_collapsed
-	appSettings.friendsOfflineCollapsed = friends_offline_collapsed
-	appSettings.friendsPendingCollapsed = friends_pending_collapsed
-	appSettings.friendsRequestsCollapsed = friends_requests_collapsed
-	appSettings.devMode = developer_mode
+	onChangeElsewhere('app-settings', async () => {
+		const settings = await getSettings()
+		queryClient.setQueryData(appSettingsKeys.all, settings)
+		await applyAppSettings(settings)
+	})
+	onChangeElsewhere('accounts', async () => {
+		await fetchCredentials()
+		await queryClient.invalidateQueries()
+	})
 	await initPlusSettings()
 	if (!isPageWindow) restoreLastPage(router)
 	stateInitialized.value = true
 	debugStartup('App state initialized')
 	await traceStartupStep('Render initialized app', nextTick)
 	if (!isPageWindow) {
-		await newUpdateModal.value?.notifyForVersion(version, pending_update_toast_for_version)
+		await newUpdateModal.value?.notifyForVersion(
+			version,
+			startupSettings.pending_update_toast_for_version,
+		)
 	}
 
 	await traceStartupStep('Register window resize listener', () =>
@@ -711,7 +701,7 @@ async function setupApp() {
 	if (isPageWindow) return
 	traceStartupStep('Read opening command', get_opening_command).then(handleCommand)
 
-	if (pending_update_toast_for_version !== null) {
+	if (startupSettings.pending_update_toast_for_version !== null) {
 		const settings = await traceStartupStep(
 			'Read settings to clear update notification',
 			getSettings,
@@ -1291,22 +1281,7 @@ async function handleCommand(e) {
 	if (!e) return
 
 	if (e.event === 'RunMRPack') {
-		// RunMRPack should directly install a local mrpack given a path
-		if (e.path.endsWith('.mrpack')) {
-			const location = { type: 'fromFile', path: e.path }
-			const preview = await install_get_modpack_preview(location).catch(handleError)
-			if (preview?.unknownFile || preview?.externalFilesInModpack.length > 0) {
-				const splitPath = e.path.split(/[\\/]/)
-				const fileName = splitPath ? splitPath[splitPath.length - 1] : e.path
-				unknownPackWarningModal.value?.show(
-					() => install_create_modpack_instance(location),
-					fileName,
-					preview.externalFilesInModpack,
-				)
-			} else {
-				await install_create_modpack_instance(location).catch(handleError)
-			}
-		}
+		await installPackFile(e.path).catch(handleError)
 	} else if (e.event === 'LaunchInstance') {
 		const instance = await getInstance(e.id).catch(handleError)
 		if (!instance || instance.launch_blocked) return
@@ -1941,6 +1916,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		}"
 		:style="{ '--right-bar-width': SIDEBAR_WIDTH }"
 	>
+		<PlusSnowfall />
 		<div class="app-viewport flex-grow router-view">
 			<div
 				class="loading-indicator-container h-8 fixed z-50 pointer-events-none"

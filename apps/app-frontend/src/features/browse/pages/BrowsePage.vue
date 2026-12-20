@@ -17,6 +17,7 @@ import { ref } from 'vue'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import InstanceHeaderBadges from '@/features/instances/InstanceHeaderBadges.vue'
 import InstanceMetadataItems from '@/features/instances/InstanceMetadataItems.vue'
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
 import ProviderSwitch from '@/features/plus-curseforge/provider-switch.vue'
 import { get_loader_versions as getLoaderManifest } from '@/helpers/metadata'
 
@@ -33,6 +34,7 @@ const messages = defineMessages({
 
 const { formatMessage } = useVIntl()
 const appSettings = useAppSettings()
+const classic = useClassicLayout()
 
 const setupModal = ref<ServerSetupModalHandle | null>(null)
 const browseTags = useBrowseTags()
@@ -65,7 +67,7 @@ const { contextMenuRef } = useAppBrowseManager({ tags: browseTags.tags, targets 
 				</template>
 			</BrowseInstallHeader>
 		</StickyBrowseHeader>
-		<BrowsePageLayout dense sidebar-to="#sidebar-teleport-target">
+		<BrowsePageLayout dense :stacked="classic" sidebar-to="#sidebar-teleport-target">
 			<template #before-tabs>
 				<ProviderSwitch
 					v-if="
@@ -77,7 +79,7 @@ const { contextMenuRef } = useAppBrowseManager({ tags: browseTags.tags, targets 
 			</template>
 			<template v-if="active" #sidebar>
 				<BrowseSidebar
-					v-if="appSettings.getFeatureFlag('filter_sidebar_redesign')"
+					v-if="!classic && appSettings.getFeatureFlag('filter_sidebar_redesign')"
 					:locked-by="target?.name"
 				/>
 				<LegacyBrowseSidebar v-else layout="app" />

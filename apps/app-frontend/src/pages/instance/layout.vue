@@ -104,6 +104,7 @@ import {
 	BoxesIcon,
 	EditIcon,
 	FolderOpenIcon,
+	GlobeIcon,
 	ImageIcon,
 	PlayIcon,
 	StopCircleIcon,
@@ -156,6 +157,7 @@ import {
 	provideSharedInstance,
 } from '@/features/instances/shared-instance-context'
 import { useInstanceMenu } from '@/features/instances/use-instance-menu'
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
 import { isHorizonCandidate, plus_horizon_status } from '@/features/plus-horizon/horizon'
 import { discoverLocation } from '@/features/plus-horizon/horizon-packs'
 import { useInstanceLoader } from '@/features/plus-horizon/instance-loader'
@@ -225,6 +227,7 @@ const messages = defineMessages({
 	filesTab: { id: 'app.instance.tab.files', defaultMessage: 'Files' },
 	screenshotsTab: { id: 'app.instance.tab.screenshots', defaultMessage: 'Screenshots' },
 	quickplayTab: { id: 'app.instance.tab.quickplay', defaultMessage: 'Quickplay' },
+	worldsTab: { id: 'app.instance.tab.worlds', defaultMessage: 'Worlds' },
 	logsTab: { id: 'app.instance.tab.logs', defaultMessage: 'Logs' },
 	shareTab: { id: 'app.instance.tab.share', defaultMessage: 'Share' },
 })
@@ -242,6 +245,7 @@ watch(
 	{ immediate: true },
 )
 const appSettings = useAppSettings()
+const classic = useClassicLayout()
 const showInstancePlayTime = computed(() => appSettings.showPlayTime)
 
 const online = useOnline()
@@ -581,9 +585,9 @@ const tabs = computed(() => {
 
 	if (appSettings.showWorldsTabInInstances) {
 		instanceTabs.push({
-			label: formatMessage(messages.quickplayTab),
+			label: formatMessage(classic.value ? messages.worldsTab : messages.quickplayTab),
 			href: `${basePath.value}/worlds`,
-			icon: PlayIcon,
+			icon: classic.value ? GlobeIcon : PlayIcon,
 		})
 	}
 

@@ -56,7 +56,7 @@ async function save(mods: LibraryMod[]): Promise<void> {
 	}
 }
 
-async function setEnabled(enabled: boolean): Promise<void> {
+async function setEnabled(enabled = false): Promise<void> {
 	try {
 		await patchPlusSettings({ mod_library: { enabled } })
 	} catch (error) {
@@ -119,7 +119,7 @@ function remove(index: number): Promise<void> {
 					{{ formatMessage(messages.autoInstall) }}
 					<Toggle
 						:model-value="item.auto_install"
-						@update:model-value="(value: boolean) => update(index, { auto_install: value })"
+						@update:model-value="(value = false) => update(index, { auto_install: value })"
 					/>
 				</label>
 				<IconButton

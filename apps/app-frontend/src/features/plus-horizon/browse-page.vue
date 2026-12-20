@@ -26,6 +26,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { instanceDetailQueryOptions } from '@/features/instances/queries'
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
 import { errorText } from '@/features/plus-curseforge/project-adapter'
 import { provideProviderBrowse } from '@/features/plus-curseforge/provider-browse'
 import ProviderBrowseHeader from '@/features/plus-curseforge/provider-browse-header.vue'
@@ -54,6 +55,7 @@ import { useInstanceLoader } from './instance-loader'
 const BROWSE_ROUTE = 'Discover on Horizon'
 
 const { formatMessage } = useVIntl()
+const classic = useClassicLayout()
 const route = useRoute()
 const loaderOf = useInstanceLoader()
 const { addNotification, handleError } = injectNotificationManager()
@@ -413,7 +415,7 @@ provideProviderBrowse({
 			:instance="instance"
 			:back-label="formatMessage(messages.back)"
 		/>
-		<BrowsePageLayout sidebar-to="#sidebar-teleport-target">
+		<BrowsePageLayout :stacked="classic" sidebar-to="#sidebar-teleport-target">
 			<template v-if="pageActive" #sidebar>
 				<ProviderBrowseSidebar :locked-by="instance?.name" />
 			</template>

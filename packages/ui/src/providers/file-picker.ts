@@ -17,6 +17,8 @@ export interface PickedModpackFile extends Omit<PickedFile, 'file'> {
 export interface PickModpackFileOptions {
 	/** Set to false when a native path can be streamed directly by the backend. */
 	readFile?: boolean
+	/** Also offer `.zip` files, for apps that can import what other launchers export. */
+	allowZip?: boolean
 }
 
 export interface FilePickerProvider {

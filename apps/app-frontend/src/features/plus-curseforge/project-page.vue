@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Labrinth } from '@modrinth/api-client'
 import { CheckIcon, DownloadIcon, ExternalIcon, KeyIcon, SpinnerIcon } from '@modrinth/assets'
 import {
 	Admonition,
@@ -21,7 +22,7 @@ import {
 	ProjectSidebarTags,
 	useVIntl,
 } from '@modrinth/ui'
-import { configuredXss } from '@modrinth/utils'
+import { configuredXss, type PlatformTag } from '@modrinth/utils'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -177,8 +178,8 @@ const project = shallowRef<CfProject | null>(null)
 const classes = shallowRef<CfCategory[]>([])
 const description = ref('')
 const files = shallowRef<CfFile[]>([])
-const loaders = shallowRef<unknown[]>([])
-const gameVersions = shallowRef<unknown[]>([])
+const loaders = shallowRef<PlatformTag[]>([])
+const gameVersions = shallowRef<Labrinth.Tags.v2.GameVersion[]>([])
 const plannedFile = shallowRef<CfFile | null>(null)
 const plannedChecked = ref(false)
 const installedHere = ref(false)
@@ -437,9 +438,9 @@ function versionActionLabel(fileId: string): string {
 		: formatMessage(commonMessages.switchToVersionButton)
 }
 
-function fileWebsite(fileId: string): string | null {
+function fileWebsite(fileId: string): string {
 	const website = project.value?.links.websiteUrl
-	return website ? `${website.replace(/\/+$/, '')}/files/${fileId}` : null
+	return website ? `${website.replace(/\/+$/, '')}/files/${fileId}` : ''
 }
 
 async function openChangelog(file: CfFile): Promise<void> {

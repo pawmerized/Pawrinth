@@ -107,6 +107,7 @@ const showFilterRow = computed(
 
 		<Collapsible :collapsed="!showFilterRow" :duration-ms="200" overflow-visible fade>
 			<div class="flex flex-wrap items-center gap-2 pt-4">
+				<slot name="filters-start" />
 				<slot name="filters">
 					<DropdownFilterBar
 						v-model="filters"
@@ -132,6 +133,7 @@ const showFilterRow = computed(
 						</template>
 					</DropdownFilterBar>
 				</slot>
+				<slot name="filters-end" />
 				<Pagination
 					v-if="inlineFilters && pageCount > 1"
 					class="ml-auto"

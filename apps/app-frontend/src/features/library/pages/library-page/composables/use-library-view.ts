@@ -14,6 +14,7 @@ import {
 import { libraryInstanceTypeMessages } from '@/features/library/messages'
 import type { UninstalledSharedInstance } from '@/features/library/shared-instances/types'
 import { useSharedInstanceOwners } from '@/features/library/shared-instances/use-shared-instance-owners'
+import { useClassicLayout } from '@/features/plus-classic/classic-layout'
 import { useInstanceLoader } from '@/features/plus-horizon/instance-loader'
 import type { GameInstance } from '@/helpers/types'
 import { FAVORITES_GROUP_ID } from '@/platform/app-lib/instance-groups/types'
@@ -56,7 +57,14 @@ export function useLibraryView({
 
 	const installedInstances = computed(() => toValue(instances))
 	const search = useSessionStorage('library-search', '')
-	const activeTab = useSessionStorage<LibraryTab>('library-tab', 'installed')
+	const classic = useClassicLayout()
+	const storedTab = useSessionStorage<LibraryTab>('library-tab', 'installed')
+	const activeTab = computed<LibraryTab>({
+		get: () => (classic.value ? 'installed' : storedTab.value),
+		set: (tab) => {
+			storedTab.value = tab
+		},
+	})
 
 	const storedFilters = useStorage<LibraryFilters>(
 		'Instances-grid-filters',
@@ -240,7 +248,9 @@ export function useLibraryView({
 
 	const tabInstances = computed(() =>
 		libraryInstances.value.filter(
-			(instance) => isUninstalledSharedInstance(instance) === (activeTab.value === 'available'),
+			(instance) =>
+				classic.value ||
+				isUninstalledSharedInstance(instance) === (activeTab.value === 'available'),
 		),
 	)
 

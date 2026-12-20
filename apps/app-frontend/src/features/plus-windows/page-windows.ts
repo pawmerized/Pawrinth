@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { emitTo, listen } from '@tauri-apps/api/event'
+import { emit, emitTo, listen } from '@tauri-apps/api/event'
 import {
 	getAllWebviewWindows,
 	getCurrentWebviewWindow,
@@ -26,6 +26,8 @@ const NEXT_SPARE_DELAY_MS = 3000
 const SHOW_EVENT = 'plus://page-window-show'
 /** Spare to the main window: booted and waiting. */
 const READY_EVENT = 'plus://page-window-ready'
+/** Main window to every spare: say you're ready again, since a reload forgot about you. */
+const FIND_EVENT = 'plus://page-window-find'
 /** Pop-out to the main window: open this page, so pop-outs use its spare too. */
 const OPEN_EVENT = 'plus://page-window-open'
 
@@ -81,8 +83,9 @@ export function openMiddleClickedPagesInWindows(router: Router, onError: (error:
 export function keepSparePageWindow(onError: (error: unknown) => void): void {
 	keepingSpare = true
 	void listen<string>(READY_EVENT, ({ payload }) => {
-		if (spare?.label === payload) spare.ready = true
-	})
+		spare ??= { label: payload, ready: true }
+		if (spare.label === payload) spare.ready = true
+	}).then(() => emit(FIND_EVENT))
 	void listen<string>(OPEN_EVENT, ({ payload }) => {
 		openPageWindow(payload, onError).catch(onError)
 	})
@@ -109,13 +112,16 @@ export async function waitAsSpare(router: Router): Promise<void> {
 			}
 		}
 	}
+	const label = getCurrentWindow().label
+	const stopAnswering = await listen(FIND_EVENT, () => emitTo('main', READY_EVENT, label))
 	const stop = await getCurrentWebviewWindow().listen<string>(SHOW_EVENT, async ({ payload }) => {
 		stop()
+		stopAnswering()
 		const navigating = router.replace(payload)
 		await invoke('show_window')
 		await navigating
 	})
-	await emitTo('main', READY_EVENT, getCurrentWindow().label)
+	await emitTo('main', READY_EVENT, label)
 }
 
 async function openPageWindow(path: string, onError: (error: unknown) => void): Promise<void> {
@@ -139,7 +145,7 @@ function scheduleSpare(delay: number, onError: (error: unknown) => void): void {
 
 async function bootSpare(): Promise<void> {
 	const page = await createPageWindow(SPARE_PATH)
-	spare = { label: page.label, ready: false }
+	spare ??= { label: page.label, ready: false }
 	void page.once('tauri://destroyed', () => {
 		if (spare?.label === page.label) spare = null
 	})

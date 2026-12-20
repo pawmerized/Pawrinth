@@ -1065,9 +1065,8 @@ pub(crate) async fn launch_if_enabled(
         .into_iter()
         .map(Into::into),
     );
-    command.passthrough_environment = std::env::vars_os()
-        .map(|(name, _)| name.into())
-        .collect();
+    command.passthrough_environment =
+        std::env::vars_os().map(|(name, _)| name.into()).collect();
     command.extra_environment = hooks
         .env_vars
         .iter()

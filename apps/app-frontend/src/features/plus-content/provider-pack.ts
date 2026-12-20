@@ -51,7 +51,7 @@ export function useProviderPack(instance: Ref<GameInstance>, content: ProviderCo
 
 	const update = computed<ManagedContentUpdate | undefined>(() => {
 		const pack = curseforgePack.value
-		if (!pack) return undefined
+		if (!pack?.project_id) return undefined
 		const currentVersionId = curseforgeId(pack.file_id)
 		const latest = packUpdate.value?.latest_id
 		return {
@@ -85,6 +85,7 @@ export function useProviderPack(instance: Ref<GameInstance>, content: ProviderCo
 
 	const link = computed(() => {
 		if (curseforgePack.value) {
+			if (!curseforgePack.value.project_id) return undefined
 			return {
 				path: `/curseforge/project/${curseforgePack.value.project_id}`,
 				query: { i: instance.value.id },

@@ -61,7 +61,7 @@ describe('the mod library in new instances', () => {
 	})
 
 	it('waits while an instance is held, then installs once', async () => {
-		useModLibraryAutoInstall({} as never, () => {})
+		useModLibraryAutoInstall({} as never, () => ({}) as never)
 		const release = holdModLibrary('from-a-mod-page')
 
 		await mocks.onJob?.(created('from-a-mod-page', 'job-1'))
@@ -113,7 +113,7 @@ describe('the mod library in new instances', () => {
 	})
 
 	it('keeps the main window waiting for a hold sent from a pop-out', async () => {
-		useModLibraryAutoInstall({} as never, () => {})
+		useModLibraryAutoInstall({} as never, () => ({}) as never)
 		mocks.onHold?.({ payload: { instanceId: 'held-elsewhere', held: true } })
 
 		await mocks.onJob?.(created('held-elsewhere', 'job-3'))

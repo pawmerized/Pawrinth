@@ -896,6 +896,9 @@
   "app.instance.tab.share": {
     "message": "Share"
   },
+  "app.instance.tab.worlds": {
+    "message": "Worlds"
+  },
   "app.instance.worlds.add-server": {
     "message": "Add server"
   },
@@ -5869,6 +5872,12 @@
   },
   "plus.horizon.update": {
     "message": "Check for updates"
+  },
+  "plus.interface.classic": {
+    "message": "Classic pages"
+  },
+  "plus.interface.classic.description": {
+    "message": "Brings back the layouts from before Modrinth's December 2026 redesign: all content in one list, servers and worlds together, and the old filters and toolbars. The Files tab and instance settings keep their new look."
   },
   "plus.interface.compact": {
     "message": "Compact layout"

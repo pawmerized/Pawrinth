@@ -49,6 +49,8 @@ describe('tokens', () => {
 		const tokens = themeTokens({ ...theme, palette: { ...DARK_STARTER, accent: '#ff0000' } })
 		expect(tokens['--color-brand']).toBe('#ff0000')
 		expect(tokens['--color-brand-highlight']).toBe('rgba(255, 0, 0, 0.25)')
+		expect(tokens['--color-brand-stroke']).toBe('#800000')
+		expect(tokens['--loading-bar-gradient']).toContain('#ff0000')
 	})
 
 	it('replaces the green sidebar gradient so no stock color shows through', () => {

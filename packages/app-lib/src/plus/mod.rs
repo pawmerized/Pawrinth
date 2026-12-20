@@ -31,6 +31,7 @@ pub mod skin_lookup;
 pub mod technic;
 pub mod theme_files;
 pub mod world_backups;
+pub mod zip_import;
 
 #[cfg(test)]
 mod rollback_tests;

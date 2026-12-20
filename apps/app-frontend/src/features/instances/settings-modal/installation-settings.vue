@@ -133,13 +133,11 @@ const isModrinthLinkedModpack = computed(
 const isImportedModpack = computed(() => instance.value.link?.type === 'imported_modpack')
 const curseforgeModpackInstall = injectModpackInstall()
 const curseforgePackQuery = useQuery({
-	queryKey: computed(() => [
-		'curseforgePack',
-		instance.value.id,
-		instance.value.link,
-	]),
+	queryKey: computed(() => ['curseforgePack', instance.value.id, instance.value.link]),
 	queryFn: async () =>
-		(await plus_cf_pack_list()).find((pack) => pack.instance_id === instance.value.id) ?? null,
+		(await plus_cf_pack_list()).find(
+			(pack) => pack.instance_id === instance.value.id && pack.project_id,
+		) ?? null,
 	enabled: isImportedModpack,
 })
 const curseforgePack = computed(() =>

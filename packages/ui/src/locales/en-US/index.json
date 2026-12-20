@@ -1337,6 +1337,9 @@
   "creation-flow.modal.setup-type.option.import-instance.title": {
     "defaultMessage": "Import instance"
   },
+  "creation-flow.modal.setup-type.option.import-pack-file.description": {
+    "defaultMessage": "Install a .mrpack, or a .zip from CurseForge, Prism Launcher or MultiMC."
+  },
   "creation-flow.modal.setup-type.option.modpack-base.description": {
     "defaultMessage": "Choose a project and we’ll use its latest version."
   },

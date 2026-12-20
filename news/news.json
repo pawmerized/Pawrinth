@@ -2,6 +2,13 @@
 	"all_news_url": "https://github.com/pawmerized/Pawrinth/releases",
 	"articles": [
 		{
+			"title": "Pawrinth 0.3.0",
+			"summary": "A Winter theme with falling snow, CurseForge without a key of your own, .zip importing, pop-out windows, Modrinth's redesigned pages and a switch back to the classic ones.",
+			"date": "2026-12-20",
+			"link": "https://github.com/pawmerized/Pawrinth/releases/tag/v0.3.0",
+			"category": "release"
+		},
+		{
 			"title": "Pawrinth 0.2.0",
 			"summary": "Horizon with its own resource packs and shaders, Technic modpacks, a mod library for new instances, copying between instances, server packs, world backups and more.",
 			"date": "2026-11-18",

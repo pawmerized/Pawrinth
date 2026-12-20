@@ -36,6 +36,7 @@ Pawrinth is a Minecraft launcher for mods and modpacks from Modrinth, CurseForge
 - **Export for CurseForge.** Share an instance as a CurseForge `.zip` as well as a Modrinth `.mrpack`, so friends on either app can play the same pack.
 - **Technic modpacks** have their own tab on the Modpacks page and install as new instances, with their Forge, Fabric or NeoForge version read from the pack itself.
 - **Mods from anywhere get recognised.** Jars from Technic, the FTB App, other launchers or a folder you copied in are matched to Modrinth or CurseForge by their exact file, so they get updates too. Check mods also finds the same mod installed twice, even from different sites, and removes the extra copy only when you say so.
+- **Import a `.zip`:** a CurseForge modpack you already downloaded, or an instance exported from Prism Launcher or MultiMC.
 - **Import from the FTB App** without downloading packs again, with the pack's loader, mods, configs and worlds.
 - **Import from the Modrinth App** too, with each instance's name, icon, Minecraft version, loader, mods, configs and worlds. The Modrinth App keeps everything it had. Its settings can come along as well, and you choose which.
 - **Installed means installed,** whichever site you browse. A mod you got from Modrinth shows as installed on CurseForge and the other way round, so nothing is added twice.
@@ -76,8 +77,10 @@ CurseForge works out of the box with Pawrinth's own API key, through CurseForge'
 
 ### Make it yours
 
-- **Themes:** Midnight, Nord, Dracula, Catppuccin, Gruvbox and more, or build your own in the theme editor with a live preview.
+- **Themes:** Winter with falling snow, Midnight, Nord, Dracula, Catppuccin, Gruvbox and more, or build your own in the theme editor with a live preview.
 - **Accent color and UI scale** for the whole app.
+- **Pop-out windows:** middle-click a mod, pack or any other project to open its page in a window of its own.
+- **Classic pages:** prefer how the content, library, worlds and browse pages looked before Modrinth's December 2026 redesign? One switch brings them back.
 - **Logos:** keep the paw, pick Mochi the cat or Nova the unicorn, two pixel-art characters drawn for Pawrinth, or use your own picture at the size you choose. The logo you pick shows in the title bar, on the loading screen and on the taskbar.
 - **Backgrounds:** your own picture or GIF behind the app, with blur, dimming and fit.
 - **Theme files** to share a look with friends. A theme gallery for browsing other people's themes is coming.

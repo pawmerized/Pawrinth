@@ -120,7 +120,7 @@ function setSide(side: 'width' | 'height', value: number): void {
 	if (draft.value) draft.value = resize(draft.value, side, value)
 }
 
-function setKeepRatio(value: boolean): void {
+function setKeepRatio(value = false): void {
 	if (!draft.value) return
 	draft.value = { ...draft.value, keep_ratio: value }
 	if (value) draft.value = resize(draft.value, 'height', draft.value.height)
@@ -212,7 +212,7 @@ defineExpose({ choose })
 				<span class="font-semibold text-contrast">{{ formatMessage(messages.rounded) }}</span>
 				<Toggle
 					:model-value="draft.rounded"
-					@update:model-value="(value: boolean) => draft && (draft = { ...draft, rounded: value })"
+					@update:model-value="(value = false) => draft && (draft = { ...draft, rounded: value })"
 				/>
 			</label>
 		</template>

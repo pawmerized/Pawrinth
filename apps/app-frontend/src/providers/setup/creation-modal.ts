@@ -12,7 +12,9 @@ import type UnknownPackWarningModal from '@/components/ui/install_flow/UnknownPa
 import type ModpackAlreadyInstalledModal from '@/components/ui/modal/ModpackAlreadyInstalledModal.vue'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { provideInstanceCreation } from '@/features/instances/instance-creation-context'
+import type ModpackInstall from '@/features/plus-curseforge/modpack-install.vue'
 import { plus_horizon_set_enabled } from '@/features/plus-horizon/horizon'
+import { importZip, isZip } from '@/features/plus-import/import-zip'
 import { reloadPlusSettings } from '@/features/plus-settings/use-plus-settings'
 import { get_project, get_search_results } from '@/helpers/cache.js'
 import { import_instance } from '@/helpers/import.js'
@@ -22,6 +24,7 @@ import {
 	install_create_modpack_instance,
 	install_get_modpack_preview,
 	installJobInstanceId,
+	type InstallJobSnapshot,
 } from '@/helpers/install'
 import { list } from '@/helpers/instance'
 import { get_loader_versions as getLoaderManifest } from '@/helpers/metadata.js'
@@ -30,6 +33,7 @@ import type { InstanceLoader } from '@/helpers/types'
 export function setupCreationModal(
 	notificationManager: AbstractWebNotificationManager,
 	getGeneratedIconConfig?: (iconPath: string) => IconConfig | null,
+	getCurseforgeInstaller: () => InstanceType<typeof ModpackInstall> | null = () => null,
 ) {
 	const { handleError } = notificationManager
 	const router = useRouter()
@@ -89,6 +93,37 @@ export function setupCreationModal(
 		return job
 	}
 
+	/** Installs a modpack or an exported instance from a file, asking first about unknown mods. */
+	async function installPackFile(path: string) {
+		const confirm = (
+			start: () => Promise<InstallJobSnapshot | void>,
+			fileName: string,
+			files: string[],
+		) => {
+			if (unknownPackWarningModal.value) unknownPackWarningModal.value.show(start, fileName, files)
+			else void start()
+		}
+		if (isZip(path)) {
+			const imported = await importZip(path, getCurseforgeInstaller(), {
+				confirm,
+				started: navigateToCreatedInstance,
+				onError: (error) => handleError(error as Error),
+			})
+			if (imported) return
+		}
+		const location: CreatePackLocation = { type: 'fromFile', path }
+		const preview = await install_get_modpack_preview(location)
+		if (preview.unknownFile || preview.externalFilesInModpack.length > 0) {
+			confirm(
+				() => proceedWithModpackFileCreation(location).catch(handleError),
+				path.split(/[\\/]/).pop() ?? path,
+				preview.externalFilesInModpack,
+			)
+		} else {
+			await proceedWithModpackFileCreation(location)
+		}
+	}
+
 	async function handleCreate(config: CreationFlowContextValue) {
 		try {
 			if (config.modpackSelection.value) {
@@ -136,29 +171,7 @@ export function setupCreationModal(
 			}
 
 			if (config.modpackFilePath.value) {
-				const location: CreatePackLocation = {
-					type: 'fromFile',
-					path: config.modpackFilePath.value,
-				}
-				const preview = await install_get_modpack_preview(location)
-
-				if (preview.unknownFile || preview.externalFilesInModpack.length > 0) {
-					const splitPath = config.modpackFilePath.value.split(/[\\/]/)
-					const fileName = splitPath
-						? splitPath[splitPath.length - 1]
-						: config.modpackFilePath.value
-					if (unknownPackWarningModal.value) {
-						unknownPackWarningModal.value?.show(
-							() => proceedWithModpackFileCreation(location).catch(handleError),
-							fileName,
-							preview.externalFilesInModpack,
-						)
-					} else {
-						await proceedWithModpackFileCreation(location)
-					}
-				} else {
-					await proceedWithModpackFileCreation(location)
-				}
+				await installPackFile(config.modpackFilePath.value)
 				return
 			}
 
@@ -236,6 +249,7 @@ export function setupCreationModal(
 		unknownPackWarningModal,
 		fetchExistingInstanceNames,
 		handleCreate,
+		installPackFile,
 		handleBrowseModpacks,
 		searchProjects,
 		getLoaderManifest,

@@ -1,3 +1,4 @@
+import { until } from '@vueuse/core'
 import { shallowRef } from 'vue'
 
 import {
@@ -22,10 +23,19 @@ export interface WebsiteDownload {
 	replacePath?: string
 }
 
-type Request = { items: WebsiteDownload[]; finish: (notAdded: WebsiteDownload[]) => void }
+export type WebsiteDownloadRequest = {
+	items: WebsiteDownload[]
+	finish: (notAdded: WebsiteDownload[]) => void
+}
+
+export type WebsiteDownloadRow = {
+	item: WebsiteDownload
+	status: 'waiting' | 'adding' | 'added' | 'failed'
+	error: string | null
+}
 
 /** The open request, which `website-download-modal.vue` shows in its window. */
-export const websiteDownloadRequest = shallowRef<Request | null>(null)
+export const websiteDownloadRequest = shallowRef<WebsiteDownloadRequest | null>(null)
 
 /**
  * Asks for files to be downloaded from CurseForge's website. Resolves with the ones
@@ -41,6 +51,15 @@ export function requestWebsiteDownloads(items: WebsiteDownload[]): Promise<Websi
 /** Closes the dialog. Whatever was already added stays added. */
 export function closeWebsiteDownloads(): void {
 	websiteDownloadRequest.value = null
+}
+
+/** A file already being added still lands in its instance, so the answer waits for it. */
+export async function finishWebsiteDownloads(
+	request: WebsiteDownloadRequest,
+	rows: WebsiteDownloadRow[],
+): Promise<void> {
+	await until(() => rows.some((row) => row.status === 'adding')).toBe(false)
+	request.finish(rows.filter((row) => row.status !== 'added').map((row) => row.item))
 }
 
 export function downloadPage(websiteUrl: string | null, fileId: number): string | null {
