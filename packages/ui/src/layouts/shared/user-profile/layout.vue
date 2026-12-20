@@ -7,7 +7,11 @@
 			fade="danger"
 			max-width="500px"
 		>
-			<Admonition type="critical" :header="formatMessage(messages.blockUserAdmonitionTitle)">
+			<Admonition
+				class="shadow-none"
+				type="critical"
+				:header="formatMessage(messages.blockUserAdmonitionTitle)"
+			>
 				{{ formatMessage(messages.blockUserAdmonitionBody, { username: user.username }) }}
 			</Admonition>
 
@@ -63,43 +67,11 @@
 			:user-id="userId"
 		/>
 
-		<NewModal
+		<RevokeSessionsModal
 			v-if="variant === 'web' && isAdminViewing"
 			ref="revokeSessionsModal"
-			:header="formatMessage(messages.revokeSessionsTitle, { username: user.username })"
-			:closable="!isRevokingSessions"
-			fade="danger"
-			max-width="500px"
-		>
-			<Admonition type="critical" :header="formatMessage(messages.revokeSessionsAdmonitionTitle)">
-				{{ formatMessage(messages.revokeSessionsAdmonitionBody, { username: user.username }) }}
-			</Admonition>
-
-			<template #actions>
-				<div class="flex justify-end gap-2">
-					<Button
-						type="outlined"
-						native-type="button"
-						:disabled="isRevokingSessions"
-						@click="revokeSessionsModal?.hide()"
-					>
-						<XIcon />
-						{{ formatMessage(commonMessages.cancelButton) }}
-					</Button>
-					<Button
-						type="colored"
-						color="red"
-						native-type="button"
-						:disabled="isRevokingSessions"
-						@click="confirmRevokeSessions"
-					>
-						<SpinnerIcon v-if="isRevokingSessions" class="animate-spin" />
-						<LogOutIcon v-else />
-						{{ formatMessage(messages.revokeSessionsButton) }}
-					</Button>
-				</div>
-			</template>
-		</NewModal>
+			:user="user"
+		/>
 
 		<NewModal
 			v-if="variant === 'web' && isStaffViewing"
@@ -155,7 +127,7 @@
 								<span class="ml-1">(</span>
 								<button
 									type="button"
-									class="m-0 appearance-none border-0 bg-transparent p-0 font-[inherit] text-link disabled:cursor-wait disabled:opacity-70"
+									class="m-0 appearance-none border-0 bg-transparent p-0 font-[inherit] text-link hover:underline disabled:cursor-wait disabled:opacity-70"
 									:disabled="isLoadingGithubProfile"
 									@click="openGithubProfile"
 								>
@@ -260,12 +232,15 @@
 					@force-password-reset="forcePasswordResetModal?.show()"
 					@reset2fa="reset2faModal?.show()"
 				>
+					<template v-if="$slots['header-details']" #badges>
+						<slot name="header-details" :user="user" />
+					</template>
 					<template v-if="isModrinthUser" #summary>
 						<IntlFormatted :message-id="messages.officialAccountBio">
 							<template #support-link>
 								<a
 									href="https://support.modrinth.com"
-									class="text-link"
+									class="text-link hover:underline"
 									target="_blank"
 									rel="noopener noreferrer"
 								>
@@ -275,7 +250,7 @@
 							<template #email>
 								<a
 									href="mailto:support@modrinth.com"
-									class="text-link"
+									class="text-link hover:underline"
 									target="_blank"
 									rel="noopener noreferrer"
 								>
@@ -323,7 +298,7 @@
 
 				<EmptyState
 					v-if="showProjectsEmptyState"
-					type="empty"
+					:icon="BoxesIcon"
 					:heading="formatMessage(messages.profileNoProjectsLabel)"
 					:description="
 						isSelf ? formatMessage(messages.profileNoProjectsAuthDescription) : undefined
@@ -352,7 +327,7 @@
 							/>
 						</template>
 						<div
-							class="smart-clickable:outline-on-focus smart-clickable:highlight-on-hover flex h-full w-full flex-col gap-4 overflow-hidden rounded-2xl border-[1px] border-solid border-surface-4 bg-surface-3 p-4 text-left transition-all"
+							class="card-surface smart-clickable:outline-on-focus smart-clickable:highlight-on-hover flex h-full w-full flex-col gap-4 overflow-hidden p-4 text-left transition-all"
 						>
 							<div class="grid grid-cols-[auto_1fr] gap-4">
 								<Avatar :src="collection.icon_url" size="64px" no-shadow />
@@ -405,7 +380,7 @@
 
 				<EmptyState
 					v-if="showCollectionsEmptyState"
-					type="empty"
+					:icon="LibraryIcon"
 					:heading="formatMessage(messages.profileNoCollectionsLabel)"
 					:description="
 						isSelf ? formatMessage(messages.profileNoCollectionsAuthDescription) : undefined
@@ -421,8 +396,11 @@
 
 			<template #sidebar>
 				<div class="flex flex-col" :class="{ 'gap-4': variant === 'web' }">
-					<div v-if="sortedOrganizations.length > 0" :class="sidebarSectionClass">
-						<h2 class="m-0 mb-2 text-lg font-semibold text-contrast">
+					<div
+						v-if="sortedOrganizations.length > 0"
+						:class="[sidebarSectionClass, 'flex flex-col gap-3']"
+					>
+						<h2 class="m-0 text-lg font-semibold leading-none text-contrast">
 							{{ formatMessage(messages.profileOrganizations) }}
 						</h2>
 						<div class="flex flex-wrap gap-2">
@@ -461,7 +439,7 @@
 
 	<div v-else class="flex min-h-[24rem] items-center justify-center p-6">
 		<EmptyState
-			type="error"
+			:icon="UserXIcon"
 			:heading="formatMessage(messages.userNotFoundError)"
 			:description="formatMessage(messages.userLoadErrorDescription)"
 		>
@@ -478,14 +456,15 @@
 import type { Labrinth } from '@modrinth/api-client'
 import {
 	BanIcon,
+	BoxesIcon,
 	BoxIcon,
 	CheckIcon,
 	GlobeIcon,
 	LibraryIcon,
 	LinkIcon,
 	LockIcon,
-	LogOutIcon,
 	SpinnerIcon,
+	UserXIcon,
 	XIcon,
 } from '@modrinth/assets'
 import {
@@ -535,6 +514,7 @@ import LockUserModal from './components/lock-user-modal.vue'
 import ProjectToolsBar from './components/project-tools-bar.vue'
 import Reset2faModal from './components/reset-2fa-modal.vue'
 import RestrictUserModal from './components/restrict-user-modal.vue'
+import RevokeSessionsModal from './components/revoke-sessions-modal.vue'
 import {
 	filterProjects,
 	pageCountOf,
@@ -599,8 +579,8 @@ const router = useRouter()
 const { formatMessage } = useVIntl()
 const sidebarSectionClass = computed(() =>
 	props.variant === 'app'
-		? 'border-0 border-b-[1px] border-solid border-[--brand-gradient-border] p-4'
-		: 'rounded-2xl border border-solid border-surface-4 bg-surface-3 p-4',
+		? 'border-0 border-b border-[--brand-gradient-border] p-4'
+		: 'card-surface p-4',
 )
 
 const messages = defineMessages({
@@ -785,39 +765,6 @@ const messages = defineMessages({
 	unlockUserErrorDescription: {
 		id: 'profile.unlock-user.error-description',
 		defaultMessage: 'An error occurred while unlocking this account. Please try again.',
-	},
-	revokeSessionsTitle: {
-		id: 'profile.revoke-sessions.title',
-		defaultMessage: 'Revoke sessions for {username}',
-	},
-	revokeSessionsAdmonitionTitle: {
-		id: 'profile.revoke-sessions.admonition-title',
-		defaultMessage: 'Are you sure you want to revoke all sessions?',
-	},
-	revokeSessionsAdmonitionBody: {
-		id: 'profile.revoke-sessions.admonition-body',
-		defaultMessage:
-			'{username} will be signed out on every device and will need to sign in again. Personal access tokens are not affected.',
-	},
-	revokeSessionsButton: {
-		id: 'profile.revoke-sessions.button',
-		defaultMessage: 'Revoke sessions',
-	},
-	revokeSessionsSuccessTitle: {
-		id: 'profile.revoke-sessions.success-title',
-		defaultMessage: 'Sessions revoked',
-	},
-	revokeSessionsSuccessDescription: {
-		id: 'profile.revoke-sessions.success-description',
-		defaultMessage: '{username} has been signed out everywhere.',
-	},
-	revokeSessionsErrorTitle: {
-		id: 'profile.revoke-sessions.error-title',
-		defaultMessage: 'Failed to revoke sessions',
-	},
-	revokeSessionsErrorDescription: {
-		id: 'profile.revoke-sessions.error-description',
-		defaultMessage: 'An error occurred while revoking sessions. Please try again.',
 	},
 })
 
@@ -1135,9 +1082,8 @@ const forcePasswordResetModal = ref<InstanceType<typeof ForcePasswordResetModal>
 const reset2faModal = ref<InstanceType<typeof Reset2faModal> | null>(null)
 const restrictUserModal = ref<InstanceType<typeof RestrictUserModal> | null>(null)
 const blockUserModal = ref<ModalRef | null>(null)
-const revokeSessionsModal = ref<ModalRef | null>(null)
+const revokeSessionsModal = ref<InstanceType<typeof RevokeSessionsModal> | null>(null)
 const isBlockingUser = ref(false)
-const isRevokingSessions = ref(false)
 const isUnblockingUser = ref(false)
 
 function openUserDetails(): void {
@@ -1231,7 +1177,11 @@ async function toggleLock(): Promise<void> {
 	const lockedUser = user.value
 	try {
 		await client.labrinth.moderation_internal.unlockUser(lockedUser.id)
-		await queryClient.invalidateQueries({ queryKey: ['user', props.userId] })
+		await Promise.all(
+			[...new Set([props.userId, lockedUser.id])].map((id) =>
+				queryClient.invalidateQueries({ queryKey: ['user', id] }),
+			),
+		)
 		notificationManager.addNotification({
 			type: 'success',
 			title: formatMessage(messages.unlockUserSuccessTitle),
@@ -1245,32 +1195,6 @@ async function toggleLock(): Promise<void> {
 			title: formatMessage(messages.unlockUserErrorTitle),
 			text: formatMessage(messages.unlockUserErrorDescription),
 		})
-	}
-}
-
-async function confirmRevokeSessions(): Promise<void> {
-	if (!user.value || isRevokingSessions.value) return
-
-	const targetUser = user.value
-	isRevokingSessions.value = true
-	try {
-		await client.labrinth.moderation_internal.revokeUserSessions(targetUser.id)
-		revokeSessionsModal.value?.hide()
-		notificationManager.addNotification({
-			type: 'success',
-			title: formatMessage(messages.revokeSessionsSuccessTitle),
-			text: formatMessage(messages.revokeSessionsSuccessDescription, {
-				username: targetUser.username,
-			}),
-		})
-	} catch {
-		notificationManager.addNotification({
-			type: 'error',
-			title: formatMessage(messages.revokeSessionsErrorTitle),
-			text: formatMessage(messages.revokeSessionsErrorDescription),
-		})
-	} finally {
-		isRevokingSessions.value = false
 	}
 }
 </script>

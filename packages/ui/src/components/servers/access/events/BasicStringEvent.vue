@@ -29,6 +29,10 @@ const messages = defineMessages({
 		id: 'servers.audit-log.event.server-repaired',
 		defaultMessage: 'Repaired server',
 	},
+	worldDataReset: {
+		id: 'servers.audit-log.event.world-data-reset',
+		defaultMessage: 'Reset world data',
+	},
 	serverReset: {
 		id: 'servers.audit-log.event.server-reset',
 		defaultMessage: 'Reset server',
@@ -48,6 +52,10 @@ const messages = defineMessages({
 	serverKilled: {
 		id: 'servers.audit-log.event.server-killed',
 		defaultMessage: 'Killed server',
+	},
+	serverCrashRestarted: {
+		id: 'servers.audit-log.event.server-crash-restarted',
+		defaultMessage: 'Server automatically restarted after a crash',
 	},
 	sftpLogin: {
 		id: 'servers.audit-log.event.sftp-login',
@@ -72,10 +80,12 @@ const actionMessages: Record<string, MessageDescriptor> = {
 	server_reallocated: messages.serverReallocated,
 	server_repaired: messages.serverRepaired,
 	server_reset: messages.serverReset,
+	world_data_reset: messages.worldDataReset,
 	server_started: messages.serverStarted,
 	server_stopped: messages.serverStopped,
 	server_restarted: messages.serverRestarted,
 	server_killed: messages.serverKilled,
+	server_crash_restarted: messages.serverCrashRestarted,
 	sftp_login: messages.sftpLogin,
 	sftp_credentials_rolled: messages.sftpCredentialsRolled,
 	console_cleared: messages.consoleCleared,

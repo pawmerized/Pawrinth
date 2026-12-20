@@ -56,6 +56,7 @@ pub struct User {
     pub raw_avatar_url: Option<String>,
     pub bio: Option<String>,
     pub created: DateTime<Utc>,
+    /// Should never be used for auth purposes, use scopes for checking admin/moderator permissions
     pub role: Role,
     pub badges: Badges,
     pub campaigns: UserCampaigns,
@@ -301,20 +302,6 @@ impl Role {
             Role::Admin => "admin",
         }
     }
-
-    pub fn is_mod(&self) -> bool {
-        match self {
-            Role::Developer => false,
-            Role::Moderator | Role::Admin => true,
-        }
-    }
-
-    pub fn is_admin(&self) -> bool {
-        match self {
-            Role::Developer | Role::Moderator => false,
-            Role::Admin => true,
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
@@ -325,15 +312,20 @@ pub struct UserFriend {
     pub friend_id: UserId,
     pub accepted: bool,
     pub created: DateTime<Utc>,
+    pub last_seen: Option<DateTime<Utc>>,
 }
 
 impl UserFriend {
-    pub fn from(data: crate::database::models::friend_item::DBFriend) -> Self {
+    pub fn from(
+        data: crate::database::models::friend_item::DBFriend,
+        last_seen: Option<DateTime<Utc>>,
+    ) -> Self {
         Self {
             id: data.friend_id.into(),
             friend_id: data.user_id.into(),
             accepted: data.accepted,
             created: data.created,
+            last_seen,
         }
     }
 }

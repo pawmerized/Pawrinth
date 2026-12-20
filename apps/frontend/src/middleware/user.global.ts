@@ -1,5 +1,5 @@
 import { useAppQueryClient } from '~/composables/query-client'
-import { useServerModrinthClient } from '~/server/utils/api-client'
+import { createServerModrinthClient } from '~/helpers/server-api-client'
 
 export default defineNuxtRouteMiddleware(async (to) => {
 	const userParam = to.params.user ?? to.params.id
@@ -11,7 +11,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
 	const queryClient = useAppQueryClient()
 	const authToken = useCookie('auth-token')
-	const client = useServerModrinthClient({ authToken: authToken.value || undefined })
+	const client = createServerModrinthClient(useRuntimeConfig(), {
+		authToken: authToken.value || undefined,
+	})
 
 	try {
 		const user = await queryClient.fetchQuery({
@@ -22,10 +24,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 		if (!user) return
 
 		if (user.username !== userId) {
-			return navigateTo(`/user/${user.username}`, {
-				redirectCode: 301,
-				replace: true,
-			})
+			return navigateTo(`/user/${user.username}`, { redirectCode: 301 })
 		}
 	} catch {
 		// Let the page handle 404s and other errors

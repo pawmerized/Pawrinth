@@ -1,11 +1,6 @@
 <template>
 	<template v-if="moderation">
-		<Chips
-			v-model="reasonFilter"
-			:items="reasons"
-			:format-label="formatReasonLabel"
-			:capitalize="false"
-		/>
+		<SegmentedControl v-model="reasonFilter" :items="reasons" :format-label="formatReasonLabel" />
 		<p v-if="reports.length === MAX_REPORTS" class="text-red">
 			There are at least {{ MAX_REPORTS }} open reports. This page is at its max reports and will
 			not show any more recent ones.
@@ -26,12 +21,12 @@
 		:moderation="moderation"
 		raised
 		:auth="auth"
-		class="card-shadow mb-4 rounded-2xl border border-solid border-surface-4 bg-surface-3 p-4"
+		class="card-surface mb-4 p-4"
 	/>
 	<p v-if="filteredReports.length === 0">You don't have any active reports.</p>
 </template>
 <script setup>
-import { Chips, formatReportType, injectModrinthClient, useVIntl } from '@modrinth/ui'
+import { formatReportType, injectModrinthClient, SegmentedControl, useVIntl } from '@modrinth/ui'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 

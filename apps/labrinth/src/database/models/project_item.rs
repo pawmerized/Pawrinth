@@ -1,32 +1,72 @@
-use super::loader_fields::{
-    QueryLoaderField, QueryLoaderFieldEnumValue, QueryVersionField,
-    VersionField,
-};
 use super::{DBUser, ids::*};
 
-use crate::database::{PgTransaction, models};
+use crate::database::{PgTransaction, ReadOnlyPgPool, models};
 use crate::file_hosting::FileHost;
 use crate::models::exp;
+use crate::models::exp::minecraft::{Environment, MrpackLoader};
 use crate::models::ids::ProjectId;
 use crate::models::link_platform::LinkPlatform;
 use crate::models::projects::{
-    MonetizationStatus, ProjectStatus, SideTypesMigrationReviewStatus,
+    MonetizationStatus, ProjectDelta, ProjectHistoryEntry, ProjectVisibility,
+    ReviewOutcome, SideTypesMigrationReviewStatus,
 };
+use anyhow::{Context, Result};
 use ariadne::ids::base62_impl::parse_base62;
 use chrono::{DateTime, Utc};
 use dashmap::{DashMap, DashSet};
-use eyre::{Result, WrapErr};
 use futures::TryStreamExt;
 use itertools::Itertools;
+use minecraft_meta_model::model::MinecraftVersionName;
 use serde::{Deserialize, Serialize};
 use serde_binhum::serde_binhum;
+use std::collections::HashSet;
 use std::fmt::{Debug, Display};
 use std::hash::Hash;
 use xredis::RedisPool;
 
-pub const PROJECTS_NAMESPACE: &str = "projects:v5";
-pub const PROJECTS_SLUGS_NAMESPACE: &str = "projects_slugs:v4";
+pub const PROJECTS_NAMESPACE: &str = "projects:v11";
+pub const PROJECTS_SLUGS_NAMESPACE: &str = "projects_slugs:v6";
 const PROJECTS_DEPENDENCIES_NAMESPACE: &str = "projects_dependencies:v4";
+
+/// Distinct Minecraft metadata across a project's listed versions.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct MinecraftModMetadata {
+    pub game_versions: Vec<MinecraftVersionName>,
+    pub environments: Vec<Environment>,
+    pub mrpack_loaders: Vec<MrpackLoader>,
+}
+
+#[derive(Default)]
+struct MinecraftModMetadataBuilder {
+    game_versions: HashSet<MinecraftVersionName>,
+    environments: HashSet<Environment>,
+    mrpack_loaders: HashSet<MrpackLoader>,
+}
+
+impl MinecraftModMetadataBuilder {
+    fn extend(&mut self, component: exp::minecraft::ModVersion) {
+        self.game_versions.extend(component.game_versions);
+        self.environments.extend(component.environment);
+        self.mrpack_loaders.extend(component.mrpack_loaders);
+    }
+
+    fn build(self) -> MinecraftModMetadata {
+        let mut game_versions =
+            self.game_versions.into_iter().collect::<Vec<_>>();
+        let mut environments =
+            self.environments.into_iter().collect::<Vec<_>>();
+        let mut mrpack_loaders =
+            self.mrpack_loaders.into_iter().collect::<Vec<_>>();
+        game_versions.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        environments.sort_unstable_by_key(|value| value.as_str());
+        mrpack_loaders.sort_unstable_by_key(|value| value.as_str());
+        MinecraftModMetadata {
+            game_versions,
+            environments,
+            mrpack_loaders,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LinkUrl {
@@ -57,7 +97,7 @@ impl LinkUrl {
         )
         .execute(&mut *transaction)
         .await
-        .wrap_err("inserting project links into database")?;
+        .context("inserting project links into database")?;
 
         Ok(())
     }
@@ -121,7 +161,7 @@ impl DBGalleryItem {
         )
         .execute(&mut *transaction)
         .await
-        .wrap_err("inserting project gallery items into database")?;
+        .context("inserting project gallery items into database")?;
 
         Ok(())
     }
@@ -149,7 +189,11 @@ impl DBModCategory {
         sqlx::query!(
             "
             INSERT INTO mods_categories (joining_mod_id, joining_category_id, is_additional)
-            SELECT * FROM UNNEST ($1::bigint[], $2::int[], $3::bool[])
+            SELECT DISTINCT ON (mod_id, category_id) mod_id, category_id, is_additional
+            FROM UNNEST ($1::bigint[], $2::int[], $3::bool[]) AS t(mod_id, category_id, is_additional)
+            ORDER BY mod_id, category_id, is_additional
+            ON CONFLICT (joining_mod_id, joining_category_id)
+            DO UPDATE SET is_additional = EXCLUDED.is_additional
             ",
             &project_ids[..],
             &category_ids[..],
@@ -157,7 +201,7 @@ impl DBModCategory {
         )
         .execute(&mut *transaction)
         .await
-        .wrap_err("inserting project categories")?;
+        .context("inserting project categories")?;
 
         Ok(())
     }
@@ -177,8 +221,9 @@ pub struct ProjectBuilder {
     pub categories: Vec<CategoryId>,
     pub additional_categories: Vec<CategoryId>,
     pub initial_versions: Vec<super::version_item::VersionBuilder>,
-    pub status: ProjectStatus,
-    pub requested_status: Option<ProjectStatus>,
+    pub visibility: ProjectVisibility,
+    pub in_review: bool,
+    pub review_outcome: ReviewOutcome,
     pub license: String,
     pub slug: Option<String>,
     pub link_urls: Vec<LinkUrl>,
@@ -206,13 +251,14 @@ impl ProjectBuilder {
             published: Utc::now(),
             updated: Utc::now(),
             approved: None,
-            queued: if self.status == ProjectStatus::Processing {
+            queued: if self.in_review {
                 Some(Utc::now())
             } else {
                 None
             },
-            status: self.status,
-            requested_status: self.requested_status,
+            visibility: self.visibility,
+            in_review: self.in_review,
+            review_outcome: self.review_outcome,
             downloads: 0,
             follows: 0,
             icon_url: self.icon_url,
@@ -233,7 +279,7 @@ impl ProjectBuilder {
         project_struct
             .insert(&mut *transaction)
             .await
-            .wrap_err("inserting project")?;
+            .context("inserting project")?;
 
         let ProjectBuilder {
             link_urls,
@@ -248,7 +294,7 @@ impl ProjectBuilder {
             version
                 .insert(transaction, redis, file_host, delphi_scan_files)
                 .await
-                .wrap_err("inserting initial project version")?;
+                .context("inserting initial project version")?;
         }
 
         LinkUrl::insert_many_projects(
@@ -257,7 +303,7 @@ impl ProjectBuilder {
             &mut *transaction,
         )
         .await
-        .wrap_err("inserting project links")?;
+        .context("inserting project links")?;
 
         DBGalleryItem::insert_many(
             gallery_items,
@@ -265,7 +311,7 @@ impl ProjectBuilder {
             &mut *transaction,
         )
         .await
-        .wrap_err("inserting project gallery items")?;
+        .context("inserting project gallery items")?;
 
         let project_id = self.project_id;
         let mod_categories = categories
@@ -285,7 +331,7 @@ impl ProjectBuilder {
             .collect_vec();
         DBModCategory::insert_many(mod_categories, &mut *transaction)
             .await
-            .wrap_err("inserting project categories")?;
+            .context("inserting project categories")?;
 
         Ok(self.project_id)
     }
@@ -302,8 +348,9 @@ pub struct DBProject {
     pub updated: DateTime<Utc>,
     pub approved: Option<DateTime<Utc>>,
     pub queued: Option<DateTime<Utc>>,
-    pub status: ProjectStatus,
-    pub requested_status: Option<ProjectStatus>,
+    pub visibility: ProjectVisibility,
+    pub in_review: bool,
+    pub review_outcome: ReviewOutcome,
     pub downloads: i32,
     pub follows: i32,
     pub icon_url: Option<String>,
@@ -322,19 +369,97 @@ pub struct DBProject {
 }
 
 impl DBProject {
+    pub async fn get_history(
+        project_id: DBProjectId,
+        pool: &ReadOnlyPgPool,
+    ) -> Result<Vec<ProjectHistoryEntry>> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT id, project_id, done_by, occurred_at,
+                delta AS "delta: sqlx::types::Json<ProjectDelta>"
+            FROM project_history
+            WHERE project_id = $1
+            ORDER BY occurred_at, id
+            "#,
+            project_id as DBProjectId,
+        )
+        .fetch_all(&**pool)
+        .await
+        .context("fetching project history")?;
+        Ok(rows
+            .into_iter()
+            .map(|row| ProjectHistoryEntry {
+                id: row.id,
+                project_id: DBProjectId(row.project_id).into(),
+                done_by: row.done_by.map(|id| DBUserId(id).into()),
+                occurred_at: row.occurred_at,
+                delta: row.delta.0,
+            })
+            .collect())
+    }
+
+    pub async fn record_history(
+        project_id: DBProjectId,
+        done_by: Option<DBUserId>,
+        delta: ProjectDelta,
+        transaction: &mut PgTransaction<'_>,
+    ) -> Result<()> {
+        let delta = serde_json::to_value(delta)
+            .context("serializing project history delta")?;
+        sqlx::query!(
+            r#"
+            INSERT INTO project_history (project_id, done_by, delta)
+            VALUES ($1, $2, $3)
+            "#,
+            project_id as DBProjectId,
+            done_by.map(|id| id.0),
+            delta,
+        )
+        .execute(&mut *transaction)
+        .await
+        .context("recording project history")?;
+        Ok(())
+    }
+
+    pub fn calculate_effective_visibility(
+        visibility: ProjectVisibility,
+        review_outcome: ReviewOutcome,
+    ) -> ProjectVisibility {
+        visibility.min(review_outcome.max_visibility())
+    }
+
+    pub fn effective_visibility(&self) -> ProjectVisibility {
+        Self::calculate_effective_visibility(
+            self.visibility,
+            self.review_outcome,
+        )
+    }
+
+    pub fn is_hidden(&self) -> bool {
+        self.effective_visibility() == ProjectVisibility::Private
+    }
+
+    pub fn is_searchable(&self) -> bool {
+        self.effective_visibility() == ProjectVisibility::Public
+    }
+
+    pub fn is_approved(&self) -> bool {
+        self.review_outcome == ReviewOutcome::Approved
+    }
+
     pub async fn insert(
         &self,
         transaction: &mut PgTransaction<'_>,
     ) -> Result<()> {
         sqlx::query!(
-            "
+            r#"
             INSERT INTO mods (
                 id, team_id, name, summary, description,
-                published, downloads, icon_url, raw_icon_url, status, requested_status,
+                published, downloads, icon_url, raw_icon_url, visibility, in_review,
                 license_url, license,
                 slug, color, monetization_status, organization_id,
                 side_types_migration_review_status,
-                components
+                components, review_outcome, queued, status
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6,
@@ -342,9 +467,9 @@ impl DBProject {
                 $12, $13,
                 LOWER($14), $15, $16, $17,
                 $18,
-                $19
+                $19, $20, $21, 'draft'
             )
-            ",
+            "#,
             self.id as DBProjectId,
             self.team_id as DBTeamId,
             &self.name,
@@ -354,8 +479,8 @@ impl DBProject {
             self.downloads,
             self.icon_url.as_ref(),
             self.raw_icon_url.as_ref(),
-            self.status.as_str(),
-            self.requested_status.map(|x| x.as_str()),
+            self.visibility.as_str(),
+            self.in_review,
             self.license_url.as_ref(),
             &self.license,
             self.slug.as_ref(),
@@ -364,10 +489,12 @@ impl DBProject {
             self.organization_id.map(|x| x.0 as i64),
             self.side_types_migration_review_status.as_str(),
             serde_json::to_value(&self.components).expect("serialization shouldn't fail"),
+            self.review_outcome.as_str(),
+            self.queued,
         )
         .execute(&mut *transaction)
         .await
-        .wrap_err("inserting project")?;
+        .context("inserting project")?;
 
         Ok(())
     }
@@ -376,15 +503,23 @@ impl DBProject {
         id: DBProjectId,
         transaction: &mut PgTransaction<'_>,
         redis: &RedisPool,
+        done_by: Option<DBUserId>,
     ) -> Result<Option<()>> {
         let project = Self::get_id(id, &mut *transaction, redis)
             .await
-            .wrap_err("fetching project by id")?;
+            .context("fetching project by id")?;
 
         if let Some(project) = project {
+            Self::record_history(
+                id,
+                done_by,
+                ProjectDelta::Deleted,
+                transaction,
+            )
+            .await?;
             DBProject::clear_cache(id, project.inner.slug, Some(true), redis)
                 .await
-                .wrap_err("clearing project cache")?;
+                .context("clearing project cache")?;
 
             sqlx::query!(
                 "
@@ -395,7 +530,7 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("deleting project followers")?;
+            .context("deleting project followers")?;
 
             sqlx::query!(
                 "
@@ -406,7 +541,7 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("deleting project gallery items")?;
+            .context("deleting project gallery items")?;
 
             sqlx::query!(
                 "
@@ -417,7 +552,7 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("deleting duplicate project followers")?;
+            .context("deleting duplicate project followers")?;
 
             sqlx::query!(
                 "
@@ -429,7 +564,7 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("clearing report project references")?;
+            .context("clearing report project references")?;
 
             sqlx::query!(
                 "
@@ -440,7 +575,7 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("deleting project categories")?;
+            .context("deleting project categories")?;
 
             sqlx::query!(
                 "
@@ -451,12 +586,20 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("deleting project links")?;
+            .context("deleting project links")?;
 
-            for version in project.versions {
+            let version_ids = sqlx::query_scalar!(
+                r#"SELECT id AS "id: DBVersionId" FROM versions WHERE mod_id = $1"#,
+                id as DBProjectId,
+            )
+            .fetch_all(&mut *transaction)
+            .await
+            .context("fetching all project versions")?;
+
+            for version in version_ids {
                 super::DBVersion::remove_full(version, redis, transaction)
                     .await
-                    .wrap_err("removing project version")?;
+                    .context("removing project version")?;
             }
 
             sqlx::query!(
@@ -467,7 +610,7 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("deleting dependency references")?;
+            .context("deleting dependency references")?;
 
             sqlx::query!(
                 "
@@ -479,7 +622,7 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("clearing payout project references")?;
+            .context("clearing payout project references")?;
 
             sqlx::query!(
                 "
@@ -490,11 +633,11 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("deleting project row")?;
+            .context("deleting project row")?;
 
             models::DBTeamMember::clear_cache(project.inner.team_id, redis)
                 .await
-                .wrap_err("clearing team member cache")?;
+                .context("clearing team member cache")?;
 
             let affected_user_ids = sqlx::query!(
                 "
@@ -508,11 +651,11 @@ impl DBProject {
             .map_ok(|x| DBUserId(x.user_id))
             .try_collect::<Vec<_>>()
             .await
-            .wrap_err("deleting team members")?;
+            .context("deleting team members")?;
 
             DBUser::clear_project_cache(&affected_user_ids, redis)
                 .await
-                .wrap_err("clearing user project cache")?;
+                .context("clearing user project cache")?;
 
             sqlx::query!(
                 "
@@ -523,7 +666,7 @@ impl DBProject {
             )
             .execute(&mut *transaction)
             .await
-            .wrap_err("deleting team")?;
+            .context("deleting team")?;
 
             Ok(Some(()))
         } else {
@@ -541,7 +684,7 @@ impl DBProject {
     {
         DBProject::get_many(&[string], executor, redis)
             .await
-            .wrap_err("fetching project")
+            .context("fetching project")
             .map(|x| x.into_iter().next())
     }
 
@@ -559,8 +702,8 @@ impl DBProject {
             redis,
         )
         .await
-        .wrap_err("fetching project by id")
-        .map(|x| x.into_iter().next())
+        .context("fetching project by id")
+        .map(|x| x.into_iter().find(|project| project.inner.id == id))
     }
 
     pub async fn get_many_ids<'a, E>(
@@ -575,9 +718,13 @@ impl DBProject {
             .iter()
             .map(|x| crate::models::ids::ProjectId::from(*x))
             .collect::<Vec<_>>();
-        DBProject::get_many(&ids, exec, redis)
+        let projects = DBProject::get_many(&ids, exec, redis)
             .await
-            .wrap_err("fetching projects by id")
+            .context("fetching projects by id")?;
+        Ok(projects
+            .into_iter()
+            .filter(|project| project_ids.contains(&project.inner.id))
+            .collect())
     }
 
     pub async fn get_many<
@@ -594,7 +741,7 @@ impl DBProject {
     {
         Self::get_many_inner(project_strings, exec, redis, true)
             .await
-            .wrap_err("fetching projects")
+            .context("fetching projects")
     }
 
     pub async fn get_many_uncached<
@@ -611,7 +758,7 @@ impl DBProject {
     {
         Self::get_many_inner(project_strings, exec, redis, false)
             .await
-            .wrap_err("fetching uncached projects")
+            .context("fetching uncached projects")
     }
 
     async fn get_many_inner<
@@ -637,7 +784,7 @@ impl DBProject {
                 let mut exec = exec
                     .acquire()
                     .await
-                    .wrap_err("acquiring database connection for project query")?;
+                    .context("acquiring database connection for project query")?;
                 let project_ids_parsed: Vec<i64> = ids
                     .iter()
                     .filter_map(|x| parse_base62(&x.to_string()).ok())
@@ -649,13 +796,15 @@ impl DBProject {
                     .collect::<Vec<_>>();
 
                 let all_version_ids = DashSet::new();
+                let minecraft_mod_metadata: DashMap<DBProjectId, MinecraftModMetadataBuilder> = DashMap::new();
                 let versions: DashMap<DBProjectId, Vec<(DBVersionId, DateTime<Utc>)>> = sqlx::query!(
-                    "
-                    SELECT DISTINCT mod_id, v.id as id, date_published
+                    r#"
+                    SELECT DISTINCT mod_id, v.id as id, date_published,
+                        v.components AS "components: sqlx::types::Json<exp::VersionSerial>"
                     FROM mods m
                     INNER JOIN versions v ON m.id = v.mod_id AND v.status = ANY($3)
                     WHERE m.id = ANY($1) OR m.slug = ANY($2)
-                    ",
+                    "#,
                     &project_ids_parsed,
                     &slugs,
                     &*crate::models::projects::VersionStatus::iterator()
@@ -664,82 +813,28 @@ impl DBProject {
                         .collect::<Vec<String>>()
                 )
                     .fetch(&mut exec)
+                    .map_err(anyhow::Error::from)
                     .try_fold(
                         DashMap::new(),
                         |acc: DashMap<DBProjectId, Vec<(DBVersionId, DateTime<Utc>)>>, m| {
+							let result = {
                             let version_id = DBVersionId(m.id);
                             let date_published = m.date_published;
                             all_version_ids.insert(version_id);
+                            if let Some(component) = m.components.0.minecraft_mod {
+                                minecraft_mod_metadata.entry(DBProjectId(m.mod_id)).or_default()
+                                    .extend(component);
+                            }
                             acc.entry(DBProjectId(m.mod_id))
                                 .or_default()
                                 .push((version_id, date_published));
-                            async move { Ok(acc) }
+								anyhow::Ok(acc)
+							};
+                            async move { result }
                         },
                     )
                     .await
-                    .wrap_err("fetching project versions")?;
-
-                let loader_field_enum_value_ids = DashSet::new();
-                let version_fields: DashMap<DBProjectId, Vec<QueryVersionField>> = sqlx::query!(
-                    r#"
-                    SELECT v.mod_id, MIN(vf.version_id) AS "version_id!", vf.field_id, vf.int_value, vf.enum_value, vf.string_value
-                    FROM versions v
-                    INNER JOIN version_fields vf ON v.id = vf.version_id
-                    WHERE v.id = ANY($1) AND vf.version_id = ANY($1)
-                    GROUP BY v.mod_id, vf.field_id, vf.int_value, vf.enum_value, vf.string_value
-                    "#,
-                    &all_version_ids.iter().map(|x| x.0).collect::<Vec<_>>()
-                )
-                    .fetch(&mut exec)
-                    .try_fold(
-                        DashMap::new(),
-                        |acc: DashMap<DBProjectId, Vec<QueryVersionField>>, m| {
-                            let qvf = QueryVersionField {
-                                version_id: DBVersionId(m.version_id),
-                                field_id: LoaderFieldId(m.field_id),
-                                int_value: m.int_value,
-                                enum_value: if m.enum_value == -1  { None } else { Some(LoaderFieldEnumValueId(m.enum_value)) },
-                                string_value: m.string_value,
-                            };
-
-                            if m.enum_value != -1 {
-                                loader_field_enum_value_ids.insert(LoaderFieldEnumValueId(m.enum_value));
-                            }
-
-                            acc.entry(DBProjectId(m.mod_id)).or_default().push(qvf);
-                            async move { Ok(acc) }
-                        },
-                    )
-                    .await
-                    .wrap_err("fetching project version fields")?;
-
-                let loader_field_enum_values: Vec<QueryLoaderFieldEnumValue> = sqlx::query!(
-                    r#"
-                    SELECT DISTINCT id, enum_id, value, ordering, created,
-                    metadata->>'type' AS "ty?",
-                    (metadata->>'major')::boolean AS "major?"
-                    FROM loader_field_enum_values lfev
-                    WHERE id = ANY($1)
-                    ORDER BY enum_id, ordering, created DESC
-                    "#,
-                    &loader_field_enum_value_ids
-                        .iter()
-                        .map(|x| x.0)
-                        .collect::<Vec<_>>()
-                )
-                    .fetch(&mut exec)
-                    .map_ok(|m| QueryLoaderFieldEnumValue {
-                        id: LoaderFieldEnumValueId(m.id),
-                        enum_id: LoaderFieldEnumId(m.enum_id),
-                        value: m.value,
-                        ordering: m.ordering,
-                        created: m.created,
-                        ty: m.ty,
-                        major: m.major,
-                    })
-                    .try_collect()
-                    .await
-                    .wrap_err("fetching project loader field enum values")?;
+                    .context("fetching project versions")?;
 
                 let mods_gallery: DashMap<DBProjectId, Vec<DBGalleryItem>> = sqlx::query!(
                     "
@@ -768,7 +863,7 @@ impl DBProject {
                     }
                     )
                     .await
-                    .wrap_err("fetching project gallery items")?;
+                    .context("fetching project gallery items")?;
 
                 let links: DashMap<DBProjectId, Vec<LinkUrl>> = sqlx::query!(
                     "
@@ -794,32 +889,26 @@ impl DBProject {
                     }
                     )
                     .await
-                    .wrap_err("fetching project links")?;
+                    .context("fetching project links")?;
 
                 #[derive(Default)]
                 struct VersionLoaderData {
                     loaders: Vec<String>,
                     project_types: Vec<String>,
-                    games: Vec<String>,
-                    loader_loader_field_ids: Vec<LoaderFieldId>,
+
                 }
 
-                let loader_field_ids = DashSet::new();
-                let loaders_ptypes_games: DashMap<DBProjectId, VersionLoaderData> = sqlx::query!(
+                let loaders_ptypes: DashMap<DBProjectId, VersionLoaderData> = sqlx::query!(
                     "
                     SELECT DISTINCT mod_id,
                         ARRAY_AGG(DISTINCT l.loader) filter (where l.loader is not null) loaders,
-                        ARRAY_AGG(DISTINCT pt.name) filter (where pt.name is not null) project_types,
-                        ARRAY_AGG(DISTINCT g.slug) filter (where g.slug is not null) games,
-                        ARRAY_AGG(DISTINCT lfl.loader_field_id) filter (where lfl.loader_field_id is not null) loader_fields
+                        ARRAY_AGG(DISTINCT pt.name) filter (where pt.name is not null) project_types
                     FROM versions v
                     INNER JOIN loaders_versions lv ON v.id = lv.version_id
                     INNER JOIN loaders l ON lv.loader_id = l.id
                     INNER JOIN loaders_project_types lpt ON lpt.joining_loader_id = l.id
                     INNER JOIN project_types pt ON pt.id = lpt.joining_project_type_id
-                    INNER JOIN loaders_project_types_games lptg ON lptg.loader_id = l.id AND lptg.project_type_id = pt.id
-                    INNER JOIN games g ON lptg.game_id = g.id
-                    LEFT JOIN loader_fields_loaders lfl ON lfl.loader_id = l.id
+
                     WHERE v.id = ANY($1)
                     GROUP BY mod_id
                     ",
@@ -828,18 +917,10 @@ impl DBProject {
                     .map_ok(|m| {
                         let project_id = DBProjectId(m.mod_id);
 
-                        // Add loader fields to the set we need to fetch
-                        let loader_loader_field_ids = m.loader_fields.unwrap_or_default().into_iter().map(LoaderFieldId).collect::<Vec<_>>();
-                        for loader_field_id in &loader_loader_field_ids {
-                            loader_field_ids.insert(*loader_field_id);
-                        }
-
-                        // Add loader + loader associated data to the map
                         let version_loader_data = VersionLoaderData {
                             loaders: m.loaders.unwrap_or_default(),
                             project_types: m.project_types.unwrap_or_default(),
-                            games: m.games.unwrap_or_default(),
-                            loader_loader_field_ids,
+
                         };
 
                         (project_id, version_loader_data)
@@ -848,35 +929,13 @@ impl DBProject {
                     )
                     .try_collect()
                     .await
-                    .wrap_err("fetching project loader metadata")?;
-
-                let loader_fields: Vec<QueryLoaderField> = sqlx::query!(
-                    "
-                    SELECT DISTINCT id, field, field_type, enum_type, min_val, max_val, optional
-                    FROM loader_fields lf
-                    WHERE id = ANY($1)
-                    ",
-                    &loader_field_ids.iter().map(|x| x.0).collect::<Vec<_>>()
-                )
-                    .fetch(&mut exec)
-                    .map_ok(|m| QueryLoaderField {
-                        id: LoaderFieldId(m.id),
-                        field: m.field,
-                        field_type: m.field_type,
-                        enum_type: m.enum_type.map(LoaderFieldEnumId),
-                        min_val: m.min_val,
-                        max_val: m.max_val,
-                        optional: m.optional,
-                    })
-                    .try_collect()
-                    .await
-                    .wrap_err("fetching project loader fields")?;
+                    .context("fetching project loader metadata")?;
 
                 let project_rows = sqlx::query!(
                     r#"
                     SELECT m.id id, m.name name, m.summary summary, m.downloads downloads, m.follows follows,
                     m.icon_url icon_url, m.raw_icon_url raw_icon_url, m.description description, m.published published,
-                    m.approved approved, m.queued, m.status status, m.requested_status requested_status,
+                    m.approved approved, m.queued, m.visibility, m.in_review, m.review_outcome,
                     m.license_url license_url,
                     m.team_id team_id, m.organization_id organization_id, m.license license, m.slug slug, m.moderation_message moderation_message, m.moderation_message_body moderation_message_body,
                     m.webhook_sent, m.color,
@@ -899,7 +958,7 @@ impl DBProject {
                 )
                 .fetch_all(&mut exec)
                 .await
-                .wrap_err("fetching project rows")?;
+                .context("fetching project rows")?;
 
                 let project_components = project_rows
                     .iter()
@@ -916,7 +975,7 @@ impl DBProject {
                     redis,
                 )
                 .await
-                .wrap_err("failed to fetch project query context")?;
+                .context("failed to fetch project query context")?;
 
                 let projects = project_rows
                     .into_iter()
@@ -926,19 +985,13 @@ impl DBProject {
                         let VersionLoaderData {
                             loaders,
                             mut project_types,
-                            games,
-                            loader_loader_field_ids,
-                        } = loaders_ptypes_games.remove(&project_id).map(|x|x.1).unwrap_or_default();
+                        } = loaders_ptypes.remove(&project_id).map(|x|x.1).unwrap_or_default();
                         // Each version is a tuple of (DBVersionId, DateTime<Utc>)
                         let mut versions = versions.remove(&project_id).map(|x| x.1).unwrap_or_default();
                         versions.sort_by_key(|a| a.1);
                         let mut gallery = mods_gallery.remove(&project_id).map(|x| x.1).unwrap_or_default();
                         let urls = links.remove(&project_id).map(|x| x.1).unwrap_or_default();
-                        let version_fields = version_fields.remove(&project_id).map(|x| x.1).unwrap_or_default();
-
-                        let loader_fields = loader_fields.iter()
-                            .filter(|x| loader_loader_field_ids.contains(&x.id))
-                            .collect::<Vec<_>>();
+                        let minecraft_mod_metadata = minecraft_mod_metadata.remove(&project_id).map(|(_, builder)| builder.build());
 
                         let components_serial = m.components.0;
                         exp::compat::correct_project_types(
@@ -949,7 +1002,7 @@ impl DBProject {
                             ProjectId::from(project_id),
                             &project_query_context,
                         )
-                        .wrap_err("failed to populate query components")?;
+                        .context("failed to populate query components")?;
 
                         let project = ProjectQueryResult {
                             inner: DBProject {
@@ -964,13 +1017,9 @@ impl DBProject {
                                 published: m.published,
                                 updated: versions.iter().map(|x| x.1).next_back().unwrap_or(m.published),
                                 license_url: m.license_url.clone(),
-                                status: ProjectStatus::from_string(
-                                    &m.status,
-                                ),
-                                requested_status: m
-                                    .requested_status
-                                    .as_deref()
-                                    .map(ProjectStatus::from_string),
+                                visibility: ProjectVisibility::from_string(&m.visibility),
+                                in_review: m.in_review,
+                                review_outcome: ReviewOutcome::from_string(&m.review_outcome),
                                 license: m.license.clone(),
                                 slug: m.slug.clone(),
                                 description: m.description.clone(),
@@ -993,28 +1042,27 @@ impl DBProject {
                             categories: m.categories.unwrap_or_default(),
                             additional_categories: m.additional_categories.unwrap_or_default(),
                             project_types,
-                            games,
                             versions: versions.into_iter().map(|x| x.0).collect(),
                             gallery_items: {
                                 gallery.sort_by_key(|a| a.ordering);
                                 gallery
                             },
                             urls,
-                            aggregate_version_fields: VersionField::from_query_json(version_fields, &loader_fields, &loader_field_enum_values, true),
+                            minecraft_mod_metadata,
                             thread_id: DBThreadId(m.thread_id),
                             components,
                         };
 
                         acc.insert(m.id, (m.slug, project));
-                        eyre::Ok(acc)
+                        anyhow::Ok(acc)
                     })
-                    .wrap_err("building project query results")?;
+                    .context("building project query results")?;
 
-                eyre::Ok(projects)
+                anyhow::Ok(projects)
             },
         )
         .await
-        .wrap_err("fetching cached projects")?;
+        .context("fetching cached projects")?;
 
         Ok(val)
     }
@@ -1040,15 +1088,16 @@ impl DBProject {
         )>;
 
         {
-            let mut redis = redis.connect().await.wrap_err(
-                "connecting to redis to fetch project dependencies",
-            )?;
+            let mut redis = redis
+                .connect()
+                .await
+                .context("connecting to redis to fetch project dependencies")?;
             let key = redis.key().entity(PROJECTS_DEPENDENCIES_NAMESPACE, id.0);
 
             let dependencies = redis
                 .get_deserialized::<Dependencies>(&key)
                 .await
-                .wrap_err("fetching cached project dependencies")?;
+                .context("fetching cached project dependencies")?;
             if let Some(dependencies) = dependencies {
                 return Ok(dependencies);
             }
@@ -1078,18 +1127,18 @@ impl DBProject {
         })
         .try_collect::<Dependencies>()
         .await
-        .wrap_err("fetching project dependencies")?;
+        .context("fetching project dependencies")?;
 
         let mut redis = redis
             .connect()
             .await
-            .wrap_err("connecting to redis to cache project dependencies")?;
+            .context("connecting to redis to cache project dependencies")?;
         let key = redis.key().entity(PROJECTS_DEPENDENCIES_NAMESPACE, id.0);
 
         redis
             .set_serialized(&key, &dependencies, None)
             .await
-            .wrap_err("caching project dependencies")?;
+            .context("caching project dependencies")?;
         Ok(dependencies)
     }
 
@@ -1102,7 +1151,7 @@ impl DBProject {
         let mut redis = redis
             .connect()
             .await
-            .wrap_err("connecting to redis to clear project cache")?;
+            .context("connecting to redis to clear project cache")?;
         let mut keys = vec![redis.key().entity(PROJECTS_NAMESPACE, id.0)];
         if let Some(slug) = slug {
             keys.push(
@@ -1120,7 +1169,7 @@ impl DBProject {
         redis
             .delete_many(&keys)
             .await
-            .wrap_err("clearing project cache")?;
+            .context("clearing project cache")?;
         Ok(())
     }
 }
@@ -1134,10 +1183,10 @@ pub struct ProjectQueryResult {
     pub additional_categories: Vec<String>,
     pub versions: Vec<DBVersionId>,
     pub project_types: Vec<String>,
-    pub games: Vec<String>,
+
     pub urls: Vec<LinkUrl>,
     pub gallery_items: Vec<DBGalleryItem>,
     pub thread_id: DBThreadId,
-    pub aggregate_version_fields: Vec<VersionField>,
+    pub minecraft_mod_metadata: Option<MinecraftModMetadata>,
     pub components: exp::ProjectQuery,
 }

@@ -49,16 +49,17 @@ function loadPreferredDarkTheme(): DarkTheme {
 }
 
 const preferred = ref<ColorTheme>(loadPreferredTheme())
-const preview = ref<ColorTheme | null>(null)
 const preferredDark = ref<DarkTheme>(loadPreferredDarkTheme())
+/** The base of a custom theme while it's being edited, shown instead of the saved choice. */
+const preview = ref<Theme | null>(null)
 const advancedRendering = ref(true)
 const syncAcrossDevices = ref(false)
 const nativeThemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
 const native = ref<NativeTheme>(nativeThemeQuery.matches ? 'dark' : 'light')
 const active = computed<Theme>(() => {
-	const selectedTheme = preview.value ?? preferred.value
-	if (selectedTheme !== 'system') {
-		return selectedTheme
+	if (preview.value) return preview.value
+	if (preferred.value !== 'system') {
+		return preferred.value
 	}
 
 	return native.value === 'light' ? 'light' : preferredDark.value
@@ -68,8 +69,7 @@ nativeThemeQuery.addEventListener('change', (event) => {
 	native.value = event.matches ? 'dark' : 'light'
 })
 
-watch([preferred, preview], ([selectedPreferred, selectedPreview]) => {
-	const selectedTheme = selectedPreview ?? selectedPreferred
+watch(preferred, (selectedTheme) => {
 	if (isDarkTheme(selectedTheme)) {
 		preferredDark.value = selectedTheme
 	}
@@ -128,8 +128,8 @@ function applyAccountAppearance(appearance: { auto: boolean; theme: string }): v
 
 const theme = reactive({
 	preferred,
-	preview,
 	preferredDark,
+	preview,
 	active,
 	native,
 	syncAcrossDevices,

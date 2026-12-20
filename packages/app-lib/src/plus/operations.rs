@@ -880,7 +880,10 @@ async fn apply_item(
                     project_type: before.project_type,
                     source_kind: before.source_kind,
                     origin: modrinth_origin(before),
-                    enabled_override: Some(before.enabled),
+                    // A file being replaced keeps the state it has now.
+                    enabled_override: previous_path
+                        .is_none()
+                        .then_some(before.enabled),
                     previous_path,
                 },
                 state,

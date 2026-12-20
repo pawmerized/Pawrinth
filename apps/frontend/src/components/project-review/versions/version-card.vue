@@ -1,7 +1,7 @@
 <template>
 	<article
 		ref="card"
-		class="version-card flex min-w-0 flex-col gap-3 overflow-clip rounded-2xl border border-solid bg-surface-2 p-2.5 pb-0.5 @container/review-version"
+		class="card-surface version-card flex min-w-0 flex-col gap-3 overflow-clip bg-surface-2 p-2.5 pb-0.5 shadow-none @container/review-version"
 		:class="withheld ? 'border-orange' : 'border-transparent'"
 	>
 		<div class="flex min-w-0 flex-1 flex-wrap items-start gap-2 gap-x-4">
@@ -11,7 +11,12 @@
 					:title="versionChannels[version.version_type]"
 					size="sm"
 				/>
-				<TagTagItem v-for="loader in platforms" :key="loader" :tag="loader" />
+				<TagTagItem
+					v-for="loader in platforms"
+					:key="loader"
+					:tag="loader"
+					:suffix="mrpackLoaderSuffix"
+				/>
 				<TagItem v-for="game in gameVersions" :key="game">{{ game }}</TagItem>
 				<EnvironmentTags v-if="version.environment" :environment="version.environment" />
 				<TagItem
@@ -94,6 +99,14 @@
 						<span v-if="!file.primary" class="mr-1">{{
 							file.file_type && file.file_type !== 'unknown' ? fileTypes[file.file_type] : 'Unknown'
 						}}</span>
+						<Button
+							v-if="archiveForFile(file)"
+							type="quiet"
+							size="sm"
+							@click="openInTechReview(file)"
+						>
+							Open in tech review
+						</Button>
 						<TeleportOverflowMenu
 							type="quiet"
 							size="sm"
@@ -116,7 +129,7 @@
 			</div>
 			<Accordion
 				ref="detailsAccordion"
-				button-class="w-fit cursor-pointer border-0 bg-transparent py-2 text-left text-sm font-medium hover:[&>div]:brightness-125 [&>div>svg]:ml-0 [&>div>svg]:size-4"
+				button-class="w-fit cursor-pointer border-0 bg-transparent py-2 text-left text-sm font-medium hover:[&>div]:brightness-125 [&>div>svg]:ml-0 [&>div>svg]:size-4 [&>div>svg]:text-secondary"
 				:open-by-default="expanded"
 				overflow-visible
 				@on-open="!expanded && emit('toggle')"
@@ -127,11 +140,11 @@
 				</template>
 				<div
 					:id="`review-version-${version.id}`"
-					class="mb-3 grid min-w-0 grid-cols-1 items-start gap-5 @[40rem]/review-version:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @[48rem]/review-version:gap-8"
+					class="mb-3 grid min-w-0 grid-cols-1 items-start gap-5 text-sm @[40rem]/review-version:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @[48rem]/review-version:gap-8"
 				>
 					<section class="min-w-0">
 						<dl
-							class="m-0 mt-1 grid min-w-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3"
+							class="m-0 mt-1 grid min-w-0 grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-x-9 gap-y-2.5"
 						>
 							<dt class="font-medium text-secondary">Version Number</dt>
 							<dd class="m-0 min-w-0 break-all">
@@ -207,7 +220,11 @@
 										<p v-if="!version.dependencies.length" class="m-0 text-secondary">
 											No dependencies
 										</p>
-										<p v-else-if="dependenciesQuery.isPending.value" role="status" class="m-0">
+										<p
+											v-else-if="!expanded || dependenciesQuery.isPending.value"
+											role="status"
+											class="m-0"
+										>
 											Loading...
 										</p>
 										<div v-else-if="dependenciesQuery.isError.value" role="alert">
@@ -224,6 +241,24 @@
 												class="min-w-0 rounded-lg bg-surface-1 px-3 py-2"
 											>
 												<div class="flex min-w-0 flex-wrap items-center gap-3">
+													<Tooltip class="flex shrink-0">
+														<template #popper>
+															<ProjectStatusBadge
+																:status="context.project?.status ?? 'unknown'"
+																:style="{
+																	color: `var(--color-${getProjectStatusColor(context.project?.status ?? 'Unknown')})`,
+																}"
+															/>
+														</template>
+														<component
+															:is="getProjectStatusIcon(context.project?.status ?? 'Unknown')"
+															class="size-4 shrink-0"
+															:style="{
+																color: `var(--color-${getProjectStatusColor(context.project?.status ?? 'Unknown')})`,
+															}"
+															aria-hidden="true"
+														/>
+													</Tooltip>
 													<AutoLink
 														:to="dependencyHref(context)"
 														class="flex min-w-0 flex-1 items-center gap-3 text-contrast hover:underline"
@@ -314,13 +349,17 @@ import {
 	type ButtonMenuOption,
 	CopyCode,
 	type DependencyContext,
+	getProjectStatusColor,
+	getProjectStatusIcon,
 	injectModrinthClient,
 	injectTags,
 	Input,
 	ProjectPageDescription,
+	ProjectStatusBadge,
 	TagItem,
 	TagTagItem,
 	TeleportOverflowMenu,
+	Tooltip,
 	VersionChannelIndicator,
 } from '@modrinth/ui'
 import EnvironmentTags from '@modrinth/ui/src/components/project/EnvironmentTags.vue'
@@ -343,6 +382,7 @@ import {
 	formatCompactNumber,
 	formatNumber,
 } from '../format'
+import { injectProjectReviewContext } from '../layout/context'
 import { useReviewInteraction } from '../shortcuts'
 
 const versionLabels = {
@@ -386,7 +426,8 @@ const formatDateTime = createDateFormatter({
 const relativeTime = createRelativeTimeFormatter({ style: 'narrow' })
 const client = injectModrinthClient()
 const tags = injectTags(null)
-const { project, members } = injectProjectReviewPageContext()
+const { project, members, reports, selectedArchiveId } = injectProjectReviewPageContext()
+const { openTab } = injectProjectReviewContext()
 const slicer = injectReviewSlicer()
 const { loadingFiles: slicerLoading } = slicer
 const slicerRequest = ref<{ id: number; button: string }>()
@@ -430,10 +471,14 @@ useReviewInteraction({
 	collapse: () => toggleAccordion(changelogAccordion.value),
 })
 const withheld = computed(() => !!props.version.files_missing_attribution?.length)
+const usesMrpackLoaders = computed(() => props.version.loaders.includes('mrpack'))
+const mrpackLoaderSuffix = computed(() =>
+	usesMrpackLoaders.value && settings.value.get(moderationSettings.General.ShowModpackLoaderSuffix)
+		? '(MPK)'
+		: undefined,
+)
 const platforms = computed(() =>
-	props.version.loaders.includes('mrpack')
-		? (props.version.mrpack_loaders ?? [])
-		: props.version.loaders,
+	usesMrpackLoaders.value ? (props.version.mrpack_loaders ?? []) : props.version.loaders,
 )
 const gameVersions = computed(() =>
 	tags?.gameVersions.value?.length
@@ -481,18 +526,24 @@ function dependencyName(context: DependencyContext) {
 		''
 	)
 }
-const dependencies = computed<DependencyContext[]>(() =>
-	props.version.dependencies
+const dependencyLookup = computed(() => {
+	const data = dependenciesQuery.data.value
+	return {
+		versions: new Map(data?.versions.map((version) => [version.id, version])),
+		projects: new Map(data?.projects.map((project) => [project.id, project])),
+	}
+})
+const dependencies = computed<DependencyContext[]>(() => {
+	if (!props.expanded) return []
+	const { versions, projects } = dependencyLookup.value
+	return props.version.dependencies
 		.map((dependency) => {
-			const version = dependenciesQuery.data.value?.versions.find(
-				(version) => version.id === dependency.version_id,
-			)
+			const version = dependency.version_id ? versions.get(dependency.version_id) : undefined
+			const projectId = dependency.project_id ?? version?.project_id
 			return {
 				dependency,
 				version,
-				project: dependenciesQuery.data.value?.projects.find(
-					(project) => project.id === (dependency.project_id ?? version?.project_id),
-				),
+				project: projectId ? projects.get(projectId) : undefined,
 			}
 		})
 		.sort((a, b) => {
@@ -500,8 +551,8 @@ const dependencies = computed<DependencyContext[]>(() =>
 				dependencyTypeOrder[a.dependency.dependency_type] -
 				dependencyTypeOrder[b.dependency.dependency_type]
 			return typeDifference || dependencyName(a).localeCompare(dependencyName(b))
-		}),
-)
+		})
+})
 const filteredDependencies = computed(() => {
 	const search = dependencySearch.value.trim().toLocaleLowerCase()
 	if (props.version.dependencies.length <= 8 || !search) return dependencies.value
@@ -517,6 +568,19 @@ const filteredDependencies = computed(() => {
 	)
 })
 type VersionFile = Labrinth.Versions.v3.Version['files'][number]
+
+function archiveForFile(file: VersionFile) {
+	return reports.value.find(
+		(report) => report.version_id === props.version.id && report.file_name === file.filename,
+	)
+}
+
+function openInTechReview(file: VersionFile) {
+	const archive = archiveForFile(file)
+	if (!archive) return
+	selectedArchiveId.value = archive.id
+	openTab('tech-review')
+}
 
 function openInSlicer(urls: string[], button: string) {
 	slicer.open(urls)
@@ -557,6 +621,15 @@ function fileActions(file: VersionFile): ButtonMenuOption[] {
 						'noopener,noreferrer',
 					)
 				},
+			},
+		},
+		{
+			id: 'copy-file-id',
+			label: 'Copy file ID',
+			icon: ClipboardCopyIcon,
+			disabled: !file.id,
+			action: () => {
+				if (file.id) navigator.clipboard.writeText(file.id)
 			},
 		},
 	]

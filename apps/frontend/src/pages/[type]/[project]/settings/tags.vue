@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TagsIcon } from '@modrinth/assets'
 import {
 	Checkbox,
 	commonMessages,
@@ -386,16 +387,12 @@ const toggleFeatured = (tag: string) => {
 		</h2>
 		<EmptyState
 			v-if="!canSelectTags"
-			type="no-documents"
+			:icon="TagsIcon"
 			:heading="formatMessage(messages.uploadVersionFirstHeading)"
 			:description="formatMessage(commonMessages.uploadVersionsEmptyStateDescription)"
 		/>
 		<div v-else class="flex flex-col gap-4">
-			<div
-				v-for="group in categoryGroups"
-				:key="group.id"
-				class="rounded-2xl border border-solid border-surface-4 bg-surface-3 p-4"
-			>
+			<div v-for="group in categoryGroups" :key="group.id" class="card-surface p-4">
 				<h3 class="mb-1 mt-0 text-lg font-semibold text-contrast">
 					{{ group.title }}
 				</h3>
@@ -417,7 +414,7 @@ const toggleFeatured = (tag: string) => {
 				</div>
 			</div>
 
-			<div class="rounded-2xl border border-solid border-surface-4 bg-surface-3 p-4">
+			<div class="card-surface p-4">
 				<div class="mb-1 flex items-center gap-2">
 					<h3 class="m-0 text-lg font-semibold text-contrast">
 						{{ formatMessage(messages.featuredTags) }}

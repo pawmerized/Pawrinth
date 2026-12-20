@@ -2,6 +2,71 @@ import { setting } from '../types/settings.ts'
 
 const settings = {
 	General: {
+		TechReviewHighlightWords: setting.asString({
+			type: 'string',
+			id: 'tech-review-highlight-words',
+			title: 'Global trace matches',
+			description:
+				'Match these words in purple in every technical review source viewer. Separate entries with commas or newlines. Matches ignore case and include parts of words. Java class paths use the final class name.',
+			default: '',
+		}),
+		WrapTechReviewCode: setting.asToggle({
+			type: 'toggle',
+			id: 'wrap-tech-review-code',
+			title: 'Wrap tech review code',
+			description: 'Wrap long lines of source code to fit the code viewer in technical review.',
+			default: false,
+		}),
+		TechReviewScrollTiming: setting.asNumber({
+			type: 'number',
+			id: 'tech-review-scroll-timing',
+			title: 'Scroll transition timing',
+			description:
+				'Approximate settling time for scroll transitions. Larger values scroll more slowly. Set to 0 to jump instantly.',
+			default: 300,
+			min: 0,
+			max: 2000,
+			step: 25,
+			unit: 'ms',
+		}),
+		TechReviewBooleanColor: setting.asColor({
+			type: 'color',
+			id: 'tech-review-boolean-color',
+			title: 'Trace Boolean Color',
+			description: 'Color for Boolean values in technical review traces',
+			default: '',
+		}),
+		TechReviewMode: setting.asToggle({
+			type: 'toggle',
+			id: 'tech-review-mode',
+			title: 'Tech review mode',
+			description:
+				'Show Pass and Reject controls and place the conversation below traces for technical review.',
+			default: false,
+		}),
+		OpenTechReviewTabByDefault: setting.asToggle({
+			type: 'toggle',
+			id: 'open-tech-review-tab-by-default',
+			title: 'Open Tech Review tab by default',
+			description:
+				'Open the Tech Review tab when entering tech review mode or opening a project in tech review mode.',
+			default: true,
+		}),
+		ShowCreatorStatsOnPublicPages: setting.asToggle({
+			type: 'toggle',
+			id: 'show-creator-stats-on-public-pages',
+			title: 'Show user moderation stats on public pages',
+			description:
+				'Show project status counts and account restrictions on project, profile, organization, and collection pages for staff.',
+			default: false,
+		}),
+		SortDisclosuresByActiveFirst: setting.asToggle({
+			type: 'toggle',
+			id: 'sort-disclosures-by-active-first',
+			title: 'Sort disclosures by active first',
+			description: 'Show active disclosures before inactive disclosures in project review.',
+			default: true,
+		}),
 		GalleryColumns: setting.asEnum({
 			type: 'enum',
 			id: 'gallery-columns',
@@ -189,6 +254,14 @@ const settings = {
 				'Expand the changelog automatically when viewing version details in project review.',
 			default: true,
 		}),
+		ShowModpackLoaderSuffix: setting.asToggle({
+			type: 'toggle',
+			id: 'show-modpack-loader-suffix',
+			title: 'Mark modpack loaders',
+			description:
+				'Append (MPK) to loader badges that come from modpack loaders in project review.',
+			default: true,
+		}),
 		SlicerButtonInVersions: setting.asToggle({
 			type: 'toggle',
 			id: 'slicer-button-in-versions',
@@ -217,6 +290,26 @@ const settings = {
 			title: 'Include projects no longer awaiting review',
 			description: 'Allow queue navigation to include projects that are no longer awaiting review.',
 			default: false,
+		}),
+		ShowProjectReviewTimer: setting.asToggle({
+			type: 'toggle',
+			id: 'show-project-review-timer',
+			title: 'Show project review timer',
+			description:
+				'Show a timer in the project review queue bar indicating how long you have been reviewing the current project.',
+			default: false,
+		}),
+		ProjectReviewTimerWarning: setting.asNumber({
+			type: 'number',
+			id: 'project-review-timer-warning',
+			title: 'Project review timer warning',
+			description:
+				'Maximum time in seconds to show the project review timer before it turns red. Set to 0 to disable the warning. At >=50% of the time it will turn orange.',
+			default: 0,
+			min: 0,
+			max: 3600,
+			step: 60,
+			unit: 's',
 		}),
 	},
 } as const

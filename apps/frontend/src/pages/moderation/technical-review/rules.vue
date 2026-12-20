@@ -53,22 +53,18 @@
 			</div>
 
 			<label class="font-semibold text-contrast" for="rule-expression">CEL expression</label>
-			<div
-				class="relative overflow-hidden rounded-[20px] border border-solid border-surface-4 shadow-sm"
-			>
+			<div class="relative overflow-hidden rounded-[20px] border border-surface-4 shadow-sm">
 				<component
 					:is="editorComponent"
 					v-if="editorComponent"
 					id="rule-expression"
-					:value="form.rule"
+					:model-value="form.rule"
 					lang="javascript"
-					theme="modrinth"
-					:print-margin="false"
 					:options="RULE_EDITOR_OPTIONS"
 					:style="{ height: '16rem', fontSize: '0.875rem' }"
 					class="ace-modrinth rounded-[20px]"
 					@init="onRuleEditorInit"
-					@update:value="handleRuleInput"
+					@update:model-value="handleRuleInput"
 				/>
 				<div v-else class="flex h-64 items-center justify-center bg-bg-raised">
 					<LoaderCircleIcon class="size-8 animate-spin text-secondary" />
@@ -91,7 +87,7 @@
 				</code>
 			</div>
 			<a
-				class="flex w-fit items-center gap-1 text-sm text-link"
+				class="flex w-fit items-center gap-1 text-sm text-link hover:underline"
 				href="https://cel.dev/reference/api-reference"
 				target="_blank"
 				rel="noopener noreferrer"
@@ -133,7 +129,7 @@
 						<ul class="m-0 mb-3 list-disc pl-5 text-sm text-secondary">
 							<li>
 								<a
-									class="text-link"
+									class="text-link hover:underline"
 									href="https://cel.dev/reference/api-reference#general_string_functions"
 									target="_blank"
 									rel="noopener noreferrer"
@@ -147,7 +143,7 @@
 							</li>
 							<li>
 								<a
-									class="text-link"
+									class="text-link hover:underline"
 									href="https://docs.rs/url/latest/url/struct.Url.html"
 									target="_blank"
 									rel="noopener noreferrer"
@@ -351,14 +347,6 @@ IS_MATCH ? "low" : null</code></pre>
 	<div class="flex flex-col gap-6">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div class="flex items-center gap-3">
-				<ButtonLink
-					to="/moderation/technical-review"
-					type="quiet"
-					class="!size-10 !rounded-full !p-0"
-					aria-label="Back to tech review queue"
-				>
-					<ArrowLeftIcon />
-				</ButtonLink>
 				<div>
 					<h1 class="m-0 text-2xl font-bold text-contrast">Delphi rules</h1>
 					<p class="m-0 text-secondary">Transform or hide Delphi issue traces.</p>
@@ -405,7 +393,7 @@ IS_MATCH ? "low" : null</code></pre>
 		</div>
 		<EmptyState
 			v-else-if="rules.length === 0"
-			type="no-search-result"
+			:icon="GavelIcon"
 			heading="No Delphi rules"
 			description="Create a rule to transform matching issue traces."
 		/>
@@ -576,11 +564,11 @@ IS_MATCH ? "low" : null</code></pre>
 <script setup lang="ts">
 import { type Labrinth, ModrinthServerError, SseParser } from '@modrinth/api-client'
 import {
-	ArrowLeftIcon,
 	BookOpenIcon,
 	EditIcon,
 	ExternalIcon,
 	EyeOffIcon,
+	GavelIcon,
 	LoaderCircleIcon,
 	PlayIcon,
 	PlusIcon,
@@ -827,12 +815,9 @@ let ruleTestRequestId = 0
 let scanAbortController: AbortController | null = null
 
 onMounted(async () => {
-	const [{ VAceEditor }] = await Promise.all([
-		import('vue3-ace-editor'),
-		import('@modrinth/ui/src/utils/ace-theme'),
-	])
+	const { default: AceEditor } = await import('@modrinth/ui/src/components/base/AceEditor.vue')
 	await import('ace-builds/src-noconflict/ext-language_tools')
-	editorComponent.value = VAceEditor
+	editorComponent.value = AceEditor
 })
 
 const modalTitle = computed(() => (editingRuleId.value === null ? 'Create rule' : 'Edit rule'))
@@ -1340,7 +1325,7 @@ function getAffectedDetailsPageEnd(rule: Labrinth.TechReview.Internal.DelphiRule
 function getAffectedDetailLink(
 	detail: Labrinth.TechReview.Internal.DelphiRuleAffectedDetail,
 ): string {
-	return `/moderation/technical-review/${detail.project_id}?detail=${encodeURIComponent(detail.detail_id)}`
+	return `/moderation/project-review?project=${encodeURIComponent(detail.project_id)}&highlightTrace=${encodeURIComponent(detail.detail_id)}`
 }
 
 function getProjectLink(detail: Labrinth.TechReview.Internal.DelphiRuleAffectedDetail): string {

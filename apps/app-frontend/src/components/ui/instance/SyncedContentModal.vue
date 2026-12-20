@@ -4,16 +4,17 @@ import {
 	Admonition,
 	Button,
 	commonMessages,
-	ContentCardItem,
 	type ContentItem,
+	ContentItemSummary,
 	defineMessages,
+	isModrinthId,
 	NewModal,
 	useVIntl,
 } from '@modrinth/ui'
 import { computed, onBeforeUnmount, ref } from 'vue'
 
 import type { SyncedPackAction } from '@/helpers/synced-packs'
-import type { DesyncServerMode } from '@/helpers/worlds'
+import type { DesyncServerMode } from '@/platform/app-lib/worlds/types'
 
 type Choice = 'here' | 'all' | DesyncServerMode | null
 const { formatMessage } = useVIntl()
@@ -195,6 +196,7 @@ defineExpose({ confirmChange, confirmDelete, confirmDesync })
 			</p>
 			<Admonition
 				v-else
+				class="shadow-none"
 				type="warning"
 				:header="
 					formatMessage(removingResourcePacks ? messages.resourcePackHeader : messages.title, {
@@ -208,9 +210,9 @@ defineExpose({ confirmChange, confirmDelete, confirmDesync })
 				<div
 					v-for="item in items"
 					:key="item.id"
-					class="rounded-xl border border-solid border-surface-4 bg-surface-2 p-4"
+					class="card-surface rounded-xl bg-surface-2 p-4 shadow-none"
 				>
-					<ContentCardItem
+					<ContentItemSummary
 						:project="
 							item.project ?? {
 								id: item.id,
@@ -220,7 +222,9 @@ defineExpose({ confirmChange, confirmDelete, confirmDesync })
 							}
 						"
 						:project-link="
-							!item.external && item.project?.id ? `/project/${item.project.id}` : undefined
+							!item.external && item.project?.id && isModrinthId(item.project.id)
+								? `/project/${item.project.id}`
+								: undefined
 						"
 						:version="
 							item.version ?? {
@@ -231,8 +235,6 @@ defineExpose({ confirmChange, confirmDelete, confirmDesync })
 							}
 						"
 						:owner="item.owner"
-						hide-actions
-						inline
 					/>
 				</div>
 			</div>

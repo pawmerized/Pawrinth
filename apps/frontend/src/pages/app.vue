@@ -42,7 +42,9 @@ interface LauncherUpdates {
 	platforms: {
 		'darwin-aarch64': LauncherPlatform
 		'windows-x86_64': LauncherPlatform
+		'windows-aarch64'?: LauncherPlatform
 		'linux-x86_64': LauncherPlatform
+		'linux-aarch64'?: LauncherPlatform
 	}
 }
 
@@ -52,12 +54,19 @@ const downloadWindows = ref<HTMLAnchorElement | null>(null)
 const downloadMac = ref<HTMLAnchorElement | null>(null)
 const downloadSection = ref<HTMLElement | null>(null)
 const windowsLink = ref<string | null>(null)
+const windowsArm64Link = ref<string | null>(null)
 
 const linuxLinks = reactive({
 	appImage: null as string | null,
 	deb: null as string | null,
 	rpm: null as string | null,
 	thirdParty: 'https://support.modrinth.com/en/articles/9298760',
+})
+
+const linuxArm64Links = reactive({
+	appImage: null as string | null,
+	deb: null as string | null,
+	rpm: null as string | null,
 })
 
 const macLinks = reactive({
@@ -218,9 +227,13 @@ watch(
 		if (newData?.platforms) {
 			macLinks.universal = newData.platforms['darwin-aarch64']?.install_urls[0] || null
 			windowsLink.value = newData.platforms['windows-x86_64']?.install_urls[0] || null
+			windowsArm64Link.value = newData.platforms['windows-aarch64']?.install_urls[0] || null
 			linuxLinks.appImage = newData.platforms['linux-x86_64']?.install_urls[1] || null
 			linuxLinks.deb = newData.platforms['linux-x86_64']?.install_urls[0] || null
 			linuxLinks.rpm = newData.platforms['linux-x86_64']?.install_urls[2] || null
+			linuxArm64Links.appImage = newData.platforms['linux-aarch64']?.install_urls[1] || null
+			linuxArm64Links.deb = newData.platforms['linux-aarch64']?.install_urls[0] || null
+			linuxArm64Links.rpm = newData.platforms['linux-aarch64']?.install_urls[2] || null
 		}
 	},
 	{ immediate: true },
@@ -474,6 +487,18 @@ const messages = defineMessages({
 	downloadTheRPM: {
 		id: 'app-marketing.download.download-rpm',
 		defaultMessage: 'Download the RPM',
+	},
+	downloadTheAppImageArm64: {
+		id: 'app-marketing.download.download-appimage-arm64',
+		defaultMessage: 'Download the AppImage (ARM64)',
+	},
+	downloadTheDEBArm64: {
+		id: 'app-marketing.download.download-deb-arm64',
+		defaultMessage: 'Download the DEB (ARM64)',
+	},
+	downloadTheRPMArm64: {
+		id: 'app-marketing.download.download-rpm-arm64',
+		defaultMessage: 'Download the RPM (ARM64)',
 	},
 	downloadTerms: {
 		id: 'app-marketing.download.terms',
@@ -1011,6 +1036,16 @@ useSeoMeta({
 							<DownloadIcon />
 							<span>{{ formatMessage(messages.downloadTheBeta) }}</span>
 						</a>
+						<div v-if="windowsArm64Link" class="mt-2 flex items-center gap-4 text-sm text-primary">
+							<a :href="windowsLink || undefined" download="">
+								<DownloadIcon />
+								<span>x64</span>
+							</a>
+							<a :href="windowsArm64Link" download="">
+								<DownloadIcon />
+								<span>ARM64</span>
+							</a>
+						</div>
 					</div>
 				</div>
 				<div class="divider" />
@@ -1097,6 +1132,33 @@ useSeoMeta({
 								<DownloadIcon />
 								<span>{{ formatMessage(messages.downloadTheRPM) }}</span>
 							</a>
+							<a
+								v-if="linuxArm64Links.appImage"
+								:href="linuxArm64Links.appImage"
+								download=""
+								class="text-primary"
+							>
+								<DownloadIcon />
+								<span>{{ formatMessage(messages.downloadTheAppImageArm64) }}</span>
+							</a>
+							<a
+								v-if="linuxArm64Links.deb"
+								:href="linuxArm64Links.deb"
+								download=""
+								class="text-primary"
+							>
+								<DownloadIcon />
+								<span>{{ formatMessage(messages.downloadTheDEBArm64) }}</span>
+							</a>
+							<a
+								v-if="linuxArm64Links.rpm"
+								:href="linuxArm64Links.rpm"
+								download=""
+								class="text-primary"
+							>
+								<DownloadIcon />
+								<span>{{ formatMessage(messages.downloadTheRPMArm64) }}</span>
+							</a>
 						</Accordion>
 					</div>
 				</div>
@@ -1144,7 +1206,7 @@ useSeoMeta({
 	</div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .landing-hero {
 	position: relative;
 	background: #0f1121 url('https://cdn.modrinth.com/app-landing/cube-black.png') no-repeat center
@@ -1549,12 +1611,12 @@ useSeoMeta({
 						height: 2rem;
 						z-index: 0;
 
-						:deep(svg) {
+						& :deep(svg) {
 							width: 2rem;
 							height: 2rem;
 						}
 
-						:deep(path) {
+						& :deep(path) {
 							fill: var(--color-accent-contrast) !important;
 						}
 					}
@@ -1590,18 +1652,20 @@ useSeoMeta({
 				width: 100%;
 				height: 100%;
 
-				.base-circle {
+				.base-circle,
+				.first-circle,
+				.second-circle,
+				.third-circle {
 					position: absolute;
 					border-radius: 100%;
 					top: 4rem;
 					left: 50%;
 					transform: translate(-50%, -50%);
 					z-index: -1;
-					border: 1px solid rgba(#a8b1ddbf, 0.25);
+					border: 1px solid rgba(168, 177, 221, 0.25);
 				}
 
 				.first-circle {
-					@extend .base-circle;
 					width: 15rem;
 					height: 15rem;
 					background: radial-gradient(
@@ -1612,7 +1676,6 @@ useSeoMeta({
 				}
 
 				.second-circle {
-					@extend .base-circle;
 					width: 25rem;
 					height: 25rem;
 					opacity: 0.75;
@@ -1630,7 +1693,6 @@ useSeoMeta({
 				}
 
 				.third-circle {
-					@extend .base-circle;
 					width: 35rem;
 					height: 35rem;
 					opacity: 0.5;
@@ -1761,7 +1823,7 @@ useSeoMeta({
 						transition:
 							background 0.5s ease-in-out,
 							transform 0.05s ease-in-out;
-						// Removed due to lag on mobile :(
+						/* Removed due to lag on mobile :( */
 						background: var(--landing-blob-gradient);
 
 						img {
@@ -1932,7 +1994,7 @@ useSeoMeta({
 
 .table {
 	display: grid;
-	border: 1px solid rgba(#a8b1ddbf, 0.25);
+	border: 1px solid rgba(168, 177, 221, 0.25);
 	gap: 0.25rem;
 	overflow: hidden;
 	font-size: var(--font-size-sm);
@@ -1951,7 +2013,7 @@ useSeoMeta({
 
 	.row {
 		&:not(.header) {
-			border-top: 1px solid rgba(#a8b1ddbf, 0.25);
+			border-top: 1px solid rgba(168, 177, 221, 0.25);
 		}
 	}
 }
@@ -2074,7 +2136,7 @@ useSeoMeta({
 				}
 			}
 
-			:deep(.animated-dropdown) {
+			& :deep(.animated-dropdown) {
 				color: var(--color-brand);
 				width: 16rem;
 				white-space: nowrap;
@@ -2128,12 +2190,12 @@ useSeoMeta({
 		margin: auto;
 		height: 3.5rem;
 
-		:deep(svg) {
+		& :deep(svg) {
 			width: 3.5rem;
 			height: 3.5rem;
 		}
 
-		:deep(.rotate) {
+		& :deep(.rotate) {
 			animation: none !important;
 		}
 	}
@@ -2269,7 +2331,7 @@ useSeoMeta({
 	}
 
 	.bottom-transition {
-		background: linear-gradient(rgba(#f8f7f8, 0) 0%, #f8f7f8 100%);
+		background: linear-gradient(rgba(248, 247, 248, 0) 0%, #f8f7f8 100%);
 	}
 
 	.dark-icon {
@@ -2322,8 +2384,11 @@ useSeoMeta({
 		background-size: cover;
 	}
 
-	.base-circle {
-		border: 1px solid rgba(#a8b1ddbf, 0.25) !important;
+	.base-circle,
+	.first-circle,
+	.second-circle,
+	.third-circle {
+		border: 1px solid rgba(168, 177, 221, 0.25) !important;
 	}
 
 	.first-circle {

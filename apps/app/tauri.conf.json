@@ -25,6 +25,7 @@
 		},
 		"longDescription": "Pawrinth is an unofficial, community-developed fork of Modrinth App for managing your Minecraft mods.",
 		"macOS": {
+			"minimumSystemVersion": "10.15",
 			"entitlements": "App.entitlements",
 			"exceptionDomain": "",
 			"frameworks": [],
@@ -112,7 +113,7 @@
 				"style-src": "'unsafe-inline' 'self'",
 				"script-src": "'self'",
 				"frame-src": "https://www.youtube.com https://www.youtube-nocookie.com https://discord.com 'self'",
-				"media-src": "https://*.githubusercontent.com"
+				"media-src": "'self' https://*.githubusercontent.com"
 			}
 		}
 	}

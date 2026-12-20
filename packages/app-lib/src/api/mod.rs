@@ -1,4 +1,5 @@
 //! API for interacting with Theseus
+pub mod analytics;
 pub mod cache;
 pub mod debug_info;
 pub mod friends;
@@ -23,16 +24,17 @@ pub mod worlds;
 
 pub mod data {
     pub use crate::state::{
-        AppliedContentSetPatch, CacheBehaviour, CacheValueType, ContentFile,
-        ContentItem, ContentItemOwner, ContentItemProject, ContentItemVersion,
+        AppliedContentSetPatch, CacheBehaviour, CacheValueType,
+        CachedSharedInstanceSummary, ContentFile, ContentItem,
+        ContentItemOwner, ContentItemProject, ContentItemVersion,
         CreateInstance, Credentials, Dependency, DirectoryInfo, EditInstance,
-        Hooks, InstanceIconBackground, InstanceIconConfig,
-        InstanceInstallCandidate, InstanceInstallTarget,
-        InstanceLaunchOverridesPatch, InstanceLink, InstanceMetadata,
-        InstanceSyncedOption, InstanceSyncedOptions, InstanceTabVisibility,
-        JavaVersion, LinkedModpackInfo, MemorySettings, ModLoader,
-        ModrinthCredentials, OnboardingChecklist, Organization, OwnerType,
-        ProcessMetadata, Project, ProjectType, ProjectV3, SearchResult,
+        Hooks, IconBackground, IconConfig, InstanceInstallCandidate,
+        InstanceInstallTarget, InstanceLaunchOverridesPatch, InstanceLink,
+        InstanceMetadata, InstanceSyncedOption, InstanceSyncedOptions,
+        InstanceTabVisibility, JavaVersion, LinkedModpackInfo, MemorySettings,
+        ModLoader, ModrinthCredentials, OnboardingChecklist, Organization,
+        OwnerType, ProcessMetadata, Project, ProjectType, ProjectV3,
+        SandboxMode, SandboxOverrides, SandboxSettings, SearchResult,
         SearchResults, SearchResultsV3, Settings, SharedInstanceAttachment,
         SharedInstanceRole, TeamMember, Theme, User, UserFriend, Version,
         WindowSize,

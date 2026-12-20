@@ -4,7 +4,7 @@ import { defineMessages, useVIntl } from '@modrinth/ui'
 import { useIntersectionObserver } from '@vueuse/core'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 
-import { acquireSkinPreview } from '@/helpers/rendering/skin-previews'
+import { renderSkinPreview } from '@/platform/app-lib/skins/commands'
 
 import { type DiscoveredSkin, toSelectableSkin } from './discovered-skin'
 import { drawFrontView, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from './skin-front-view'
@@ -47,15 +47,13 @@ watch(
 		renderedUrl.value = undefined
 		renderReady.value = false
 		if (!isInView) return
-		const preview = acquireSkinPreview(selectable.value, [])
 		let active = true
 		onCleanup(() => {
 			active = false
-			preview.release()
 		})
-		void preview.promise
-			.then((result) => {
-				if (active) renderedUrl.value = result?.forwards
+		void renderSkinPreview(selectable.value)
+			.then((url) => {
+				if (active) renderedUrl.value = url
 			})
 			.catch((error) => console.warn('Could not render skin preview', error))
 	},

@@ -26,6 +26,7 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use bytes::Bytes;
 use futures::{StreamExt, TryStreamExt};
+use modrinth_sandbox::{SandboxCommand, SandboxStdio};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
@@ -971,18 +972,21 @@ pub(crate) struct Hooks<'a> {
 
 /// Horizon's client, run through the instance's wrapper command when it has one.
 fn client_command(
-    client: &Path,
+    client: PathBuf,
     wrapper: Option<&str>,
-) -> crate::Result<Command> {
+) -> crate::Result<SandboxCommand> {
+    let mut command = SandboxCommand::default();
     let Some(wrapper) = wrapper else {
-        return Ok(hidden(client));
+        command.executable = client;
+        return Ok(command);
     };
     let invalid = || {
         ErrorKind::LauncherError(format!("invalid wrapper command {wrapper}"))
     };
     let mut parts = shlex::split(wrapper).ok_or_else(invalid)?.into_iter();
-    let mut command = hidden(Path::new(&parts.next().ok_or_else(invalid)?));
-    command.args(parts).arg(client);
+    command.executable = parts.next().ok_or_else(invalid)?.into();
+    command.args = parts.map(Into::into).collect();
+    command.args.push(client.into());
     Ok(command)
 }
 
@@ -1047,18 +1051,32 @@ pub(crate) async fn launch_if_enabled(
     )
     .await?;
 
-    let mut command =
-        client_command(&folders.program("horizon-client"), hooks.wrapper)?;
-    command
-        .args(launch_args(
+    let client = folders.program("horizon-client");
+    let executable = client.to_string_lossy().into_owned();
+    let mut command = client_command(client, hooks.wrapper)?;
+    command.args.extend(
+        launch_args(
             &folders.resources,
             &game_dir,
             &session_file,
             &window,
             quick_play,
-        ))
-        .envs(hooks.env_vars.iter().cloned())
-        .current_dir(&game_dir);
+        )
+        .into_iter()
+        .map(Into::into),
+    );
+    command.passthrough_environment = std::env::vars_os()
+        .map(|(name, _)| name.into())
+        .collect();
+    command.extra_environment = hooks
+        .env_vars
+        .iter()
+        .map(|(name, value)| (name.clone().into(), value.clone().into()))
+        .collect();
+    command.working_directory = Some(game_dir);
+    command.stdout = SandboxStdio::Pipe;
+    command.stderr = SandboxStdio::Pipe;
+    command.on_finish.push(Box::new(move || drop(session)));
 
     crate::state::instances::commands::set_instance_last_played(
         &instance.id,
@@ -1078,16 +1096,16 @@ pub(crate) async fn launch_if_enabled(
     let rpc_server = crate::util::rpc::RpcServerBuilder::new().launch().await?;
     let process = state
         .process_manager
-        .insert_new_process(
+        .insert_command(
             &instance.id,
             &instance.path,
             &instance.name,
+            &state.sandbox_env_noop,
+            executable,
             command,
             hooks.post_exit,
             hooks.env_vars.to_vec(),
-            state.directories.instance_logs_dir(&instance.path),
             false,
-            session,
             rpc_server,
             state,
             async |_, _| Ok(()),
@@ -1302,18 +1320,21 @@ mod tests {
 
     #[test]
     fn the_wrapper_command_runs_horizon() {
-        let client = Path::new("game/horizon-client.exe");
+        let client = PathBuf::from("game/horizon-client.exe");
         let wrapped =
-            client_command(client, Some("gamemoderun --flag")).unwrap();
-        let wrapped = wrapped.as_std();
-        assert_eq!(wrapped.get_program(), "gamemoderun");
+            client_command(client.clone(), Some("gamemoderun --flag")).unwrap();
+        assert_eq!(wrapped.executable, Path::new("gamemoderun"));
         assert_eq!(
-            wrapped.get_args().collect::<Vec<_>>(),
+            wrapped
+                .args
+                .iter()
+                .map(|arg| arg.as_os_str())
+                .collect::<Vec<_>>(),
             ["--flag", "game/horizon-client.exe"]
         );
         assert_eq!(
-            client_command(client, None).unwrap().as_std().get_program(),
-            client.as_os_str()
+            client_command(client.clone(), None).unwrap().executable,
+            client
         );
         assert!(client_command(client, Some("\"unclosed")).is_err());
     }

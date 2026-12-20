@@ -28,9 +28,11 @@
 							<PageHeaderMetadata>
 								<PageHeaderMetadataItem>
 									{{
-										formatMessage(messages.editingProject, {
-											projectType: projectTypeDisplay.toLowerCase(),
-										})
+										project.project_type === 'project' && !isServerProject
+											? formatMessage(messages.editingGenericProject)
+											: formatMessage(messages.editingProject, {
+													projectType: projectTypeDisplay.toLowerCase(),
+												})
 									}}
 								</PageHeaderMetadataItem>
 								<PageHeaderMetadataItem>
@@ -78,15 +80,15 @@
 			>
 				<div>
 					<div
-						class="animation-ring-3 flex items-center justify-center rounded-full border-4 border-solid border-brand bg-brand-highlight opacity-40"
+						class="animation-ring-3 flex items-center justify-center rounded-full border-4 border-brand bg-brand-highlight opacity-40"
 					></div>
 
 					<div
-						class="animation-ring-2 flex items-center justify-center rounded-full border-4 border-solid border-brand bg-brand-highlight opacity-60"
+						class="animation-ring-2 flex items-center justify-center rounded-full border-4 border-brand bg-brand-highlight opacity-60"
 					></div>
 
 					<div
-						class="animation-ring-1 flex items-center justify-center rounded-full border-4 border-solid border-brand bg-brand-highlight"
+						class="animation-ring-1 flex items-center justify-center rounded-full border-4 border-brand bg-brand-highlight"
 					>
 						<DownloadIcon class="h-20 w-20 text-contrast" />
 					</div>
@@ -102,25 +104,33 @@
 			<ModpackScanModal ref="scanModal" :project_id="project.id" />
 
 			<div
-				v-if="projectInstallContext && !isSettings"
+				v-if="projectInstallTarget && !isSettings"
 				ref="stickyInstallHeaderRef"
-				class="sticky top-0 z-20 mx-auto max-w-[80rem] border-0 border-solid border-divider bg-surface-1 px-6 pt-4"
+				class="sticky top-0 z-20 mx-auto max-w-[80rem] border-0 border-divider bg-surface-1 px-6 pt-4"
 				:class="[isInstallHeaderStuck ? 'border-t' : '']"
 			>
-				<BrowseInstallHeader
-					:install-context="projectHeaderInstallContext"
-					divider
-					bottom-padding
+				<BrowseInstallHeader :target="projectInstallTarget" divider bottom-padding />
+				<div
+					aria-hidden="true"
+					class="pointer-events-none absolute inset-x-0 top-full h-6 bg-gradient-to-b from-surface-1 to-transparent transition-opacity duration-200 motion-reduce:transition-none"
+					:class="isInstallHeaderStuck ? 'opacity-100' : 'opacity-0'"
 				/>
 			</div>
 			<SelectedProjectsFloatingBar
-				v-if="projectInstallContext && !isSettings"
-				:install-context="projectInstallContext"
+				v-if="projectInstallTarget && !isSettings"
+				:selection="serverInstall.selection"
 			/>
-			<div class="new-page sidebar" :class="{ 'alt-layout': cosmetics.leftContentLayout }">
+			<div
+				class="new-page sidebar"
+				:class="{
+					'alt-layout': cosmetics.leftContentLayout,
+					'min-[1060px]:[--ad-slot-height:280px] min-[1060px]:[--ad-slot-width:336px] min-[1060px]:[--page-sidebar-width:21rem]':
+						!auth.user && tags.approvedStatuses.includes(projectV3.status),
+				}"
+			>
 				<div
 					class="normal-page__header relative mb-4"
-					:class="projectInstallContext && !isSettings ? 'mt-0' : 'mt-4'"
+					:class="projectInstallTarget && !isSettings ? 'mt-0' : 'mt-4'"
 				>
 					<div class="mb-6">
 						<ModerationProjectNags
@@ -135,6 +145,7 @@
 							:project-v3="projectV3"
 							:versions="versions ?? undefined"
 							:current-member="currentMember"
+							:can-bypass-validation="isStaff(auth.user)"
 							:collapsed="collapsedChecklist"
 							:route-name="route.name"
 							:tags="tags"
@@ -149,7 +160,7 @@
 						v-if="projectV3Loaded"
 						:project="project"
 						:project-v3="projectV3"
-						:show-status-badge="!!currentMember || projectV3.status !== 'approved'"
+						:status-badge="projectStatusBadge"
 						@category="(category) => router.push(`${projectSearchUrl}?f=categories:${category}`)"
 					>
 						<template #actions>
@@ -451,6 +462,7 @@
 						<nuxt-link
 							to="/news/article/new-environments"
 							target="_blank"
+							rel="nofollow"
 							class="mt-1 block w-fit font-semibold text-orange hover:underline"
 						>
 							{{ formatMessage(messages.environmentMigrationLink) }}
@@ -474,6 +486,13 @@
 				</div>
 
 				<div class="normal-page__sidebar">
+					<GameAwardsNomineeCard
+						v-if="gameAwardsNominee"
+						v-bind="gameAwardsNominee"
+						:dismissed="flags.hideGameAwardsVotingDetails"
+						:class="isProjectDescriptionPage ? 'max-lg:hidden' : undefined"
+						@dismiss="dismissGameAwardsVotingDetails"
+					/>
 					<ProjectSidebarServerInfo
 						v-if="isServerProject"
 						:loading="!serverDataLoaded"
@@ -484,7 +503,7 @@
 						:supported-versions="serverSupportedVersions"
 						:loaders="serverModpackLoaders"
 						:status-online="projectV3?.minecraft_java_server?.ping?.data != null"
-						class="card flex-card"
+						class="card flex flex-col gap-3 shadow-card"
 					/>
 					<ProjectSidebarCompatibility
 						v-if="
@@ -493,25 +512,32 @@
 						:project="project"
 						:tags="tags"
 						:project-v3="projectV3"
-						class="card flex-card"
+						:variant="sidebarVariant"
+						class="card flex flex-col gap-3 shadow-card"
 					/>
 					<AdPlaceholder v-if="!auth.user && tags.approvedStatuses.includes(projectV3.status)" />
 					<ProjectSidebarLinks
 						:project="project"
 						:project-v3="projectV3"
 						:link-target="$external()"
-						class="card flex-card"
+						:variant="sidebarVariant"
+						class="card flex flex-col gap-3 shadow-card"
 					/>
-					<ProjectSidebarTags :project="project" class="card flex-card" />
+					<ProjectSidebarTags
+						:project="project"
+						:variant="sidebarVariant"
+						class="card flex flex-col gap-3 shadow-card"
+					/>
 					<ProjectSidebarCreators
 						:organization="organization"
 						:members="members"
 						:loading="creatorsLoading"
 						:org-link="(slug) => `/organization/${slug}`"
 						:user-link="(username) => `/user/${username}`"
-						class="card flex-card"
+						:variant="sidebarVariant"
+						class="card flex flex-col gap-3 shadow-card"
 					>
-						<template v-if="isStaff(auth.user)" #organization-details>
+						<template v-if="showCreatorStats" #organization-details>
 							<ProjectStatusStats
 								v-if="
 									!creatorStats.organizationLoading.value && !creatorStats.organizationError.value
@@ -519,7 +545,7 @@
 								:stats="creatorStats.organizationStats.value"
 							/>
 						</template>
-						<template v-if="isStaff(auth.user)" #member-details="{ member }">
+						<template v-if="showCreatorStats" #member-details="{ member }">
 							<ProjectStatusStats
 								v-if="!creatorStats.membersLoading.value && !creatorStats.membersError.value"
 								:stats="creatorStats.memberStats.value[member.user.id] ?? []"
@@ -531,12 +557,20 @@
 						:link-target="$external()"
 						:hide-license="isServerProject"
 						:show-followers="isServerProject"
-						class="card flex-card"
+						:variant="sidebarVariant"
+						class="card flex flex-col gap-3 shadow-card"
 					/>
 				</div>
 
 				<div class="normal-page__content">
 					<NavTabs :links="navLinks" replace page-nav />
+					<GameAwardsNomineeCard
+						v-if="gameAwardsNominee && isProjectDescriptionPage"
+						v-bind="gameAwardsNominee"
+						:dismissed="flags.hideGameAwardsVotingDetails"
+						class="lg:hidden"
+						@dismiss="dismissGameAwardsVotingDetails"
+					/>
 					<NuxtPage @on-download="triggerDownloadAnimation" @delete-version="deleteVersion" />
 				</div>
 			</div>
@@ -549,6 +583,7 @@
 </template>
 
 <script setup>
+import { getApiErrorMessage } from '@modrinth/api-client'
 import {
 	ChartIcon,
 	ClipboardCopyIcon,
@@ -563,7 +598,6 @@ import {
 	PlayIcon,
 	ReportIcon,
 	ScaleIcon,
-	ScanEyeIcon,
 	SearchIcon,
 	ServerPlusIcon,
 	SettingsIcon,
@@ -581,7 +615,9 @@ import {
 	defineMessages,
 	formatDependencyProjectFilterOption,
 	formatProjectTypeSentence,
+	GameAwardsNomineeCard,
 	getActiveDisclosures,
+	getGameAwardsNominee,
 	IconButton,
 	injectModrinthClient,
 	injectNotificationManager,
@@ -615,7 +651,16 @@ import {
 import { formatProjectType, isStaff } from '@modrinth/utils'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useLocalStorage } from '@vueuse/core'
-import { nextTick, onScopeDispose, readonly, ref, useTemplateRef, watch, watchEffect } from 'vue'
+import {
+	nextTick,
+	onScopeDispose,
+	onServerPrefetch,
+	readonly,
+	ref,
+	useTemplateRef,
+	watch,
+	watchEffect,
+} from 'vue'
 
 import { navigateTo } from '#app'
 import ProjectStatusStats from '~/components/ProjectStatusStats.vue'
@@ -627,6 +672,7 @@ import ProjectCollectionSaveButton from '~/components/ui/ProjectCollectionSaveBu
 import ProjectDownloadModal from '~/components/ui/ProjectDownloadModal/index.vue'
 import ProjectMemberHeader from '~/components/ui/ProjectMemberHeader.vue'
 import { getSignInRouteObj } from '~/composables/auth.ts'
+import { promptAuth } from '~/composables/auth-modal.ts'
 import { useCreatorProjectStats } from '~/composables/creator-project-stats'
 import { saveFeatureFlags } from '~/composables/featureFlags.ts'
 import { useProjectLinkValidation } from '~/composables/link-network-validation'
@@ -692,6 +738,7 @@ watch(() => route.query.dep, absorbDepQuery, { immediate: true })
 
 const tags = useGeneratedState()
 const flags = useFeatureFlags()
+const sidebarVariant = computed(() => (flags.value.projectSidebarRedesign ? 'browse' : 'legacy'))
 const cosmetics = useCosmetics()
 const formatRelativeTime = useRelativeTime()
 
@@ -868,7 +915,7 @@ const messages = defineMessages({
 	},
 	openInModview: {
 		id: 'project.actions.open-in-modview',
-		defaultMessage: 'Open in modview',
+		defaultMessage: 'Modview',
 	},
 	viewDependents: {
 		id: 'project.actions.view-dependents',
@@ -934,6 +981,10 @@ const messages = defineMessages({
 	editingProject: {
 		id: 'project.settings.editing-project',
 		defaultMessage: 'Editing {projectType} project',
+	},
+	editingGenericProject: {
+		id: 'project.settings.editing-generic-project',
+		defaultMessage: 'Editing project',
 	},
 })
 
@@ -1027,19 +1078,18 @@ const project = computed(() => {
 	}
 })
 
+const gameAwardsNominee = computed(() => getGameAwardsNominee(project.value))
+const isProjectDescriptionPage = computed(() => route.name === 'type-project')
+
+function dismissGameAwardsVotingDetails() {
+	flags.value.hideGameAwardsVotingDetails = true
+	saveFeatureFlags()
+}
+
 const routeProjectType = computed(() =>
 	Array.isArray(route.params.type) ? route.params.type[0] : route.params.type,
 )
-const projectInstallType = computed(() => ({
-	id: project.value?.actualProjectType ?? routeProjectType.value,
-}))
-const serverInstallModalRef = ref(null)
-const serverInstallDebug = useDebugLogger('ProjectServerInstall')
-const { installContext: serverBrowseInstallContext } = useServerInstallContent({
-	projectType: projectInstallType,
-	onboardingModalRef: serverInstallModalRef,
-	debug: serverInstallDebug,
-})
+const { target: serverInstallTarget, serverInstall } = useServerInstallContent()
 const projectDiscoverBackUrl = computed(() => {
 	const discoverType =
 		routeProjectType.value === 'project'
@@ -1048,27 +1098,12 @@ const projectDiscoverBackUrl = computed(() => {
 
 	return `/discover/${discoverType}s${getInstallContextQueryString(['sid', 'wid', 'from', 'shi'])}`
 })
-const projectInstallContext = computed(() => {
-	const context = serverBrowseInstallContext.value
-	if (!context) return null
+const projectInstallTarget = computed(() => {
+	const target = serverInstallTarget.value
+	if (!target) return null
 	return {
-		...context,
-		backUrl: projectDiscoverBackUrl.value,
-		backLabel: formatMessage(messages.backToDiscover),
-		discardSelectedAndBack: async () => {
-			await (context.clearSelected ?? context.clearQueued)?.()
-			await navigateTo(projectDiscoverBackUrl.value)
-		},
-	}
-})
-const projectHeaderInstallContext = computed(() => {
-	const context = projectInstallContext.value
-	if (!context) return null
-	return {
-		...context,
-		onBack: undefined,
-		selectedProjects: [],
-		isInstallingSelected: false,
+		...target,
+		back: { to: projectDiscoverBackUrl.value, label: formatMessage(messages.backToDiscover) },
 	}
 })
 
@@ -1192,6 +1227,7 @@ const {
 	data: allMembersRaw,
 	error: _membersError,
 	isPending: membersPending,
+	suspense: suspenseMembers,
 } = useQuery({
 	queryKey: computed(() => ['project', projectId.value, 'members']),
 	queryFn: () => client.labrinth.projects_v3.getMembers(projectId.value),
@@ -1224,12 +1260,13 @@ const {
 
 const dependencies = computed(() => dependenciesRaw.value ?? null)
 
-// V3 Versions - lazy loaded client-side only (except for staff, who need v3 versions for moderation)
-const versionsEnabled = ref(false)
+const VERSION_LIST_ROUTES = ['type-project-changelog', 'type-project-versions']
+const versionsEnabled = ref(VERSION_LIST_ROUTES.includes(String(route.name)))
 const {
 	data: versionsV3,
 	error: _versionsV3Error,
 	isFetching: versionsV3Loading,
+	suspense: suspenseVersionsV3,
 } = useQuery({
 	queryKey: computed(() => ['project', projectId.value, 'versions', 'v3']),
 	queryFn: () =>
@@ -1239,6 +1276,11 @@ const {
 		}),
 	staleTime: STALE_TIME_LONG,
 	enabled: computed(() => !!projectId.value && (versionsEnabled.value || isStaff(auth.value.user))),
+})
+
+onServerPrefetch(async () => {
+	if (!projectId.value || !VERSION_LIST_ROUTES.includes(String(route.name))) return
+	await Promise.all([suspenseVersionsV3(), suspenseMembers()])
 })
 
 // Organization
@@ -1313,7 +1355,7 @@ const versions = computed(() => {
 const versionsLoading = computed(() => versionsV3Loading.value)
 const versionsLoaded = computed(() => versionsV3.value !== undefined || !!_versionsV3Error.value)
 
-// Load versions on demand (client-side only)
+// Load versions on demand
 function loadVersions() {
 	debug('loadVersions called', {
 		projectId: projectId.value,
@@ -1389,11 +1431,7 @@ function mergeV3ProjectPatch(old, data) {
 }
 
 function addProjectMutationErrorNotification(error) {
-	const description =
-		error?.v1Error?.description ??
-		error?.responseData?.description ??
-		error?.data?.description ??
-		error?.message
+	const description = getApiErrorMessage(error)
 	const response = error?.responseData ?? error?.data ?? error?.v1Error
 	const isProjectValidationError =
 		Array.isArray(response?.details?.nags) || description === PROJECT_REVIEW_VALIDATION_ERROR
@@ -1703,10 +1741,15 @@ const members = computed(() => {
 	return owner ? [owner, ...rest] : rest
 })
 
+const showCreatorStats = computed(
+	() =>
+		isStaff(auth.value.user) &&
+		modSettings.value.get(moderationSettings.General.ShowCreatorStatsOnPublicPages),
+)
 const creatorStats = useCreatorProjectStats(
 	computed(() => members.value.map((member) => member.user.id)),
 	computed(() => organization.value?.id ?? ''),
-	computed(() => isStaff(auth.value.user)),
+	showCreatorStats,
 )
 
 const isMember = computed(
@@ -1740,6 +1783,30 @@ const currentMember = computed(() => {
 	}
 
 	return val
+})
+
+const projectStatusBadge = computed(() => {
+	const project = projectV3.value
+	if (!project) return
+	if (!project.in_review) {
+		return currentMember.value || project.status !== 'approved' ? project.status : undefined
+	}
+
+	const user = auth.value.user
+	if (
+		user &&
+		(isStaff(user) ||
+			[...allMembers.value, ...(organization.value?.members ?? [])].some(
+				(member) => member.accepted && member.user.id === user.id,
+			))
+	) {
+		return 'processing'
+	}
+
+	if (project.review_outcome === 'approved') {
+		return project.visibility === 'public' ? undefined : project.visibility
+	}
+	return project.review_outcome === 'never_reviewed' ? 'draft' : project.review_outcome
 })
 
 const {
@@ -1974,7 +2041,7 @@ async function checkModpackArchives() {
 	} catch (error) {
 		addNotification({
 			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: error?.data?.description ?? error?.message ?? String(error),
+			text: getApiErrorMessage(error),
 			type: 'error',
 		})
 	} finally {
@@ -2049,15 +2116,6 @@ const projectHeaderMoreActions = computed(() => {
 			shown: !!auth.value.user && isStaff,
 		},
 		{
-			id: 'tech-review',
-			label: 'Tech review',
-			icon: ScanEyeIcon,
-			type: 'link',
-			to: `/moderation/technical-review/${project.value?.id}`,
-			tone: 'orange',
-			shown: !!auth.value.user && isStaff,
-		},
-		{
 			id: 'moderation-modpack-rescan',
 			label: formatMessage(messages.rescanModpack),
 			icon: FolderSearchIcon,
@@ -2125,18 +2183,6 @@ function getDependentSearchTypes() {
 	return projectTypes.length > 0 ? projectTypes : ['mod']
 }
 
-const createCanonicalUrl = () =>
-	project.value ? `https://modrinth.com/project/${project.value.id}` : undefined
-
-useHead({
-	link: [
-		{
-			rel: 'canonical',
-			href: createCanonicalUrl,
-		},
-	],
-})
-
 if (!route.name.startsWith('type-project-settings')) {
 	useSeoMeta({
 		title: () => title.value,
@@ -2147,13 +2193,14 @@ if (!route.name.startsWith('type-project-settings')) {
 			project.value
 				? (project.value?.icon_url ?? 'https://cdn.modrinth.com/placeholder-square.png')
 				: 'https://cdn.modrinth.com/not-found.png',
-		ogUrl: createCanonicalUrl,
-		robots: () => (project.value?.status === 'approved' ? 'all' : 'noindex'),
+		robots: () => {
+			if (String(route.name ?? '').startsWith('type-project-moderation')) return 'noindex'
+			return project.value?.status === 'approved' ? 'all' : 'noindex'
+		},
 	})
 } else {
 	useSeoMeta({
 		robots: 'noindex',
-		ogUrl: createCanonicalUrl,
 	})
 }
 
@@ -2182,7 +2229,7 @@ function reportProjectFromHeader() {
 	if (auth.value.user) {
 		reportProject(project.value.id)
 	} else {
-		navigateTo(getSignInRouteObj(route, getReportPath('project', project.value.id)))
+		void promptAuth(getSignInRouteObj(route, getReportPath('project', project.value.id)))
 	}
 }
 
@@ -2202,7 +2249,8 @@ watch(
 async function setProcessing() {
 	if (
 		patchStatusMutation.isPending.value ||
-		!canSubmitProjectForReview(projectValidation.value, reviewSubmissionLoading.value) ||
+		(!isStaff(auth.value.user) &&
+			!canSubmitProjectForReview(projectValidation.value, reviewSubmissionLoading.value)) ||
 		(isRejected(project.value) && !canResubmitProjectForReview(thread.value))
 	) {
 		return false
@@ -2210,9 +2258,9 @@ async function setProcessing() {
 	reviewSubmissionPending.value = true
 	startLoading()
 	try {
-		const validation = await refreshProjectValidation()
+		const validation = isStaff(auth.value.user) ? null : await refreshProjectValidation()
 		if (
-			!canSubmitProjectForReview(validation, false) ||
+			(!isStaff(auth.value.user) && !canSubmitProjectForReview(validation, false)) ||
 			(isRejected(project.value) && !canResubmitProjectForReview(thread.value))
 		) {
 			return false
@@ -2396,6 +2444,8 @@ function triggerDownloadAnimation() {
 }
 
 const INSTALL_CONTEXT_QUERY_KEYS = ['sid', 'wid', 'from', 'shi']
+/** Install context plus the versions filters (`g`/`l`) set when arriving from browse. */
+const PROJECT_TAB_QUERY_KEYS = [...INSTALL_CONTEXT_QUERY_KEYS, 'g', 'l']
 
 function getInstallContextQueryString(keys = INSTALL_CONTEXT_QUERY_KEYS) {
 	const params = new URLSearchParams()
@@ -2418,7 +2468,7 @@ function getInstallContextQueryString(keys = INSTALL_CONTEXT_QUERY_KEYS) {
 }
 
 function withInstallContextQuery(path) {
-	return `${path}${getInstallContextQueryString()}`
+	return `${path}${getInstallContextQueryString(PROJECT_TAB_QUERY_KEYS)}`
 }
 
 async function deleteVersion(id) {
@@ -2535,7 +2585,7 @@ provideProjectPageContext({
 })
 </script>
 
-<style lang="scss" scoped>
+<style scoped>
 .settings-header {
 	display: flex;
 	flex-direction: row;
@@ -2636,7 +2686,7 @@ provideProjectPageContext({
 		width: fit-content;
 		height: fit-content;
 
-		> * {
+		& > * {
 			position: absolute;
 			scale: 1;
 			transition: all 0.2s ease-out;

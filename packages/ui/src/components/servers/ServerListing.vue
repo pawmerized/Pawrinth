@@ -1,6 +1,6 @@
 <template>
 	<div
-		class="transition-all"
+		class="rounded-2xl shadow-card transition-transform"
 		:class="{
 			pressable: !isDisabled,
 			hoverable: !isDisabled,
@@ -13,7 +13,7 @@
 		@keydown.space.prevent.self="navigateToServer"
 	>
 		<div
-			class="flex flex-row items-center overflow-x-hidden rounded-2xl border-[1px] border-solid border-surface-4 bg-bg-raised p-4 transition-all duration-150"
+			class="card-surface flex flex-row items-center overflow-x-hidden bg-bg-raised p-4 shadow-none transition-all duration-150"
 			:class="{
 				'!rounded-b-none border-b-0': hasNotice,
 				'bg-surface-2': isDisabled,
@@ -23,9 +23,14 @@
 		>
 			<div
 				v-if="hasIconOverlay"
-				class="flex size-16 items-center justify-center rounded-xl border-[1px] border-solid border-button-border bg-button-bg shadow-sm"
+				class="flex size-16 items-center justify-center rounded-xl border border-button-border bg-button-bg shadow-sm"
 			>
-				<ServerIcon :image="image ?? undefined" :disabled="isDisabled" class="!rounded-xl" />
+				<ServerIcon
+					:image="image"
+					:config="iconConfig"
+					:disabled="isDisabled"
+					class="!rounded-xl"
+				/>
 				<SpinnerIcon
 					v-if="isProvisioning || isUpgrading"
 					class="size-8 animate-spin absolute text-contrast"
@@ -33,7 +38,7 @@
 				/>
 				<LockIcon v-else class="size-8 absolute" :class="{ 'opacity-50': isDisabled }" />
 			</div>
-			<ServerIcon v-else :image="image ?? undefined" :disabled="isDisabled" />
+			<ServerIcon v-else :image="image" :config="iconConfig" :disabled="isDisabled" />
 			<div class="ml-4 flex flex-col gap-1.5">
 				<div class="flex flex-row items-center gap-2.5">
 					<h2 class="m-0 text-xl font-bold text-contrast" :class="{ 'opacity-50': isDisabled }">
@@ -42,7 +47,7 @@
 					<div
 						v-if="owner"
 						v-tooltip="formatMessage(messages.ownerTooltip, { username: owner.username })"
-						class="flex min-w-0 items-center gap-1 rounded-full bg-surface-4 px-2 pr-2.5 py-1 text-sm font-medium text-primary !border !border-surface-5 border-solid"
+						class="flex min-w-0 items-center gap-1 rounded-full bg-surface-4 px-2 pr-2.5 py-1 text-sm font-medium text-primary !border !border-surface-5"
 						:class="{ 'opacity-50': isDisabled }"
 					>
 						<Avatar
@@ -57,7 +62,7 @@
 					</div>
 					<div
 						v-if="isConfiguring && noticeType !== 'cancelled' && noticeType !== 'setToCancel'"
-						class="flex min-w-0 items-center gap-2 truncate text-sm font-medium text-brand rounded-full bg-brand-highlight border border-solid border-brand px-2.5 h-[28px]"
+						class="flex min-w-0 items-center gap-2 truncate text-sm font-medium text-brand rounded-full bg-brand-highlight border border-brand px-2.5 h-[28px]"
 					>
 						<SparklesIcon class="size-5 shrink-0 font-semibold" />
 						{{ formatMessage(messages.newLabel) }}
@@ -282,6 +287,7 @@ import {
 } from '../../../../assets/generated-icons'
 import { useFormatDateTime } from '../../composables'
 import { defineMessages, useVIntl } from '../../composables/i18n'
+import { useServerIcon } from '../../composables/use-server-icon'
 import { injectModrinthClient } from '../../providers/api-client'
 import Avatar from '../base/Avatar.vue'
 import IntlFormatted from '../base/IntlFormatted.vue'
@@ -420,6 +426,7 @@ type ServerListingProps = {
 	loader_version?: string | null
 	net?: Archon.Servers.v0.Net
 	upstream?: Archon.Servers.v0.Upstream | null
+	icon?: Archon.Icons.v1.ServerIcon | null
 	flows?: Archon.Servers.v0.Flows
 	pendingChange?: PendingChange
 	online?: boolean
@@ -437,7 +444,7 @@ type ServerListingProps = {
 const props = defineProps<ServerListingProps>()
 const router = useRouter()
 
-const { archon, kyros, labrinth } = injectModrinthClient()
+const { labrinth } = injectModrinthClient()
 
 const isConfiguring = computed(() => props.flows?.intro)
 const isUpgrading = computed(
@@ -527,86 +534,9 @@ const { data: projectData } = useQuery({
 
 const iconUrl = computed(() => projectData.value?.icon_url)
 
-async function processImageBlob(blob: Blob, size: number): Promise<string> {
-	return new Promise((resolve) => {
-		const canvas = document.createElement('canvas')
-		const ctx = canvas.getContext('2d')!
-		const img = new Image()
-		img.onload = () => {
-			canvas.width = size
-			canvas.height = size
-			ctx.drawImage(img, 0, 0, size, size)
-			const dataURL = canvas.toDataURL('image/png')
-			URL.revokeObjectURL(img.src)
-			resolve(dataURL)
-		}
-		img.src = URL.createObjectURL(blob)
-	})
-}
-
-async function dataURLToBlob(dataURL: string): Promise<Blob> {
-	const res = await fetch(dataURL)
-	return res.blob()
-}
-
-const { data: image } = useQuery({
-	queryKey: ['server-icon', props.server_id] as const,
-	queryFn: async (): Promise<string | null> => {
-		if (!props.server_id || props.status !== 'available') return null
-
-		try {
-			const fsAuth = await archon.servers_v0.getFilesystemAuth(props.server_id)
-
-			try {
-				const blob = await kyros.files_v0.downloadFileWithAuth(fsAuth, '/server-icon.png')
-				return await processImageBlob(blob, 64)
-			} catch (error) {
-				const statusCode = (error as { statusCode?: number })?.statusCode
-				if (statusCode != null && statusCode !== 404) {
-					throw error
-				}
-
-				try {
-					const originalBlob = await kyros.files_v0.downloadFileWithAuth(
-						fsAuth,
-						'/server-icon-original.png',
-					)
-					return await processImageBlob(originalBlob, 64)
-				} catch (originalError) {
-					const originalStatusCode = (originalError as { statusCode?: number })?.statusCode
-					if (originalStatusCode != null && originalStatusCode !== 404) {
-						throw originalError
-					}
-				}
-
-				const projectIcon = iconUrl.value
-				if (projectIcon) {
-					const response = await fetch(projectIcon)
-					const blob = await response.blob()
-
-					const scaledDataUrl = await processImageBlob(blob, 64)
-					const scaledBlob = await dataURLToBlob(scaledDataUrl)
-					const scaledFile = new File([scaledBlob], 'server-icon.png', { type: 'image/png' })
-
-					await kyros.files_v0.uploadFileWithAuth(fsAuth, '/server-icon.png', scaledFile).promise
-
-					const originalFile = new File([blob], 'server-icon-original.png', {
-						type: 'image/png',
-					})
-					await kyros.files_v0.uploadFileWithAuth(fsAuth, '/server-icon-original.png', originalFile)
-						.promise
-
-					return scaledDataUrl
-				}
-			}
-
-			return null
-		} catch (error) {
-			console.debug('Icon processing failed:', error)
-			return null
-		}
-	},
-	enabled: computed(() => !!props.server_id && props.status === 'available'),
+const { config: iconConfig, image } = useServerIcon(() => props.server_id, {
+	icon: () => props.icon,
+	enabled: computed(() => props.status === 'available'),
 })
 
 const copied = ref(false)
@@ -636,11 +566,11 @@ async function copyToClipboard(text: string) {
 
 <style scoped>
 .server-listing-notice {
-	@apply relative flex w-full rounded-b-2xl border-[1px] border-solid p-4 flex-col gap-4 border-surface-4 bg-bg-raised text-primary;
+	@apply relative flex w-full rounded-b-2xl border p-4 flex-col gap-4 border-surface-4 bg-bg-raised text-primary transition-[filter] duration-150;
 }
 
-.hoverable:hover:not(:has([data-subdomain-label]:hover, [data-server-listing-button]:hover)) {
-	filter: brightness(1.2);
+.hoverable:hover:not(:has([data-subdomain-label]:hover, [data-server-listing-button]:hover)) > div {
+	filter: brightness(var(--hover-brightness));
 }
 
 .pressable:active:not(:has([data-subdomain-label]:active, [data-server-listing-button]:active)) {

@@ -9,12 +9,13 @@ use tracing::trace;
 
 use crate::env::ENV;
 use crate::routes::ApiError;
+use crate::util::http::HTTP_CLIENT;
 
-pub fn transaction_id_stripe_pi(pi: &stripe::PaymentIntentId) -> String {
+pub fn transaction_id_stripe_pi(pi: &stripe_shared::PaymentIntentId) -> String {
     format!("stripe:charge:{pi}")
 }
 
-pub fn transaction_id_stripe_pyr(charge: &stripe::RefundId) -> String {
+pub fn transaction_id_stripe_pyr(charge: &stripe_shared::RefundId) -> String {
     format!("stripe:refund:{charge}")
 }
 
@@ -44,7 +45,7 @@ pub struct Address {
 }
 
 impl Address {
-    pub fn from_stripe_address(address: &stripe::Address) -> Self {
+    pub fn from_stripe_address(address: &stripe_shared::Address) -> Self {
         Self {
             country: address.country.clone(),
             line1: address.line1.clone(),
@@ -159,10 +160,7 @@ pub struct Client {
 impl Client {
     pub fn from_env() -> Result<Self, ApiError> {
         Ok(Self {
-            client: reqwest::Client::builder()
-                .user_agent("Modrinth")
-                .build()
-                .expect("AnrokClient to build"),
+            client: HTTP_CLIENT.clone(),
             api_key: ENV.ANROK_API_KEY.clone(),
             api_url: ENV.ANROK_API_URL.trim_start_matches('/').to_owned(),
         })

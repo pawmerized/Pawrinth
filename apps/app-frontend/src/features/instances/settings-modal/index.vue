@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import type { Labrinth } from '@modrinth/api-client'
 import {
-	ChevronRightIcon,
+	BugIcon,
 	CodeIcon,
 	CoffeeIcon,
 	InfoIcon,
 	RocketIcon,
 	Settings2Icon,
+	ShieldIcon,
 	UsersIcon,
 	WindowIcon,
 	WrenchIcon,
 } from '@modrinth/assets'
 import {
-	Avatar,
 	commonMessages,
 	defineMessage,
 	defineMessages,
@@ -22,12 +22,13 @@ import {
 } from '@modrinth/ui'
 import type { PlatformTag } from '@modrinth/utils'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
+import { troubleshootingMessages } from '@/features/debug-info/messages'
 import { isHorizonCandidate } from '@/features/plus-horizon/horizon'
 import HorizonSettings from '@/features/plus-horizon/horizon-settings.vue'
 import { get_project_v3 } from '@/helpers/cache'
-import { get_linked_modpack_info, getInstanceIconUrl } from '@/helpers/instance'
+import { get_linked_modpack_info } from '@/helpers/instance'
 import { get_loader_versions } from '@/helpers/metadata'
 import { get_game_versions, get_loaders } from '@/helpers/tags'
 import type { GameInstance } from '@/helpers/types'
@@ -37,8 +38,10 @@ import HooksSettings from './hooks-settings.vue'
 import InstallationSettings from './installation-settings.vue'
 import { provideInstanceSettings } from './instance-settings-context.ts'
 import JavaSettings from './java-settings.vue'
-import SharingSettings from './sharing-settings.vue'
+import SandboxSettings from './sandbox-settings.vue'
+import SharingSettings from './sharing-settings/index.vue'
 import SyncedOptionsSettings from './synced-options-settings.vue'
+import TroubleshootingSettings from './troubleshooting-settings.vue'
 import WindowSettings from './window-settings.vue'
 
 const { formatMessage } = useVIntl()
@@ -136,6 +139,22 @@ const tabs = computed<TabbedModalTab[]>(() => [
 		shown: props.instance.shared_instance?.role === 'owner' && !props.instance.quarantined,
 	},
 	{
+		name: troubleshootingMessages.tabTitle,
+		icon: BugIcon,
+		category: tabCategories.instance,
+		content: TroubleshootingSettings,
+	},
+	{
+		name: defineMessage({
+			id: 'instance.settings.tabs.sandbox',
+			defaultMessage: 'Sandboxing',
+		}),
+		icon: ShieldIcon,
+		category: tabCategories.game,
+		content: SandboxSettings,
+		badge: commonMessages.beta,
+	},
+	{
 		name: defineMessage({
 			id: 'instance.settings.tabs.java.label',
 			defaultMessage: 'Java and memory',
@@ -193,30 +212,37 @@ function getSupportedModpackLoaders() {
 
 // Preload
 useQuery({
+	networkMode: 'always' as const,
 	queryKey: ['instance-settings', 'loader-versions', 'fabric'],
 	queryFn: () => get_loader_versions('fabric'),
 })
 useQuery({
+	networkMode: 'always' as const,
 	queryKey: ['instance-settings', 'loader-versions', 'forge'],
 	queryFn: () => get_loader_versions('forge'),
 })
 useQuery({
+	networkMode: 'always' as const,
 	queryKey: ['instance-settings', 'loader-versions', 'quilt'],
 	queryFn: () => get_loader_versions('quilt'),
 })
 useQuery({
+	networkMode: 'always' as const,
 	queryKey: ['instance-settings', 'loader-versions', 'neo'],
 	queryFn: () => get_loader_versions('neo'),
 })
 useQuery({
+	networkMode: 'always' as const,
 	queryKey: ['instance-settings', 'game-versions'],
 	queryFn: get_game_versions,
 })
 useQuery({
+	networkMode: 'always' as const,
 	queryKey: ['instance-settings', 'loaders', 'modpack'],
 	queryFn: getSupportedModpackLoaders,
 })
 useQuery({
+	networkMode: 'always' as const,
 	queryKey: computed(() => ['linkedModpackInfo', props.instance.id]),
 	queryFn: () => get_linked_modpack_info(props.instance.id, 'stale_while_revalidate'),
 	enabled: computed(() => !!props.instance.link?.project_id && !props.offline),
@@ -225,14 +251,12 @@ useQuery({
 function show(tabIndex?: number) {
 	if (props.instance.link?.project_id) {
 		queryClient.prefetchQuery({
+			networkMode: 'always' as const,
 			queryKey: ['linkedModpackInfo', props.instance.id],
 			queryFn: () => get_linked_modpack_info(props.instance.id, 'stale_while_revalidate'),
 		})
 	}
-	tabbedModal.value?.show()
-	if (tabIndex !== undefined) {
-		nextTick(() => tabbedModal.value?.setTab(tabIndex))
-	}
+	tabbedModal.value?.show(undefined, tabIndex)
 }
 
 function showHorizon() {
@@ -251,23 +275,14 @@ defineExpose({ show, hide, showHorizon, showJava })
 	<TabbedModal
 		ref="tabbedModal"
 		:tabs="tabs"
+		:header="formatMessage(commonMessages.settingsLabel)"
 		:on-after-hide="handleAfterHide"
-		max-width="928px"
-		width="928px"
+		width="1080px"
+		max-width="1080px"
+		height="min(800px, calc(100dvh - 6rem))"
 	>
-		<template #title>
-			<span class="flex items-center gap-2 text-lg font-semibold text-primary">
-				<Avatar
-					:src="getInstanceIconUrl(instance.icon_path)"
-					size="24px"
-					:tint-by="props.instance.id"
-					pad-transparent-corners
-				/>
-				{{ instance.name }} <ChevronRightIcon />
-				<span class="font-extrabold text-contrast">{{
-					formatMessage(commonMessages.settingsLabel)
-				}}</span>
-			</span>
+		<template #breadcrumb>
+			<span class="truncate">{{ instance.name }}</span>
 		</template>
 	</TabbedModal>
 </template>

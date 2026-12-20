@@ -7,7 +7,7 @@
 		max-width="500px"
 	>
 		<div class="flex flex-col gap-4">
-			<Admonition type="critical" header="This account will become locked">
+			<Admonition class="shadow-none" type="critical" header="This account will become locked">
 				{{ user.username }} will be signed out on every device and will not be able to login until
 				their account is unlocked.
 			</Admonition>
@@ -88,7 +88,11 @@ async function lock(): Promise<void> {
 	isLocking.value = true
 	try {
 		await client.labrinth.moderation_internal.lockUser(props.user.id, reason.value.trim())
-		await queryClient.invalidateQueries({ queryKey: ['user', props.userId] })
+		await Promise.all(
+			[...new Set([props.userId, props.user.id])].map((id) =>
+				queryClient.invalidateQueries({ queryKey: ['user', id] }),
+			),
+		)
 		hide()
 		notificationManager.addNotification({
 			type: 'success',

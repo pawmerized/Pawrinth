@@ -36,7 +36,7 @@
 									<span
 										v-for="{ value: loader, label } in selectedOptions"
 										:key="`package-loader-tag-${loader}`"
-										class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-solid bg-surface-4 px-2 py-1 text-sm font-medium transition-all hover:brightness-[110%]"
+										class="inline-flex cursor-pointer items-center gap-1 rounded-full border bg-surface-4 px-2 py-1 text-sm font-medium transition-all hover:brightness-[110%]"
 										:style="`color: var(--color-platform-${loader})`"
 										@click.stop="packageLoaders = packageLoaders.filter((x) => x !== loader)"
 									>
@@ -127,7 +127,36 @@
 					class="mb-4"
 				>
 					<template #headerActions="{ primaryFile, promotedFiles }">
+						<SplitButton
+							v-if="!!primaryFile?.url && hasDownloadDependencies(version)"
+							v-tooltip="primaryFile.filename + ' (' + formatBytes(primaryFile.size) + ')'"
+							type="colored"
+							color="brand"
+							:menu-label="formatMessage(messages.moreDownloadOptions)"
+							:menu-disabled="!!downloadingVersionId"
+							:options="[
+								{
+									id: 'download-with-dependencies',
+									label: formatMessage(messages.downloadWithDependencies),
+									action: downloadVersionFiles,
+								},
+							]"
+							@click="downloadPrimaryFile"
+						>
+							<DownloadIcon aria-hidden="true" />
+							{{ formatMessage(commonMessages.downloadButton) }}
+							<template #download-with-dependencies>
+								<SpinnerIcon
+									v-if="!!downloadingVersionId"
+									aria-hidden="true"
+									class="animate-spin"
+								/>
+								<DownloadIcon v-else aria-hidden="true" />
+								{{ formatMessage(messages.downloadWithDependencies) }}
+							</template>
+						</SplitButton>
 						<ButtonLink
+							v-else
 							v-tooltip="
 								primaryFile?.url
 									? primaryFile.filename + ' (' + formatBytes(primaryFile.size) + ')'
@@ -170,7 +199,7 @@
 									reason: 'dependency',
 								})
 							"
-							:download="primaryFile?.filename"
+							:download="file.filename"
 							:disabled="primaryFile?.url === undefined"
 							@click="emit('onDownload')"
 						>
@@ -249,7 +278,7 @@
 									label: formatMessage(commonMessages.reportButton),
 									tone: 'red',
 									action: () =>
-										auth.user ? reportVersion(version!.id) : navigateTo(signInRouteObj),
+										auth.user ? reportVersion(version!.id) : promptAuth(signInRouteObj),
 								},
 								{ type: 'divider', shown: flags.developerMode },
 								{
@@ -398,7 +427,7 @@
 						projectV3.project_types.includes('mod') ||
 						projectV3.project_types.includes('plugin')
 					"
-					class="mb-4 flex flex-col overflow-hidden rounded-2xl border-[1px] border-solid border-surface-4 bg-surface-2 p-0"
+					class="card-surface mb-4 flex flex-col overflow-hidden bg-surface-2 p-0"
 				>
 					<button
 						class="group m-0 flex w-full min-w-0 appearance-none items-center gap-3 rounded-2xl rounded-b-none bg-surface-3 p-4 text-left outline-offset-[-3px]"
@@ -415,20 +444,25 @@
 					</button>
 					<Collapsible
 						:collapsed="devInfoCollapsed"
-						class="rounded-b-2xl border-0 border-t border-solid border-surface-4"
+						class="rounded-b-2xl border-0 border-t border-surface-4"
 					>
 						<div class="flex flex-col p-4">
 							<p class="mb-3 mt-0 leading-normal">
 								<IntlFormatted :message-id="messages.mavenDescription">
 									<template #gradle-link="{ children }">
-										<a href="https://gradle.org/" class="text-link" target="_blank" rel="noopener">
+										<a
+											href="https://gradle.org/"
+											class="text-link hover:underline"
+											target="_blank"
+											rel="noopener"
+										>
 											<component :is="() => children" />
 										</a>
 									</template>
 									<template #article-link="{ children }">
 										<a
 											href="https://support.modrinth.com/en/articles/8801191-modrinth-maven"
-											class="text-link"
+											class="text-link hover:underline"
 											target="_blank"
 											rel="noopener"
 										>
@@ -452,7 +486,7 @@
 								{{ formatMessage(messages.gradleSnippet) }}
 							</h4>
 							<pre
-								class="m-0 overflow-x-auto rounded-xl border border-solid border-surface-4 bg-surface-3 text-sm"
+								class="m-0 overflow-x-auto rounded-xl border border-surface-4 bg-surface-3 text-sm"
 								>{{ gradleSnippet }}</pre
 							>
 						</div>
@@ -489,7 +523,7 @@
 	</div>
 </template>
 <script setup lang="ts">
-import type { Labrinth } from '@modrinth/api-client'
+import { getApiErrorMessage, type Labrinth } from '@modrinth/api-client'
 import {
 	BoxIcon,
 	ChevronLeftIcon,
@@ -506,6 +540,7 @@ import {
 	ReportIcon,
 	RightArrowIcon,
 	SettingsIcon,
+	SpinnerIcon,
 	TrashIcon,
 	XIcon,
 } from '@modrinth/assets'
@@ -529,6 +564,7 @@ import {
 	IntlFormatted,
 	MultiSelect,
 	NewModal,
+	SplitButton,
 	TeleportOverflowMenu,
 	useFormatBytes,
 	useFormatDateTime,
@@ -542,8 +578,11 @@ import { onServerPrefetch } from 'vue'
 import CreateProjectVersionModal from '~/components/ui/create-project-version/CreateProjectVersionModal.vue'
 import ProjectDownloadModal from '~/components/ui/ProjectDownloadModal/index.vue'
 import { getSignInRouteObj } from '~/composables/auth.ts'
+import { promptAuth } from '~/composables/auth-modal.ts'
 import { projectQueryOptions, STALE_TIME } from '~/composables/queries/project'
 import { versionQueryOptions } from '~/composables/queries/version'
+import { useVersionDownload } from '~/composables/version-download'
+import { downloadFiles } from '~/helpers/download-files'
 import { createDataPackVersion } from '~/helpers/package.js'
 import { reportVersion } from '~/utils/report-helpers.ts'
 
@@ -633,15 +672,12 @@ const {
 	refetch: refetchVersion,
 	error: versionError,
 	isPending: versionPending,
-} = useQuery({
-	queryKey: computed(
-		() => ['project', project.value.id, 'version', 'v3', versionLookupKey.value] as const,
-	),
-	queryFn: () =>
-		client.labrinth.versions_v3.getVersionFromIdOrNumber(project.value.id, versionLookupKey.value!),
-	enabled: computed(() => !!project.value.id && !!versionLookupKey.value),
-	staleTime: STALE_TIME,
-})
+} = useQuery(
+	computed(() => ({
+		...versionQueryOptions.fromProject(project.value.id, versionLookupKey.value ?? '', client),
+		enabled: !!project.value.id && !!versionLookupKey.value,
+	})),
+)
 
 const showVersionSkeleton = computed(() => import.meta.client && versionPending.value)
 
@@ -776,7 +812,7 @@ const primaryFile = computed(
 )
 
 const title = computed(() =>
-	version.value ? ` ${version.value.version_number} - ${project.value.title}` : undefined,
+	version.value ? `${version.value.version_number} - ${project.value.title}` : undefined,
 )
 
 const description = computed(() => {
@@ -856,7 +892,7 @@ const deleteVersionMutation = useMutation({
 	onError: (err: { data?: { description?: string } }) => {
 		addNotification({
 			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: err.data?.description ?? String(err),
+			text: getApiErrorMessage(err),
 			type: 'error',
 		})
 	},
@@ -921,7 +957,7 @@ const createDataPackVersionMutation = useMutation({
 	onError: (err: { data?: { description?: string } }) => {
 		addNotification({
 			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: err.data?.description ?? String(err),
+			text: getApiErrorMessage(err),
 			type: 'error',
 		})
 	},
@@ -948,7 +984,36 @@ function decorateDownloadUrl(url: string) {
 	return createProjectDownloadUrl(url, { reason: cdnDownloadReason.value })
 }
 
+const { downloadingVersionId, hasDownloadDependencies, downloadVersion } = useVersionDownload({
+	project,
+	downloadReason: cdnDownloadReason,
+	preferredGameVersions: computed(() => []),
+	preferredLoaders: computed(() => []),
+})
+
+async function downloadPrimaryFile() {
+	if (!decoratedPrimaryFileUrl.value || !primaryFile.value) return
+	await downloadFiles([
+		{ href: decoratedPrimaryFileUrl.value, filename: primaryFile.value.filename },
+	])
+	emit('onDownload')
+}
+
+async function downloadVersionFiles() {
+	if (version.value && (await downloadVersion(version.value))) {
+		emit('onDownload')
+	}
+}
+
 const messages = defineMessages({
+	downloadWithDependencies: {
+		id: 'project.download.download-with-dependencies',
+		defaultMessage: 'Download with deps',
+	},
+	moreDownloadOptions: {
+		id: 'version.download.more-options',
+		defaultMessage: 'More download options',
+	},
 	noPrimaryFile: {
 		id: 'version.download.no-primary-file',
 		defaultMessage: 'Error: No primary file found',

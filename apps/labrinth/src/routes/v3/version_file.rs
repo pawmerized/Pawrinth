@@ -7,9 +7,11 @@ use crate::database::PgPool;
 use crate::database::ReadOnlyPgPool;
 use crate::models::ids::VersionId;
 use crate::models::pats::Scopes;
-use crate::models::projects::{ProjectStatus, VersionStatus, VersionType};
+use crate::models::projects::{VersionStatus, VersionType};
 use crate::models::teams::ProjectPermissions;
 use crate::queue::session::AuthQueue;
+use crate::routes::v3::projects::mutation::ProjectMutations;
+use anyhow::anyhow;
 
 use crate::routes::{FileHash, HashAlgorithm};
 use crate::util::error::ApiContext as _;
@@ -80,7 +82,6 @@ pub async fn get_version_from_hash(
         Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
     let hash = info.into_inner().0.to_lowercase();
     let algorithm = hash_query.algorithm.clone().unwrap_or_else(|| {
@@ -94,29 +95,27 @@ pub async fn get_version_from_hash(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching version from database")?;
+    .internal_context("fetching version from database")?;
     if let Some(file) = file {
         let version =
             database::models::DBVersion::get(file.version_id, &***pool, &redis)
                 .await
-                .wrap_internal_err("fetching version from database")?;
+                .internal_context("fetching version from database")?;
         if let Some(version) = version {
             if !is_visible_version(&version.inner, &user_option, &pool, &redis)
                 .await
-                .wrap_api_err("checking version visibility")?
+                .api_context("checking version visibility")?
             {
-                return Err(ApiError::NotFound(eyre::eyre!(
-                    "resource not found"
-                )));
+                return Err(ApiError::NotFound(anyhow!("resource not found")));
             }
 
             Ok(HttpResponse::Ok()
                 .json(models::projects::Version::from(version)))
         } else {
-            Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+            Err(ApiError::NotFound(anyhow!("resource not found")))
         }
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -212,7 +211,6 @@ pub async fn get_update_from_hash(
         Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
     let hash = info.into_inner().0.to_lowercase();
     if let Some(file) = database::models::DBVersion::get_file_from_hash(
@@ -225,7 +223,7 @@ pub async fn get_update_from_hash(
         &redis,
     )
     .await
-    .wrap_internal_err("querying database for `get_update_from_hash`")?
+    .internal_context("querying database for `get_update_from_hash`")?
     {
         let latest = get_latest_matching_versions(
             &[LatestVersionFilter {
@@ -238,21 +236,19 @@ pub async fn get_update_from_hash(
             &pool,
         )
         .await
-        .wrap_api_err("fetching latest matching version")?;
+        .api_context("fetching latest matching version")?;
 
         if let Some(version_id) = latest.into_values().next()
             && let Some(first) =
                 database::models::DBVersion::get(version_id, &***pool, &redis)
                     .await
-                    .wrap_internal_err("fetching version from database")?
+                    .internal_context("fetching version from database")?
         {
             if !is_visible_version(&first.inner, &user_option, &pool, &redis)
                 .await
-                .wrap_api_err("checking version visibility")?
+                .api_context("checking version visibility")?
             {
-                return Err(ApiError::NotFound(eyre::eyre!(
-                    "resource not found"
-                )));
+                return Err(ApiError::NotFound(anyhow!("resource not found")));
             }
 
             return Ok(
@@ -260,7 +256,7 @@ pub async fn get_update_from_hash(
             );
         }
     }
-    Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+    Err(ApiError::NotFound(anyhow!("resource not found")))
 }
 
 // Requests above with multiple versions below
@@ -313,7 +309,6 @@ pub async fn get_versions_from_hashes(
         Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     let algorithm = file_data
@@ -328,19 +323,19 @@ pub async fn get_versions_from_hashes(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching versions from database")?;
+    .internal_context("fetching versions from database")?;
 
     let version_ids = files.iter().map(|x| x.version_id).collect::<Vec<_>>();
     let versions_data = filter_visible_versions(
         database::models::DBVersion::get_many(&version_ids, &***pool, &redis)
             .await
-            .wrap_internal_err("fetching versions from database")?,
+            .internal_context("fetching versions from database")?,
         &user_option,
         pool.as_ref(),
         &redis,
     )
     .await
-    .wrap_api_err("filtering visible versions")?;
+    .api_context("filtering visible versions")?;
 
     let mut response = HashMap::new();
 
@@ -395,7 +390,6 @@ pub async fn get_projects_from_hashes(
         Scopes::PROJECT_READ | Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     let algorithm = file_data
@@ -409,7 +403,7 @@ pub async fn get_projects_from_hashes(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching versions from database")?;
+    .internal_context("fetching versions from database")?;
 
     let project_ids = files.iter().map(|x| x.project_id).collect::<Vec<_>>();
 
@@ -420,13 +414,13 @@ pub async fn get_projects_from_hashes(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching projects for visibility filtering")?,
+        .internal_context("fetching projects for visibility filtering")?,
         &user_option,
         &pool,
         false,
     )
     .await
-    .wrap_api_err("filtering visible projects")?;
+    .api_context("filtering visible projects")?;
 
     let mut response = HashMap::new();
 
@@ -537,7 +531,7 @@ pub async fn update_files(
     let file_hashes_to_versions =
         update_files_internal(req, pool, redis, update_data, session_queue)
             .await
-            .wrap_api_err("updating files internal")?;
+            .api_context("updating files internal")?;
     let resp = file_hashes_to_versions
         .into_iter()
         .filter_map(|(hash, versions)| {
@@ -570,7 +564,6 @@ async fn update_files_internal(
         Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     let algorithm = update_data
@@ -584,36 +577,35 @@ async fn update_files_internal(
         &redis,
     )
     .await
-    .wrap_internal_err("updating versions in database")?;
+    .internal_context("updating versions in database")?;
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     // Custom plans for this query cost more to plan than to execute, and the
     // generic plan executes at least as fast, so skip replanning per call.
     sqlx::query!("SET LOCAL plan_cache_mode = force_generic_plan")
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("forcing generic plan for update query")?;
+        .internal_context("forcing generic plan for update query")?;
 
-    // TODO: de-hardcode this and actually use version fields system
     let latest_version_ids = sqlx::query_scalar!(
         r#"
         SELECT latest.id AS "id!"
         FROM mods m
         CROSS JOIN LATERAL (
             SELECT
-                $7::BOOL
+                $6::BOOL
                 OR EXISTS (
                     SELECT 1 FROM team_members tm
-                    WHERE tm.team_id = m.team_id AND tm.user_id = $8::BIGINT
+                    WHERE tm.team_id = m.team_id AND tm.user_id = $7::BIGINT
                 )
                 OR EXISTS (
                     SELECT 1 FROM organizations o
                     INNER JOIN team_members tm ON tm.team_id = o.team_id
-                    WHERE o.id = m.organization_id AND tm.user_id = $8::BIGINT
+                    WHERE o.id = m.organization_id AND tm.user_id = $7::BIGINT
                 ) AS full_access
         ) access
         CROSS JOIN LATERAL (
@@ -622,10 +614,9 @@ async fn update_files_internal(
             WHERE v.mod_id = m.id
                 AND (CARDINALITY($4::VARCHAR[]) = 0 OR v.version_type = ANY($4))
                 AND EXISTS (
-                    SELECT 1 FROM version_fields vf
-                    INNER JOIN loader_field_enum_values lfev ON lfev.id = vf.enum_value
-                    WHERE vf.version_id = v.id AND vf.field_id = 3
-                        AND (CARDINALITY($2::VARCHAR[]) = 0 OR lfev.value = ANY($2))
+					SELECT 1
+					FROM JSONB_ARRAY_ELEMENTS_TEXT(v.components->'minecraft_mod'->'game_versions') AS gv(value)
+					WHERE CARDINALITY($2::VARCHAR[]) = 0 OR gv.value = ANY($2)
                 )
                 AND EXISTS (
                     SELECT 1 FROM loaders_versions lv
@@ -658,7 +649,7 @@ async fn update_files_internal(
             LIMIT 1
         ) latest
         WHERE m.id = ANY($1)
-            AND (access.full_access OR m.status = ANY($6::VARCHAR[]))
+            AND (access.full_access OR (m.visibility IN ('public', 'unlisted') AND m.review_outcome IN ('approved', 'withheld')))
         "#,
         &files.iter().map(|x| x.project_id.0).collect::<Vec<_>>(),
         &update_data.game_versions.clone().unwrap_or_default(),
@@ -674,23 +665,21 @@ async fn update_files_internal(
             .filter(|x| !x.is_hidden())
             .map(|x| x.to_string())
             .collect::<Vec<_>>(),
-        &ProjectStatus::iterator()
-            .filter(|x| !x.is_hidden())
-            .map(|x| x.to_string())
-            .collect::<Vec<_>>(),
-        user_option.as_ref().is_some_and(|x| x.role.is_mod()),
         user_option
             .as_ref()
-            .map(|x| database::models::DBUserId::from(x.id).0),
+            .is_some_and(|x| x.scopes.contains(Scopes::MODERATION_READ)),
+        user_option
+            .as_ref()
+            .map(|x| database::models::DBUserId::from(x.user.id).0),
     )
     .fetch_all(&mut transaction)
     .await
-    .wrap_internal_err("fetching latest visible update versions")?;
+    .internal_context("fetching latest visible update versions")?;
 
     transaction
         .commit()
         .await
-        .wrap_internal_err("committing database transaction")?;
+        .internal_context("committing database transaction")?;
 
     let versions = database::models::DBVersion::get_many(
         &latest_version_ids
@@ -701,7 +690,7 @@ async fn update_files_internal(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching update versions")?;
+    .internal_context("fetching update versions")?;
 
     let mut response = HashMap::<String, Vec<models::projects::Version>>::new();
     for file in files {
@@ -774,7 +763,6 @@ pub async fn update_individual_files(
         Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     let algorithm = update_data.algorithm.clone().unwrap_or_else(|| {
@@ -797,7 +785,7 @@ pub async fn update_individual_files(
         &redis,
     )
     .await
-    .wrap_internal_err("updating versions in database")?;
+    .internal_context("updating versions in database")?;
 
     let filters = files
         .iter()
@@ -816,7 +804,7 @@ pub async fn update_individual_files(
         .collect::<Vec<_>>();
     let latest = get_latest_matching_versions(&filters, &pool)
         .await
-        .wrap_api_err("fetching latest matching versions")?;
+        .api_context("fetching latest matching versions")?;
 
     let versions = database::models::DBVersion::get_many(
         &latest.values().copied().unique().collect::<Vec<_>>(),
@@ -824,7 +812,7 @@ pub async fn update_individual_files(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching versions from database")?;
+    .internal_context("fetching versions from database")?;
     let visible_version_ids = filter_visible_version_ids(
         versions.iter().map(|x| &x.inner).collect(),
         &user_option,
@@ -832,7 +820,7 @@ pub async fn update_individual_files(
         &redis,
     )
     .await
-    .wrap_api_err("filtering visible update versions")?;
+    .api_context("filtering visible update versions")?;
 
     let response = latest
         .into_iter()
@@ -861,10 +849,9 @@ struct LatestVersionFilter<'a> {
 /// its loaders, version types and loader fields, keyed by the filter's hash.
 ///
 /// Versions are ordered like `impl Ord for DBVersion`, and visibility is left
-/// to the caller. A loader field only rules out versions that have it, using
-/// the same rules as `VersionField::from_query_json`: the field must be linked
-/// to one of the version's loaders, and a non-array field must have exactly one
-/// value.
+/// to the caller. Unknown fields, missing Minecraft components, and absent or
+/// JSON-null environments are ignored. Present array fields require an overlapping
+/// string value; empty arrays do not match any requested values.
 async fn get_latest_matching_versions(
     filters: &[LatestVersionFilter<'_>],
     pool: &PgPool,
@@ -900,36 +887,23 @@ async fn get_latest_matching_versions(
                 AND NOT EXISTS (
                     SELECT 1
                     FROM JSONB_EACH(q.loader_fields) AS req(field, vals)
-                    INNER JOIN loader_fields lf ON lf.field = req.field
-                    WHERE EXISTS (
-                        SELECT 1 FROM loaders_versions lv
-                        INNER JOIN loader_fields_loaders lfl ON lfl.loader_id = lv.loader_id
-                        WHERE lv.version_id = v.id AND lfl.loader_field_id = lf.id
-                    )
-                    AND (
-                        lf.field_type IN ('array_integer', 'array_text', 'array_boolean', 'array_enum')
-                        OR (
-                            SELECT COUNT(*) FROM version_fields vf
-                            WHERE vf.version_id = v.id AND vf.field_id = lf.id
-                        ) = 1
-                    )
-                    AND NOT EXISTS (
-                        SELECT 1
-                        FROM version_fields vf
-                        LEFT JOIN loader_field_enum_values lfev ON lfev.id = vf.enum_value
-                        CROSS JOIN JSONB_ARRAY_ELEMENTS(req.vals) AS want(val)
-                        WHERE vf.version_id = v.id AND vf.field_id = lf.id
-                            AND CASE
-                                WHEN lf.field_type IN ('enum', 'array_enum')
-                                    THEN JSONB_TYPEOF(want.val) = 'string' AND lfev.value = want.val #>> '{}'
-                                WHEN lf.field_type IN ('text', 'array_text')
-                                    THEN JSONB_TYPEOF(want.val) = 'string' AND vf.string_value = want.val #>> '{}'
-                                WHEN lf.field_type IN ('integer', 'array_integer')
-                                    THEN JSONB_TYPEOF(want.val) = 'number' AND vf.int_value = (want.val #>> '{}')::NUMERIC
-                                WHEN lf.field_type IN ('boolean', 'array_boolean')
-                                    THEN JSONB_TYPEOF(want.val) = 'boolean' AND (vf.int_value <> 0) = (want.val #>> '{}')::BOOLEAN
-                            END
-                    )
+					WHERE req.field IN ('game_versions', 'mrpack_loaders', 'environment')
+						AND v.components->'minecraft_mod' IS NOT NULL
+						AND v.components->'minecraft_mod' <> 'null'::JSONB
+						AND (
+							req.field <> 'environment'
+							OR COALESCE(JSONB_TYPEOF(v.components->'minecraft_mod'->'environment') = 'string', FALSE)
+						)
+						AND NOT EXISTS (
+							SELECT 1
+							FROM JSONB_ARRAY_ELEMENTS(req.vals) AS want(val)
+							WHERE JSONB_TYPEOF(want.val) = 'string'
+								AND CASE WHEN req.field = 'environment' THEN
+									v.components->'minecraft_mod'->'environment' = want.val
+								ELSE
+									COALESCE(v.components->'minecraft_mod'->req.field, '[]'::JSONB) @> JSONB_BUILD_ARRAY(want.val)
+								END
+						)
                 )
             ORDER BY v.ordering DESC NULLS FIRST, v.date_published DESC, v.id DESC
             LIMIT 1
@@ -943,7 +917,7 @@ async fn get_latest_matching_versions(
     )
     .fetch_all(pool)
     .await
-    .wrap_internal_err("fetching latest matching versions")?;
+    .internal_context("fetching latest matching versions")?;
 
     Ok(rows
         .into_iter()
@@ -982,8 +956,18 @@ pub async fn delete_file_route(
     redis: web::Data<RedisPool>,
     hash_query: web::Query<HashQuery>,
     session_queue: web::Data<AuthQueue>,
+    mutations: web::Data<ProjectMutations>,
 ) -> Result<HttpResponse, ApiError> {
-    delete_file(req, info, pool, redis, hash_query, session_queue).await
+    delete_file(
+        req,
+        info,
+        pool,
+        redis,
+        hash_query,
+        session_queue,
+        &mutations,
+    )
+    .await
 }
 
 pub async fn delete_file(
@@ -993,6 +977,7 @@ pub async fn delete_file(
     redis: web::Data<RedisPool>,
     hash_query: web::Query<HashQuery>,
     session_queue: web::Data<AuthQueue>,
+    mutations: &ProjectMutations,
 ) -> Result<HttpResponse, ApiError> {
     let user = get_user_from_headers(
         &req,
@@ -1002,8 +987,7 @@ pub async fn delete_file(
         Scopes::VERSION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let hash = info.into_inner().0.to_lowercase();
     let algorithm = hash_query.algorithm.clone().unwrap_or_else(|| {
@@ -1017,18 +1001,18 @@ pub async fn delete_file(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching version from database")?;
+    .internal_context("fetching version from database")?;
 
     if let Some(row) = file {
-        if !user.role.is_admin() {
+        if !user.scopes.contains(Scopes::ADMIN_WRITE) {
             let team_member =
                 database::models::DBTeamMember::get_from_user_id_version(
                     row.version_id,
-                    user.id.into(),
+                    user.user.id.into(),
                     &**pool,
                 )
                 .await
-                .wrap_internal_err("fetching version team member")?;
+                .internal_context("fetching version team member")?;
 
             let organization =
                 database::models::DBOrganization::get_associated_organization_project_id(
@@ -1036,32 +1020,32 @@ pub async fn delete_file(
                     &**pool,
                 )
                 .await
-                .wrap_internal_err("fetching project organization")?;
+                .internal_context("fetching project organization")?;
 
             let organization_team_member = if let Some(organization) =
                 &organization
             {
                 database::models::DBTeamMember::get_from_user_id_organization(
                     organization.id,
-                    user.id.into(),
+                    user.user.id.into(),
                     false,
                     &**pool,
                 )
                 .await
-                .wrap_internal_err("fetching organization team member")?
+                .internal_context("fetching organization team member")?
             } else {
                 None
             };
 
-            let permissions = ProjectPermissions::get_permissions_by_role(
-                &user.role,
+            let permissions = ProjectPermissions::get_permissions_by_scopes(
+                user.scopes,
                 &team_member,
                 &organization_team_member,
             )
             .unwrap_or_default();
 
             if !permissions.contains(ProjectPermissions::DELETE_VERSION) {
-                return Err(ApiError::Auth(eyre::eyre!(
+                return Err(ApiError::Auth(anyhow!(
                     "You don't have permission to delete this file!",
                 )));
             }
@@ -1070,23 +1054,23 @@ pub async fn delete_file(
         let version =
             database::models::DBVersion::get(row.version_id, &**pool, &redis)
                 .await
-                .wrap_internal_err("fetching version from database")?;
+                .internal_context("fetching version from database")?;
         if let Some(version) = version {
             if version.files.len() < 2 {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "Versions must have at least one file uploaded to them",
                 )));
             }
 
             database::models::DBVersion::clear_cache(&version, &redis)
                 .await
-                .wrap_internal_err("clearing cached data from Redis")?;
+                .internal_context("clearing cached data from Redis")?;
         }
 
         let mut transaction = pool
             .begin()
             .await
-            .wrap_internal_err("starting database transaction")?;
+            .internal_context("starting database transaction")?;
 
         sqlx::query!(
             "
@@ -1097,7 +1081,7 @@ pub async fn delete_file(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `delete_file`")?;
+        .internal_context("querying database for `delete_file`")?;
 
         sqlx::query!(
             "
@@ -1108,10 +1092,10 @@ pub async fn delete_file(
         )
         .execute(&mut transaction)
         .await
-        .wrap_internal_err("querying database for `delete_file`")?;
+        .internal_context("querying database for `delete_file`")?;
 
         database::models::version_item::cleanup_unused_attribution_files_and_groups(&mut transaction)
-            .await.wrap_internal_err("deleting version item from database")?;
+            .await.internal_context("deleting version item from database")?;
 
         super::projects::mutation::finalize_mutation(
             row.project_id,
@@ -1119,12 +1103,13 @@ pub async fn delete_file(
             &pool,
             &redis,
             Some(&user),
+            mutations,
         )
         .await?;
 
         Ok(HttpResponse::NoContent().body(""))
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -1180,7 +1165,6 @@ pub async fn download_version(
         Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     let hash = info.into_inner().0.to_lowercase();
@@ -1195,31 +1179,29 @@ pub async fn download_version(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching version from database")?;
+    .internal_context("fetching version from database")?;
 
     if let Some(file) = file {
         let version =
             database::models::DBVersion::get(file.version_id, &***pool, &redis)
                 .await
-                .wrap_internal_err("fetching version from database")?;
+                .internal_context("fetching version from database")?;
 
         if let Some(version) = version {
             if !is_visible_version(&version.inner, &user_option, &pool, &redis)
                 .await
-                .wrap_api_err("checking version visibility")?
+                .api_context("checking version visibility")?
             {
-                return Err(ApiError::NotFound(eyre::eyre!(
-                    "resource not found"
-                )));
+                return Err(ApiError::NotFound(anyhow!("resource not found")));
             }
 
             Ok(HttpResponse::TemporaryRedirect()
                 .append_header(("Location", &*file.url))
                 .json(DownloadRedirect { url: file.url }))
         } else {
-            Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+            Err(ApiError::NotFound(anyhow!("resource not found")))
         }
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }

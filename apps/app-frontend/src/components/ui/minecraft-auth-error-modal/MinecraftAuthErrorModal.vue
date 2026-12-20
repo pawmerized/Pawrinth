@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { CheckIcon, CopyIcon, DropdownIcon, LogInIcon, WrenchIcon } from '@modrinth/assets'
-import { Admonition, Button, Collapsible, IconButton, NewModal } from '@modrinth/ui'
+import { CheckIcon, DropdownIcon, LogInIcon, TextSearchIcon, WrenchIcon } from '@modrinth/assets'
+import { Admonition, Button, Collapsible, NewModal } from '@modrinth/ui'
 import { computed, ref } from 'vue'
 
 import { handleSevereError } from '@/composables/use-error.js'
 import { login as login_flow, set_default_user } from '@/helpers/auth.js'
+import { openExternalUrl } from '@/platform/external-links'
+import { useCopyAsPaste } from '@/shared/composables/use-copy-as-paste'
 
 import { type MinecraftAuthError, minecraftAuthErrors } from './minecraft-auth-errors'
 
@@ -13,6 +15,8 @@ const rawError = ref<string>('')
 const matchedError = ref<MinecraftAuthError | null>(null)
 const debugCollapsed = ref(true)
 const copied = ref(false)
+const copying = ref(false)
+const copyAsPaste = useCopyAsPaste()
 const loadingSignIn = ref(false)
 
 function show(errorVal: { message?: string; code?: string }) {
@@ -50,8 +54,14 @@ async function signInAgain() {
 
 const debugInfo = computed(() => rawError.value || 'No error message.')
 
-async function copyToClipboard(text: string) {
-	await navigator.clipboard.writeText(text)
+async function inspectDebugInfo(text: string) {
+	copying.value = true
+	try {
+		const url = await copyAsPaste(text)
+		if (url) await openExternalUrl(url)
+	} finally {
+		copying.value = false
+	}
 	copied.value = true
 	setTimeout(() => {
 		copied.value = false
@@ -63,6 +73,7 @@ async function copyToClipboard(text: string) {
 	<NewModal ref="modal" header="Sign in Failed" :max-width="'548px'">
 		<div class="flex flex-col gap-6">
 			<Admonition
+				class="shadow-none"
 				type="warning"
 				body="	We couldn't sign you into your Microsoft account. This may be due to account restrictions or
 				regional limitations."
@@ -70,7 +81,7 @@ async function copyToClipboard(text: string) {
 			</Admonition>
 
 			<!-- Matched error details -->
-			<div class="bg-surface-2 rounded-2xl p-4 px-5 flex flex-col gap-3">
+			<div class="card-surface border-0 shadow-none bg-surface-2 p-4 px-5 flex flex-col gap-3">
 				<template v-if="matchedError">
 					<div class="flex flex-col gap-1.5">
 						<h3 class="text-base font-bold m-0">What we think happened</h3>
@@ -88,7 +99,7 @@ async function copyToClipboard(text: string) {
 								class="flex items-baseline gap-2"
 							>
 								<span
-									class="inline-flex items-center justify-center shrink-0 w-5 h-5 rounded-full bg-surface-4 border border-solid border-surface-5 text-xs font-medium"
+									class="inline-flex items-center justify-center shrink-0 w-5 h-5 rounded-full bg-surface-4 border border-surface-5 text-xs font-medium"
 								>
 									{{ index + 1 }}
 								</span>
@@ -153,22 +164,24 @@ async function copyToClipboard(text: string) {
 					</button>
 					<Collapsible :collapsed="debugCollapsed">
 						<div
-							class="p-3 bg-surface-2 rounded-2xl text-xs grid grid-cols-[1fr_auto] max-w-full items-start"
+							class="card-surface border-0 shadow-none p-3 bg-surface-2 text-xs flex flex-col gap-3 max-w-full"
 						>
 							<div
 								class="m-0 p-0 rounded-none bg-transparent text-sm font-mono break-words overflow-auto"
 							>
 								{{ debugInfo }}
 							</div>
-							<IconButton
-								v-tooltip="'Copy debug info'"
-								:label="'Copy debug info'"
-								:disabled="copied"
-								@click="copyToClipboard(debugInfo)"
+							<Button
+								type="outlined"
+								size="xs"
+								class="w-fit"
+								:disabled="copied || copying"
+								@click="inspectDebugInfo(debugInfo)"
 							>
-								<template v-if="copied"> <CheckIcon class="text-green" /> </template>
-								<template v-else> <CopyIcon /> </template>
-							</IconButton>
+								<CheckIcon v-if="copied" />
+								<TextSearchIcon v-else />
+								{{ copied ? 'Copied' : 'Inspect debug info' }}
+							</Button>
 						</div>
 					</Collapsible>
 				</div>

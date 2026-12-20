@@ -52,6 +52,11 @@ const NEVER_EXPORTABLE_PATH_PREFIXES: &[&str] = &[
     "essential",
     ".mixin.out",
     ".fabric",
+    ".quilt",
+    ".cache",
+    ".bobby",
+    ".voxy",
+    ".git",
     "__MACOSX",
 ];
 const NEVER_EXPORTABLE_PATH_SUFFIXES: &[&str] = &[".DS_Store"];
@@ -176,7 +181,7 @@ pub async fn export_mrpack(
     excluded_export_candidates: Vec<String>,
     version_id: Option<String>,
     description: Option<String>,
-    _name: Option<String>,
+    name: Option<String>,
 ) -> crate::Result<()> {
     let state = State::get().await?;
     check_export_destination(&state, &export_path).await?;
@@ -194,6 +199,9 @@ pub async fn export_mrpack(
     let version_id = version_id.unwrap_or("1.0.0".to_string());
     let mut packfile =
         create_mrpack_json(&metadata, version_id, description).await?;
+    if let Some(name) = name.filter(|name| !name.trim().is_empty()) {
+        packfile.name = name;
+    }
     packfile.files.retain(|f| {
         let logical = SafeRelativeUtf8UnixPathBuf::try_from(
             f.path.as_str().trim_end_matches(".disabled").to_string(),

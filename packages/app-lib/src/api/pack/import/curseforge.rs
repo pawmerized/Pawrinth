@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 
+use anyhow::bail;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    State,
+    ErrorKind, State,
     install::{InstallPhaseDetails, InstallProgressReporter},
     prelude::ModLoader,
     state::{AppliedContentSetPatch, EditInstance, InstanceInstallStage},
@@ -43,6 +44,36 @@ pub async fn is_valid_curseforge(instance_folder: PathBuf) -> bool {
         .0,
     );
     minecraft_instance.is_ok()
+}
+
+fn parse_mod_loader<'a>(
+    name: &'a str,
+    game_version: &str,
+) -> crate::Result<(ModLoader, &'a str)> {
+    let (loader, version) = name.split_once('-').unwrap_or((name, ""));
+    let mod_loader = match loader {
+        "forge" => ModLoader::Forge,
+        "neoforge" => ModLoader::NeoForge,
+        "fabric" => ModLoader::Fabric,
+        "quilt" => ModLoader::Quilt,
+        _ => bail!(ErrorKind::InputError(format!(
+            "unsupported CurseForge mod loader {name}"
+        ))),
+    };
+    let version = version
+        .strip_prefix(game_version)
+        .and_then(|version| version.strip_prefix('-'))
+        .unwrap_or(version);
+    let version = version
+        .strip_suffix(game_version)
+        .and_then(|version| version.strip_suffix('-'))
+        .unwrap_or(version);
+    if version.is_empty() {
+        bail!(ErrorKind::InputError(format!(
+            "CurseForge mod loader {name} has no version"
+        )));
+    }
+    Ok((mod_loader, version))
 }
 
 pub async fn import_curseforge(
@@ -96,21 +127,15 @@ pub async fn import_curseforge(
         let game_version = minecraft_instance.game_version;
 
         let (mod_loader, loader_version) =
-            parse_loader_name(&instance_mod_loader.name);
+            parse_mod_loader(&instance_mod_loader.name, &game_version)?;
 
-        let mod_loader = mod_loader.unwrap_or(ModLoader::Vanilla);
-
-        let loader_version = if mod_loader != ModLoader::Vanilla {
-            crate::launcher::get_loader_version_from_profile(
-                &game_version,
-                mod_loader,
-                loader_version.as_deref(),
-                &state.directories,
-            )
-            .await?
-        } else {
-            None
-        };
+        let loader_version = crate::launcher::get_loader_version_from_profile(
+            &game_version,
+            mod_loader,
+            Some(loader_version),
+            &state.directories,
+        )
+        .await?;
 
         crate::api::instance::edit(
             instance_id,
@@ -173,52 +198,38 @@ pub async fn import_curseforge(
     Ok(())
 }
 
-/// Reads names such as `forge-47.4.10`, `fabric-0.19.5-1.21.1`, `quilt-0.26.4-1.21.1`
-/// and `neoforge-21.1.90`. Unknown names import as vanilla.
-fn parse_loader_name(name: &str) -> (Option<ModLoader>, Option<String>) {
-    match name.split('-').collect::<Vec<&str>>()[..] {
-        ["forge", version] => {
-            (Some(ModLoader::Forge), Some(version.to_string()))
-        }
-        ["fabric", version, _game_version] => {
-            (Some(ModLoader::Fabric), Some(version.to_string()))
-        }
-        ["quilt", version, _game_version] => {
-            (Some(ModLoader::Quilt), Some(version.to_string()))
-        }
-        ["neoforge", version] | ["neoforge", _, version] => {
-            (Some(ModLoader::NeoForge), Some(version.to_string()))
-        }
-        _ => (None, None),
-    }
-}
-
 #[cfg(test)]
-mod loader_name_tests {
+mod tests {
     use super::*;
 
     #[test]
-    fn reads_each_loader() {
+    fn parses_curseforge_mod_loader_names() {
+        let parse = |name, game_version| {
+            parse_mod_loader(name, game_version)
+                .map(|(loader, version)| (loader, version.to_string()))
+                .ok()
+        };
         assert_eq!(
-            parse_loader_name("forge-47.4.10"),
-            (Some(ModLoader::Forge), Some("47.4.10".to_string()))
+            parse("forge-47.2.0", "1.20.1"),
+            Some((ModLoader::Forge, "47.2.0".to_string()))
         );
         assert_eq!(
-            parse_loader_name("fabric-0.19.5-1.21.1"),
-            (Some(ModLoader::Fabric), Some("0.19.5".to_string()))
+            parse("fabric-0.16.9-1.21.1", "1.21.1"),
+            Some((ModLoader::Fabric, "0.16.9".to_string()))
         );
         assert_eq!(
-            parse_loader_name("quilt-0.26.4-1.21.1"),
-            (Some(ModLoader::Quilt), Some("0.26.4".to_string()))
+            parse("quilt-0.26.0-1.20.1", "1.20.1"),
+            Some((ModLoader::Quilt, "0.26.0".to_string()))
         );
         assert_eq!(
-            parse_loader_name("neoforge-21.1.90"),
-            (Some(ModLoader::NeoForge), Some("21.1.90".to_string()))
+            parse("neoforge-21.1.72", "1.21.1"),
+            Some((ModLoader::NeoForge, "21.1.72".to_string()))
         );
-    }
-
-    #[test]
-    fn unknown_names_fall_back_to_vanilla() {
-        assert_eq!(parse_loader_name("mystery"), (None, None));
+        assert_eq!(
+            parse("neoforge-1.20.1-47.1.106", "1.20.1"),
+            Some((ModLoader::NeoForge, "47.1.106".to_string()))
+        );
+        assert_eq!(parse("liteloader-1.12.2", "1.12.2"), None);
+        assert_eq!(parse("forge", "1.20.1"), None);
     }
 }

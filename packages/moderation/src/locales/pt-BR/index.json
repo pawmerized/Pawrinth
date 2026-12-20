@@ -35,6 +35,12 @@
   "nags.add-links.title": {
     "defaultMessage": "Adicione links externos"
   },
+  "nags.add-summary.description": {
+    "defaultMessage": "Adicione um breve resumo que ofereça uma introdução atraente ao seu projeto."
+  },
+  "nags.add-summary.title": {
+    "defaultMessage": "Adicionar um resumo"
+  },
   "nags.adjacent-headers.description": {
     "defaultMessage": "Cabeçalhos do mesmo nível não devem ser colocados lado a lado."
   },
@@ -200,6 +206,9 @@
   "nags.link-validation.unverifiable": {
     "defaultMessage": "Seu link para {linkField, select, issues {o rastreador de problemas} source {o código fonte} wiki {a wiki} discord {o convite do Discord} site {o site} store {a loja} license {a licença} description {a descrição} patreon {o Patreon} bmac {o Buy Me a Coffee} paypal {o Paypal} github {o GitHub Sponsors} kofi {o Ko-fi} other {doação}} não pode ser verificado. Verifique se ele está online e acessível."
   },
+  "nags.link-validation.unverifiable-issue-tracker": {
+    "defaultMessage": "Não foi possível verificar o link do seu rastreador de problemas. Verifique se ele está acessível e se os usuários conseguem criar problemas."
+  },
   "nags.link-validation.unverifiable.title": {
     "defaultMessage": "Verificar disponibilidade do link"
   },
@@ -232,6 +241,12 @@
   },
   "nags.moderator-feedback.title": {
     "defaultMessage": "Verificar feedback"
+  },
+  "nags.modpack-version-not-public.description": {
+    "defaultMessage": "A versão do pacote de mods selecionada não está disponível publicamente. Escolha uma versão que todos os jogadores possam acessar."
+  },
+  "nags.modpack-version-not-public.title": {
+    "defaultMessage": "Selecione uma versão do pacote de mods disponível publicamente"
   },
   "nags.multiple-resolution-tags.description": {
     "defaultMessage": "Você selecionou {count, plural, one {# etiqueta de resolução} other {# etiquetas de resolução}} ({tags}). Pacotes de recurso devem tipicamente ter apenas a etiqueta de resolução que corresponda a sua resolução primária."

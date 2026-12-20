@@ -1,40 +1,42 @@
 <template>
-	<MultiSelect
-		ref="picker"
-		:model-value="draft"
-		:options="options"
-		:max-tag-rows="3"
-		:disabled="pending"
-		:searchable="true"
-		search-placeholder="Search issues…"
-		no-options-message="No matching issues."
-		no-results-message="No matching issues."
-		:dropdown-width="288"
-		dropdown-align="right"
-		:max-height="440"
-		:clearable="false"
-		:show-chevron="false"
-		trigger-class="!px-2"
-		fit-content
-		trigger-type="base"
-		trigger-size="sm"
-		checkbox-position="right"
-		@open="open"
-		@close="close"
-		@update:model-value="selectIssues"
-	>
-		<template #input-content>
-			<span class="flex items-center gap-1">
-				<PlusIcon class="size-4 shrink-0" aria-hidden="true" />
-				Issue
-			</span>
-		</template>
-	</MultiSelect>
+	<Tooltip text="Add issue">
+		<MultiSelect
+			ref="picker"
+			:model-value="draft"
+			:options="options"
+			:max-tag-rows="3"
+			:disabled="pending"
+			:searchable="true"
+			search-placeholder="Search issues…"
+			no-options-message="No matching issues."
+			no-results-message="No matching issues."
+			:dropdown-width="288"
+			dropdown-align="right"
+			:max-height="440"
+			:clearable="false"
+			:show-chevron="false"
+			trigger-class="!px-2"
+			fit-content
+			trigger-type="base"
+			trigger-size="sm"
+			checkbox-position="right"
+			@open="open"
+			@close="close"
+			@update:model-value="selectIssues"
+		>
+			<template #input-content>
+				<span class="flex items-center gap-1">
+					<ListPlusIcon class="size-4 shrink-0" aria-hidden="true" />
+					<span class="sr-only @[31rem]:not-sr-only">Issue</span>
+				</span>
+			</template>
+		</MultiSelect>
+	</Tooltip>
 </template>
 
 <script setup lang="ts">
-import { PlusIcon } from '@modrinth/assets'
-import { MultiSelect, type MultiSelectItem } from '@modrinth/ui'
+import { ListPlusIcon } from '@modrinth/assets'
+import { MultiSelect, type MultiSelectItem, Tooltip } from '@modrinth/ui'
 import { computed, ref, watch } from 'vue'
 
 import { injectReviewMessages } from '~/providers/project-review/review-messages'
@@ -46,7 +48,7 @@ import { injectReviewShortcuts } from '../shortcuts'
 const emit = defineEmits<{ selected: [] }>()
 const panels = injectReviewPanels()
 const reviewMessages = injectReviewMessages()
-const { pending } = injectReviewSubmission()
+const { pending, techReviewMode } = injectReviewSubmission()
 
 const selected = computed(() => panels.activeIssues.value.map(({ id }) => id))
 const picker = ref<{ close: () => void; open: () => Promise<void> }>()
@@ -64,7 +66,9 @@ const options = computed<MultiSelectItem<string>[]>(() => {
 		categories.set(issue.category, group)
 	}
 	const orderedCategories = [...categories].sort(
-		([a], [b]) => Number(b === 'Project wide') - Number(a === 'Project wide'),
+		([a], [b]) =>
+			(techReviewMode.value ? Number(b === 'Tech review') - Number(a === 'Tech review') : 0) ||
+			Number(b === 'Project wide') - Number(a === 'Project wide'),
 	)
 	for (const [category, issues] of orderedCategories) {
 		items.push({
@@ -95,7 +99,7 @@ function updateIssues(value: string[]) {
 		reviewMessages.resetIssueMessage(id)
 	}
 	for (const id of next) {
-		if (!current.has(id)) panels.addIssue(id)
+		if (!current.has(id)) panels.addIssue(id, { selectPanelToggle: true })
 	}
 }
 
@@ -129,7 +133,7 @@ watch(selected, (value) => {
 })
 async function openPicker() {
 	if (pending.value) return
-	shortcuts.run('reveal-right')
+	shortcuts.run('reveal-conversation')
 	await picker.value?.open()
 }
 defineExpose({ openPicker })

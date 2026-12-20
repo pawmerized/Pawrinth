@@ -1,18 +1,19 @@
+import type { IconConfig } from '@modrinth/api-client'
 import type {
 	AbstractWebNotificationManager,
 	CreationFlowContextValue,
 	CreationFlowModal,
 } from '@modrinth/ui'
-import { provide, ref, useTemplateRef } from 'vue'
+import { ref, useTemplateRef } from 'vue'
 import type { ComponentExposed } from 'vue-component-type-helpers'
 import { useRouter } from 'vue-router'
 
 import type UnknownPackWarningModal from '@/components/ui/install_flow/UnknownPackWarningModal.vue'
 import type ModpackAlreadyInstalledModal from '@/components/ui/modal/ModpackAlreadyInstalledModal.vue'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
+import { provideInstanceCreation } from '@/features/instances/instance-creation-context'
 import { plus_horizon_set_enabled } from '@/features/plus-horizon/horizon'
 import { reloadPlusSettings } from '@/features/plus-settings/use-plus-settings'
-import { trackEvent } from '@/helpers/analytics'
 import { get_project, get_search_results } from '@/helpers/cache.js'
 import { import_instance } from '@/helpers/import.js'
 import {
@@ -24,11 +25,11 @@ import {
 } from '@/helpers/install'
 import { list } from '@/helpers/instance'
 import { get_loader_versions as getLoaderManifest } from '@/helpers/metadata.js'
-import type { InstanceIconConfig, InstanceLoader } from '@/helpers/types'
+import type { InstanceLoader } from '@/helpers/types'
 
 export function setupCreationModal(
 	notificationManager: AbstractWebNotificationManager,
-	getGeneratedIconConfig?: (iconPath: string) => InstanceIconConfig | null,
+	getGeneratedIconConfig?: (iconPath: string) => IconConfig | null,
 ) {
 	const { handleError } = notificationManager
 	const router = useRouter()
@@ -51,12 +52,14 @@ export function setupCreationModal(
 		return instances?.map((i) => i.name) ?? []
 	}
 
-	provide('showCreationModal', () => {
-		installationModal.value?.show()
-	})
-	provide('showImportModal', async () => {
-		await installationModal.value?.show()
-		installationModal.value?.ctx.setImportMode()
+	provideInstanceCreation({
+		showCreationModal: () => {
+			installationModal.value?.show()
+		},
+		showImportModal: async () => {
+			await installationModal.value?.show()
+			installationModal.value?.ctx.setImportMode()
+		},
 	})
 
 	async function navigateToCreatedInstance(
@@ -78,13 +81,12 @@ export function setupCreationModal(
 			icon_url: project.raw_icon_url,
 		})
 		await navigateToCreatedInstance(job)
-		trackEvent('InstanceCreate', { source: 'CreationModalModpack' })
 	}
 
 	async function proceedWithModpackFileCreation(location: CreatePackLocation) {
 		const job = await install_create_modpack_instance(location)
 		await navigateToCreatedInstance(job)
-		trackEvent('InstanceCreate', { source: 'CreationModalModpackFile' })
+		return job
 	}
 
 	async function handleCreate(config: CreationFlowContextValue) {
@@ -121,7 +123,6 @@ export function setupCreationModal(
 						}
 					}
 				}
-				trackEvent('InstanceCreate', { source: 'CreationModalImport' })
 				if (importCount === 1 && importedInstanceId) {
 					await router.push(`/instance/${encodeURIComponent(importedInstanceId)}`)
 				}
@@ -186,10 +187,6 @@ export function setupCreationModal(
 				await reloadPlusSettings().catch(() => {})
 			}
 			await navigateToCreatedInstance(job)
-
-			trackEvent('InstanceCreate', {
-				source: 'CreationModal',
-			})
 		} catch (err) {
 			handleError(err as Error)
 		}

@@ -1,7 +1,7 @@
 <template>
 	<div
 		:class="[
-			'relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] gap-x-2 rounded-2xl border border-solid p-4 text-contrast',
+			'card-surface relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] gap-x-2 p-4 text-contrast',
 			centerContent ? 'items-center' : 'items-start',
 			progress != null ? 'overflow-hidden pb-5' : '',
 			typeClasses[type],
@@ -69,6 +69,8 @@
 							: buttonColors[type]
 						: undefined
 				"
+				:interaction="dismissHoverClasses[type] ? 'none' : undefined"
+				:class="dismissHoverClasses[type]"
 				label="Dismiss"
 				native-type="button"
 				@click="$emit('dismiss')"
@@ -99,7 +101,7 @@
 
 <script setup lang="ts">
 import { ClockIcon, XIcon } from '@modrinth/assets'
-import { useNow } from '@vueuse/core'
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed } from 'vue'
 
 import { IconButton } from '#ui/components/base/buttons'
@@ -146,7 +148,7 @@ const formatDateTime = useFormatDateTime({
 	dateStyle: 'long',
 	timeStyle: 'short',
 })
-const now = useNow({ interval: 1000 })
+const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 1000) })
 
 const normalizedProgress = computed(() => Math.min(Math.max(props.progress ?? 0, 0), 1))
 
@@ -176,7 +178,7 @@ const typeClasses = {
 	critical: 'border-brand-red bg-bg-red',
 	success: 'border-brand-green bg-bg-green',
 	moderation: 'border-brand-orange bg-bg-orange',
-	neutral: 'border-surface-4 bg-surface-3',
+	neutral: '',
 }
 
 const iconClasses = {
@@ -198,6 +200,15 @@ const buttonColors = {
 	moderation: 'orange',
 	neutral: 'standard',
 } as const
+
+const dismissHoverClasses: Partial<Record<NonNullable<typeof props.type>, string>> = {
+	info: 'hover:bg-highlight-blue focus-visible:bg-highlight-blue',
+	warning: 'hover:bg-highlight-orange focus-visible:bg-highlight-orange',
+	'circle-warning': 'hover:bg-highlight-orange focus-visible:bg-highlight-orange',
+	critical: 'hover:bg-highlight-red focus-visible:bg-highlight-red',
+	success: 'hover:bg-highlight-green focus-visible:bg-highlight-green',
+	moderation: 'hover:bg-highlight-orange focus-visible:bg-highlight-orange',
+}
 
 const progressTrackClasses = {
 	info: 'bg-brand-blue/20',

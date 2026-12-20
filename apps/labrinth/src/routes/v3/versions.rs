@@ -1,4 +1,7 @@
+use crate::routes::v3::projects::mutation::ProjectMutations;
+use crate::util::MinecraftMeta;
 use crate::util::error::ApiContext as _;
+use anyhow::anyhow;
 use std::collections::HashMap;
 
 use super::ApiError;
@@ -7,9 +10,6 @@ use crate::auth::checks::{
 };
 use crate::auth::get_user_from_headers;
 use crate::database;
-use crate::database::models::loader_fields::{
-    LoaderField, LoaderFieldEnumValue, VersionField,
-};
 use crate::database::models::version_item::{
     DBLoaderVersion, DependencyBuilder,
 };
@@ -32,7 +32,6 @@ use crate::util::error::Context;
 use crate::util::img;
 use actix_web::{HttpRequest, HttpResponse, delete, get, patch, web};
 use ariadne::ids::base62_impl::parse_base62;
-use itertools::Itertools;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 use xredis::RedisPool;
@@ -95,7 +94,7 @@ pub async fn version_project_get_helper(
 ) -> Result<HttpResponse, ApiError> {
     let result = database::models::DBProject::get(&id.0, &***ro_pool, &redis)
         .await
-        .wrap_internal_err("fetching project from database")?;
+        .internal_context("fetching project from database")?;
 
     let user_option = get_user_from_headers(
         &req,
@@ -105,15 +104,14 @@ pub async fn version_project_get_helper(
         Scopes::PROJECT_READ | Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     if let Some(project) = result {
         if !is_visible_project(&project.inner, &user_option, &pool, false)
             .await
-            .wrap_api_err("checking project visibility")?
+            .api_context("checking project visibility")?
         {
-            return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+            return Err(ApiError::NotFound(anyhow!("resource not found")));
         }
 
         let versions = database::models::DBVersion::get_many(
@@ -122,7 +120,7 @@ pub async fn version_project_get_helper(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching versions from database")?;
+        .internal_context("fetching versions from database")?;
 
         let id_opt = parse_base62(&id.1).ok();
         let version = versions.into_iter().find(|x| {
@@ -138,7 +136,7 @@ pub async fn version_project_get_helper(
                 &redis,
             )
             .await
-            .wrap_api_err("checking version visibility")?
+            .api_context("checking version visibility")?
         {
             let version_id = version.inner.id;
             let project_id = version.inner.project_id;
@@ -174,7 +172,7 @@ pub async fn version_project_get_helper(
         }
     }
 
-    Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+    Err(ApiError::NotFound(anyhow!("resource not found")))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -220,7 +218,7 @@ pub async fn versions_get(
 ) -> Result<HttpResponse, ApiError> {
     let version_ids =
         serde_json::from_str::<Vec<models::ids::VersionId>>(&ids.ids)
-            .wrap_request_err("deserializing JSON data")?
+            .request_context("deserializing JSON data")?
             .into_iter()
             .map(|x| x.into())
             .collect::<Vec<database::models::DBVersionId>>();
@@ -230,7 +228,7 @@ pub async fn versions_get(
         &redis,
     )
     .await
-    .wrap_internal_err("fetching versions from database")?;
+    .internal_context("fetching versions from database")?;
 
     let user_option = get_user_from_headers(
         &req,
@@ -240,13 +238,12 @@ pub async fn versions_get(
         Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     let mut versions =
         filter_visible_versions(versions_data, &user_option, &ro_pool, &redis)
             .await
-            .wrap_api_err("filtering visible versions")?;
+            .api_context("filtering visible versions")?;
 
     if !ids.include_changelog {
         for version in &mut versions {
@@ -307,7 +304,7 @@ pub async fn version_get_helper(
     let version_data =
         database::models::DBVersion::get(id.into(), &***ro_pool, &redis)
             .await
-            .wrap_internal_err("fetching version from database")?;
+            .internal_context("fetching version from database")?;
 
     let user_option = get_user_from_headers(
         &req,
@@ -317,13 +314,12 @@ pub async fn version_get_helper(
         Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     if let Some(data) = version_data
         && is_visible_version(&data.inner, &user_option, &ro_pool, &redis)
             .await
-            .wrap_api_err("checking version visibility")?
+            .api_context("checking version visibility")?
     {
         let version_id = data.inner.id;
         let project_id = data.inner.project_id;
@@ -360,7 +356,7 @@ pub async fn version_get_helper(
         return Ok(web::Json(version));
     }
 
-    Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+    Err(ApiError::NotFound(anyhow!("resource not found")))
 }
 
 #[derive(Serialize, Deserialize, Validate, Default, Debug)]
@@ -395,8 +391,11 @@ pub struct EditVersion {
     )]
     pub ordering: Option<Option<i32>>,
 
+    #[serde(default)]
+    pub minecraft_mod: Option<crate::models::exp::minecraft::ModVersionEdit>,
+
     // Flattened loader fields
-    // All other fields are loader-specific VersionFields
+    // All other fields are Minecraft compatibility fields
     // These are flattened during serialization
     #[serde(deserialize_with = "skip_nulls")]
     #[serde(flatten)]
@@ -414,6 +413,7 @@ pub struct EditVersionFileType {
 #[utoipa::path(
 	tag = "versions",
 	patch,
+    request_body = serde_json::Value,
 	params(
 		("id" = VersionId, Path, description = "The ID of the version")
 	),
@@ -432,15 +432,18 @@ pub struct EditVersionFileType {
 )]
 #[patch("/version/{id}")]
 pub async fn version_edit_route(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: web::Path<(VersionId,)>,
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
-    new_version: web::Json<serde_json::Value>,
+    new_version: web::Json<EditVersion>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    mutations: web::Data<ProjectMutations>,
 ) -> Result<HttpResponse, ApiError> {
     version_edit(
+        minecraft_meta.clone(),
         req,
         info,
         pool,
@@ -448,23 +451,25 @@ pub async fn version_edit_route(
         new_version,
         session_queue,
         search_state,
+        &mutations,
     )
     .await
 }
 
 pub async fn version_edit(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: web::Path<(VersionId,)>,
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
-    new_version: web::Json<serde_json::Value>,
+    new_version: web::Json<EditVersion>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    mutations: &ProjectMutations,
 ) -> Result<HttpResponse, ApiError> {
-    let new_version: EditVersion =
-        serde_json::from_value(new_version.into_inner())
-            .wrap_request_err("deserializing JSON data")?;
+    let new_version = new_version.into_inner();
     version_edit_helper(
+        minecraft_meta.clone(),
         req,
         info.into_inner(),
         pool,
@@ -472,10 +477,12 @@ pub async fn version_edit(
         new_version,
         session_queue,
         search_state,
+        mutations,
     )
     .await
 }
 pub async fn version_edit_helper(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: (VersionId,),
     pool: web::Data<PgPool>,
@@ -483,12 +490,14 @@ pub async fn version_edit_helper(
     new_version: EditVersion,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    mutations: &ProjectMutations,
 ) -> Result<HttpResponse, ApiError> {
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
     let (version_item, user) = version_edit_in_transaction(
+        minecraft_meta.clone(),
         req,
         info,
         pool.clone(),
@@ -505,11 +514,12 @@ pub async fn version_edit_helper(
         &pool,
         &redis,
         Some(&user),
+        mutations,
     )
     .await?;
     database::models::DBVersion::clear_cache(&version_item, &redis)
         .await
-        .wrap_internal_err("clearing cached data from Redis")?;
+        .internal_context("clearing cached data from Redis")?;
     search_state
         .queue
         .push_version_changes(
@@ -524,6 +534,7 @@ pub async fn version_edit_helper(
 /// The caller must finalize and invalidate version caches after committing, and
 /// roll back the transaction or a savepoint if the edit fails.
 pub(crate) async fn version_edit_in_transaction(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: (VersionId,),
     pool: web::Data<PgPool>,
@@ -534,7 +545,7 @@ pub(crate) async fn version_edit_in_transaction(
 ) -> Result<
     (
         database::models::version_item::VersionQueryResult,
-        crate::models::users::User,
+        crate::auth::UserWithScopes,
     ),
     ApiError,
 > {
@@ -546,30 +557,29 @@ pub(crate) async fn version_edit_in_transaction(
         Scopes::VERSION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     new_version
         .validate()
-        .map_err(|err| eyre::eyre!(err))
-        .wrap_request_err("validating request")?;
+        .map_err(|err| anyhow!(err))
+        .request_context("validating request")?;
 
     let version_id = info.0.into();
 
     let result = database::models::DBVersion::get(version_id, &**pool, &redis)
         .await
-        .wrap_internal_err("fetching version from database")?;
+        .internal_context("fetching version from database")?;
 
     if let Some(version_item) = result {
         let team_member =
             database::models::DBTeamMember::get_from_user_id_project(
                 version_item.inner.project_id,
-                user.id.into(),
+                user.user.id.into(),
                 false,
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching team member from database")?;
+            .internal_context("fetching team member from database")?;
 
         let organization =
             DBOrganization::get_associated_organization_project_id(
@@ -577,30 +587,30 @@ pub(crate) async fn version_edit_in_transaction(
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching organization from database")?;
+            .internal_context("fetching organization from database")?;
 
         let organization_team_member = if let Some(organization) = &organization
         {
             database::models::DBTeamMember::get_from_user_id(
                 organization.team_id,
-                user.id.into(),
+                user.user.id.into(),
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching team member from database")?
+            .internal_context("fetching team member from database")?
         } else {
             None
         };
 
-        let permissions = ProjectPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = ProjectPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
             &organization_team_member,
         );
 
         if let Some(perms) = permissions {
             if !perms.contains(ProjectPermissions::UPLOAD_VERSION) {
-                return Err(ApiError::Auth(eyre::eyre!(
+                return Err(ApiError::Auth(anyhow!(
                     "You do not have the permissions to edit this version!",
                 )));
             }
@@ -610,14 +620,14 @@ pub(crate) async fn version_edit_in_transaction(
                     let mut loader_ids = Vec::with_capacity(loaders.len());
                     for loader in loaders {
                         let loader_id =
-                            database::models::loader_fields::Loader::get_id(
+                            database::models::loader_item::Loader::get_id(
                                 &loader.0,
                                 &mut *transaction,
                                 &redis,
                             )
                             .await
-                            .wrap_internal_err("fetching loader from Redis")?
-                            .wrap_request_err_with(|| {
+                            .internal_context("fetching loader from Redis")?
+                            .request_context_with(|| {
                                 format!(
                                     "no database entry for loader `{}`",
                                     loader.0
@@ -642,7 +652,7 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `version_edit_helper`",
                 )?;
             }
@@ -659,7 +669,7 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `version_edit_helper`",
                 )?;
             }
@@ -676,7 +686,7 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err("fetching version type from database")?;
+                .internal_context("fetching version type from database")?;
             }
 
             if let Some(dependencies) = &new_version.dependencies {
@@ -688,7 +698,7 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err("fetching dependencies from database")?;
+                .internal_context("fetching dependencies from database")?;
 
                 let builders = dependencies
                     .iter()
@@ -706,136 +716,98 @@ pub(crate) async fn version_edit_in_transaction(
                     &mut *transaction,
                 )
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "inserting database records for `version_edit_helper`",
                 )?;
             }
 
-            if !new_version.fields.is_empty() {
-                let version_fields_names = new_version
-                    .fields
-                    .keys()
-                    .map(|x| x.to_string())
-                    .collect::<Vec<String>>();
-
-                let loader_ids = if let Some(loader_ids) = &new_loader_ids {
-                    loader_ids.clone()
-                } else {
-                    sqlx::query!(
-                        "
-                        SELECT loader_id
-                        FROM loaders_versions
-                        WHERE version_id = $1
-                        ",
-                        version_id as database::models::ids::DBVersionId,
+            if new_version.minecraft_mod.is_some()
+                || !new_version.fields.is_empty()
+            {
+                use crate::models::exp::component::ComponentEdit;
+                if new_version.minecraft_mod.is_some()
+                    && !new_version.fields.is_empty()
+                {
+                    return Err(ApiError::Request(anyhow!(
+                        "cannot combine typed and flattened Minecraft fields"
+                    )));
+                }
+                let edit = match new_version.minecraft_mod {
+                    Some(edit) => edit,
+                    None => crate::models::minecraft::parse_minecraft_fields(
+                        &new_version.fields,
                     )
-                    .fetch_all(&mut *transaction)
-                    .await
-                    .wrap_internal_err(
-                        "fetching version loaders from database",
-                    )?
-                    .into_iter()
-                    .map(|row| database::models::ids::LoaderId(row.loader_id))
-                    .collect_vec()
+                    .request_context("parsing Minecraft fields")?,
                 };
-
-                let available_loader_fields = LoaderField::get_fields(
-                    &loader_ids,
+                let edits_mrpack_loaders = edit.mrpack_loaders.is_some();
+                let component = if let Some(mut component) =
+                    version_item.inner.components.minecraft_mod.clone()
+                {
+                    edit.apply_to(&mut component)
+                        .await
+                        .request_context("applying Minecraft version edit")?;
+                    component
+                } else {
+                    edit.create().request_context(
+                        "creating Minecraft version component",
+                    )?
+                };
+                let all_loaders = database::models::loader_item::Loader::list(
                     &mut *transaction,
                     &redis,
                 )
                 .await
-                .wrap_internal_err("fetching loader field from Redis")?;
-
-                let mut incompatible_loader_fields = version_fields_names
-                    .iter()
-                    .filter(|field| {
-                        !available_loader_fields
-                            .iter()
-                            .any(|loader_field| &loader_field.field == *field)
-                    })
-                    .cloned()
-                    .collect_vec();
-                incompatible_loader_fields.sort_unstable();
-
-                if !incompatible_loader_fields.is_empty() {
-                    let fields = incompatible_loader_fields
-                        .iter()
-                        .map(|field| format!("`{field}`"))
-                        .join(", ");
-                    let message = if incompatible_loader_fields.len() == 1 {
-                        format!(
-                            "loader field {fields} does not exist for any loaders supplied"
-                        )
-                    } else {
-                        format!(
-                            "loader fields {fields} do not exist for any loaders supplied"
-                        )
-                    };
-                    return Err(ApiError::Request(eyre::eyre!(message)));
-                }
-
-                let loader_fields = available_loader_fields
+                .internal_context("fetching loaders")?;
+                let loader_ids = if let Some(ids) = &new_loader_ids {
+                    ids.clone()
+                } else {
+                    sqlx::query!(
+                        r#"
+                        SELECT loader_id
+                        FROM loaders_versions
+                        WHERE version_id = $1
+                        "#,
+                        version_id as database::models::ids::DBVersionId,
+                    )
+                    .fetch_all(&mut *transaction)
+                    .await
+                    .internal_context("fetching version loaders from database")?
                     .into_iter()
-                    .filter(|lf| version_fields_names.contains(&lf.field))
-                    .collect::<Vec<LoaderField>>();
-
-                let loader_field_ids = loader_fields
-                    .iter()
-                    .map(|lf| lf.id.0)
-                    .collect::<Vec<i32>>();
+                    .map(|row| database::models::ids::LoaderId(row.loader_id))
+                    .collect::<Vec<_>>()
+                };
+                let selected_loaders = all_loaders
+                    .into_iter()
+                    .filter(|loader| loader_ids.contains(&loader.id))
+                    .collect::<Vec<_>>();
+                if edits_mrpack_loaders
+                    && !selected_loaders
+                        .iter()
+                        .any(|loader| loader.loader == "mrpack")
+                {
+                    return Err(ApiError::Request(anyhow!(
+                        "`mrpack_loaders` requires the `mrpack` loader"
+                    )));
+                }
+                super::version_creation::validate_minecraft_component(
+                    minecraft_meta.clone(),
+                    &component,
+                    &selected_loaders,
+                )
+                .await
+                .request_context("validating Minecraft version component")?;
                 sqlx::query!(
-                    "
-                    DELETE FROM version_fields
-                    WHERE version_id = $1
-                    AND field_id = ANY($2)
-                    ",
+                    r#"
+                    UPDATE versions
+                    SET components = jsonb_set(COALESCE(components, '{}'::jsonb), '{minecraft_mod}', $2::jsonb)
+                    WHERE id = $1
+                    "#,
                     version_id as database::models::ids::DBVersionId,
-                    &loader_field_ids
+                    sqlx::types::Json(component) as _
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err(
-                    "querying database for `version_edit_helper`",
-                )?;
-
-                let mut loader_field_enum_values =
-                    LoaderFieldEnumValue::list_many_loader_fields(
-                        &loader_fields,
-                        &mut *transaction,
-                        &redis,
-                    )
-                    .await
-                    .wrap_internal_err(
-                        "fetching loader field enum value from Redis",
-                    )?;
-
-                let mut version_fields = Vec::new();
-                for (vf_name, vf_value) in new_version.fields {
-                    let loader_field = loader_fields
-                        .iter()
-                        .find(|lf| lf.field == vf_name)
-                        .wrap_request_err_with(|| format!(
-                                "loader field `{vf_name}` does not exist for any loaders supplied"
-                            ))?;
-                    let enum_variants = loader_field_enum_values
-                        .remove(&loader_field.id)
-                        .unwrap_or_default();
-                    let vf: VersionField = VersionField::check_parse(
-                        version_id,
-                        loader_field.clone(),
-                        vf_value.clone(),
-                        enum_variants,
-                    )
-                    .map_err(eyre::Report::msg)
-                    .wrap_request_err("parsing version field")?;
-                    version_fields.push(vf);
-                }
-                VersionField::insert_many(version_fields, &mut *transaction)
-                    .await
-                    .wrap_internal_err(
-                        "inserting database records for `version_edit_helper`",
-                    )?;
+                .internal_context("updating Minecraft version component")?;
             }
 
             if let Some(loader_ids) = new_loader_ids {
@@ -847,7 +819,7 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err("fetching loaders from database")?;
+                .internal_context("fetching loaders from database")?;
 
                 let loader_versions = loader_ids
                     .into_iter()
@@ -861,7 +833,7 @@ pub(crate) async fn version_edit_in_transaction(
                     &mut *transaction,
                 )
                 .await
-                .wrap_internal_err("inserting loader versions into database")?;
+                .internal_context("inserting loader versions into database")?;
             }
 
             if let Some(featured) = &new_version.featured {
@@ -876,7 +848,7 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err("fetching featured status from database")?;
+                .internal_context("fetching featured status from database")?;
             }
 
             if let Some(body) = &new_version.changelog {
@@ -891,14 +863,14 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `version_edit_helper`",
                 )?;
             }
 
             if let Some(downloads) = &new_version.downloads {
-                if !user.role.is_mod() {
-                    return Err(ApiError::Auth(eyre::eyre!(
+                if !user.scopes.contains(Scopes::MODERATION_WRITE) {
+                    return Err(ApiError::Auth(anyhow!(
                         "You don't have permission to set the downloads of this mod",
                     )));
                 }
@@ -914,7 +886,7 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `version_edit_helper`",
                 )?;
 
@@ -932,14 +904,14 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `version_edit_helper`",
                 )?;
             }
 
             if let Some(status) = &new_version.status {
                 if !status.can_be_requested() {
-                    return Err(ApiError::Request(eyre::eyre!(
+                    return Err(ApiError::Request(anyhow!(
                         "The requested status cannot be set!",
                     )));
                 }
@@ -955,7 +927,7 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `version_edit_helper`",
                 )?;
             }
@@ -973,10 +945,10 @@ pub(crate) async fn version_edit_in_transaction(
                     )
                     .fetch_optional(&**pool)
                     .await
-                    .wrap_internal_err(
+                    .internal_context(
                         "querying database for `version_edit_helper`",
                     )?
-                    .wrap_request_err_with(|| {
+                    .request_context_with(|| {
                         format!(
                             "specified file with hash `{}` does not exist",
                             file_type.algorithm.clone()
@@ -994,7 +966,7 @@ pub(crate) async fn version_edit_in_transaction(
                     )
                     .execute(&mut *transaction)
                     .await
-                    .wrap_internal_err(
+                    .internal_context(
                         "querying database for `version_edit_helper`",
                     )?;
                 }
@@ -1012,7 +984,7 @@ pub(crate) async fn version_edit_in_transaction(
                 )
                 .execute(&mut *transaction)
                 .await
-                .wrap_internal_err(
+                .internal_context(
                     "querying database for `version_edit_helper`",
                 )?;
             }
@@ -1033,16 +1005,16 @@ pub(crate) async fn version_edit_in_transaction(
                 &redis,
             )
             .await
-            .wrap_api_err("deleting unused images")?;
+            .api_context("deleting unused images")?;
 
             Ok((version_item, user))
         } else {
-            Err(ApiError::Auth(eyre::eyre!(
+            Err(ApiError::Auth(anyhow!(
                 "You do not have permission to edit this version!",
             )))
         }
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -1087,6 +1059,7 @@ pub struct VersionListFilters {
 )]
 #[get("/{project_id}/version")]
 pub async fn version_list(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: web::Path<(String,)>,
     web::Query(filters): web::Query<VersionListFilters>,
@@ -1109,6 +1082,7 @@ pub async fn version_list(
     }
 
     version_list_internal(
+        minecraft_meta.clone(),
         req,
         info,
         web::Query(filters),
@@ -1122,25 +1096,24 @@ pub async fn version_list(
 
 /// Load the shared loader/game-version pairs used by automatic featuring.
 pub(crate) async fn auto_featured_filters(
+    minecraft_meta: web::Data<MinecraftMeta>,
     ro_pool: &ReadOnlyPgPool,
     redis: &RedisPool,
 ) -> Result<Vec<(String, String)>, ApiError> {
-    let (loaders, game_versions) = futures::future::try_join(
-        database::models::loader_fields::Loader::list(&**ro_pool, redis),
-        database::models::legacy_loader_fields::MinecraftGameVersion::list(
-            None,
-            Some(true),
-            &**ro_pool,
-            redis,
-        ),
-    )
-    .await
-    .wrap_internal_err("fetching automatic featured filters")?;
+    let loaders =
+        database::models::loader_item::Loader::list(&**ro_pool, redis)
+            .await
+            .internal_context("fetching automatic featured filters")?;
+    let game_versions = minecraft_meta.minecraft_versions().await;
     Ok(game_versions
         .iter()
+        .filter(|version| {
+            crate::models::minecraft::minecraft_version_type(version)
+                == "release"
+        })
         .flat_map(|game_version| {
             loaders.iter().map(|loader| {
-                (game_version.version.clone(), loader.loader.clone())
+                (game_version.name.to_string(), loader.loader.clone())
             })
         })
         .collect())
@@ -1148,6 +1121,7 @@ pub(crate) async fn auto_featured_filters(
 
 /// Apply project-list filters, including the legacy automatic featured fallback.
 pub(crate) async fn filter_project_versions(
+    minecraft_meta: web::Data<MinecraftMeta>,
     versions: Vec<database::models::version_item::VersionQueryResult>,
     filters: &VersionListFilters,
     ro_pool: &ReadOnlyPgPool,
@@ -1175,13 +1149,38 @@ pub(crate) async fn filter_project_versions(
             }
             if let Some(loader_fields) = &loader_field_filters {
                 for (key, values) in loader_fields {
-                    bool &= if let Some(x_vf) =
-                        x.version_fields.iter().find(|y| y.field_name == *key)
-                    {
-                        values.iter().any(|v| x_vf.value.contains_json_value(v))
-                    } else {
-                        true
-                    };
+                    bool &= x
+                        .inner
+                        .components
+                        .minecraft_mod
+                        .as_ref()
+                        .is_none_or(|component| match key.as_str() {
+                            "game_versions" => values.iter().any(|value| {
+                                value.as_str().is_some_and(|value| {
+                                    component
+                                        .game_versions
+                                        .iter()
+                                        .any(|version| version.0 == value)
+                                })
+                            }),
+                            "environment" => component.environment.is_none_or(
+                                |environment| {
+                                    values.iter().any(|value| {
+                                        value.as_str()
+                                            == Some(environment.as_str())
+                                    })
+                                },
+                            ),
+                            "mrpack_loaders" => values.iter().any(|value| {
+                                value.as_str().is_some_and(|value| {
+                                    component
+                                        .mrpack_loaders
+                                        .iter()
+                                        .any(|loader| loader.as_str() == value)
+                                })
+                            }),
+                            _ => true,
+                        });
                 }
             }
             bool
@@ -1219,22 +1218,22 @@ pub(crate) async fn filter_project_versions(
         let joined_filters = if let Some(filters) = auto_featured {
             filters
         } else {
-            loaded_filters = auto_featured_filters(ro_pool, redis).await?;
+            loaded_filters =
+                auto_featured_filters(minecraft_meta.clone(), ro_pool, redis)
+                    .await?;
             &loaded_filters
         };
 
         joined_filters.iter().for_each(|filter| {
             if let Some(version) = versions.iter().find(|version| {
-                // TODO: This is the bandaid fix for detecting auto-featured versions.
-                let game_versions = version
-                    .version_fields
-                    .iter()
-                    .find(|vf| vf.field_name == "game_versions")
-                    .map(|vf| vf.value.clone())
-                    .map(|v| v.as_strings())
-                    .unwrap_or_default();
-                game_versions.contains(&filter.0)
-                    && version.loaders.contains(&filter.1)
+                version.inner.components.minecraft_mod.as_ref().is_some_and(
+                    |component| {
+                        component
+                            .game_versions
+                            .iter()
+                            .any(|version| version.0 == filter.0)
+                    },
+                ) && version.loaders.contains(&filter.1)
             }) {
                 response.push(version.clone());
             }
@@ -1255,6 +1254,7 @@ pub(crate) async fn filter_project_versions(
 }
 
 pub async fn version_list_internal(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: web::Path<(String,)>,
     web::Query(filters): web::Query<VersionListFilters>,
@@ -1267,7 +1267,7 @@ pub async fn version_list_internal(
 
     let result = database::models::DBProject::get(&string, &***ro_pool, &redis)
         .await
-        .wrap_internal_err("fetching project from database")?;
+        .internal_context("fetching project from database")?;
 
     let user_option = get_user_from_headers(
         &req,
@@ -1277,15 +1277,14 @@ pub async fn version_list_internal(
         Scopes::PROJECT_READ | Scopes::VERSION_READ,
     )
     .await
-    .map(|x| x.1)
     .ok();
 
     if let Some(project) = result {
         if !is_visible_project(&project.inner, &user_option, &pool, false)
             .await
-            .wrap_api_err("checking project visibility")?
+            .api_context("checking project visibility")?
         {
-            return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+            return Err(ApiError::NotFound(anyhow!("resource not found")));
         }
 
         let versions = database::models::DBVersion::get_many(
@@ -1294,15 +1293,21 @@ pub async fn version_list_internal(
             &redis,
         )
         .await
-        .wrap_internal_err("fetching versions from database")?;
-        let response =
-            filter_project_versions(versions, &filters, &ro_pool, &redis, None)
-                .await?;
+        .internal_context("fetching versions from database")?;
+        let response = filter_project_versions(
+            minecraft_meta.clone(),
+            versions,
+            &filters,
+            &ro_pool,
+            &redis,
+            None,
+        )
+        .await?;
 
         let mut response =
             filter_visible_versions(response, &user_option, &ro_pool, &redis)
                 .await
-                .wrap_api_err("filtering visible versions")?;
+                .api_context("filtering visible versions")?;
 
         if !filters.include_changelog {
             for version in &mut response {
@@ -1312,7 +1317,7 @@ pub async fn version_list_internal(
 
         Ok(HttpResponse::Ok().json(response))
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -1344,8 +1349,18 @@ pub async fn version_delete_route(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    mutations: web::Data<ProjectMutations>,
 ) -> Result<HttpResponse, ApiError> {
-    version_delete(req, info, pool, redis, session_queue, search_state).await
+    version_delete(
+        req,
+        info,
+        pool,
+        redis,
+        session_queue,
+        search_state,
+        &mutations,
+    )
+    .await
 }
 
 pub async fn version_delete(
@@ -1355,6 +1370,7 @@ pub async fn version_delete(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    mutations: &ProjectMutations,
 ) -> Result<HttpResponse, ApiError> {
     let user = get_user_from_headers(
         &req,
@@ -1364,27 +1380,26 @@ pub async fn version_delete(
         Scopes::VERSION_DELETE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
     let id = info.into_inner().0;
 
     let version = database::models::DBVersion::get(id.into(), &**pool, &redis)
         .await
-        .wrap_internal_err("fetching version from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching version from database")?
+        .request_context_with(|| {
             "the specified version does not exist!".to_string()
         })?;
 
-    if !user.role.is_admin() {
+    if !user.scopes.contains(Scopes::ADMIN_WRITE) {
         let team_member =
             database::models::DBTeamMember::get_from_user_id_project(
                 version.inner.project_id,
-                user.id.into(),
+                user.user.id.into(),
                 false,
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching project team member")?;
+            .internal_context("fetching project team member")?;
 
         let organization =
             DBOrganization::get_associated_organization_project_id(
@@ -1392,29 +1407,29 @@ pub async fn version_delete(
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching organization from database")?;
+            .internal_context("fetching organization from database")?;
 
         let organization_team_member = if let Some(organization) = &organization
         {
             database::models::DBTeamMember::get_from_user_id(
                 organization.team_id,
-                user.id.into(),
+                user.user.id.into(),
                 &**pool,
             )
             .await
-            .wrap_internal_err("fetching team member from database")?
+            .internal_context("fetching team member from database")?
         } else {
             None
         };
-        let permissions = ProjectPermissions::get_permissions_by_role(
-            &user.role,
+        let permissions = ProjectPermissions::get_permissions_by_scopes(
+            user.scopes,
             &team_member,
             &organization_team_member,
         )
         .unwrap_or_default();
 
         if !permissions.contains(ProjectPermissions::DELETE_VERSION) {
-            return Err(ApiError::Auth(eyre::eyre!(
+            return Err(ApiError::Auth(anyhow!(
                 "You do not have permission to delete versions in this team",
             )));
         }
@@ -1423,7 +1438,7 @@ pub async fn version_delete(
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     let context = ImageContext::Version {
         version_id: Some(version.inner.id.into()),
@@ -1433,11 +1448,11 @@ pub async fn version_delete(
         &mut transaction,
     )
     .await
-    .wrap_internal_err("fetching images from database")?;
+    .internal_context("fetching images from database")?;
     for image in uploaded_images {
         image_item::DBImage::remove(image.id, &mut transaction, &redis)
             .await
-            .wrap_internal_err("deleting image from database")?;
+            .internal_context("deleting image from database")?;
     }
 
     let result = database::models::DBVersion::remove_full(
@@ -1446,7 +1461,7 @@ pub async fn version_delete(
         &mut transaction,
     )
     .await
-    .wrap_internal_err("deleting version from database")?;
+    .internal_context("deleting version from database")?;
 
     super::projects::mutation::finalize_mutation(
         version.inner.project_id,
@@ -1454,6 +1469,7 @@ pub async fn version_delete(
         &pool,
         &redis,
         Some(&user),
+        mutations,
     )
     .await?;
     search_state
@@ -1466,6 +1482,6 @@ pub async fn version_delete(
     if result.is_some() {
         Ok(HttpResponse::NoContent().body(""))
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }

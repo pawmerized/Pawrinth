@@ -53,7 +53,7 @@
 					</AutoLink>
 					<ThreadRoleBadge :role="author.role" />
 					<EyeOffIcon
-						v-if="isPrivateMessage"
+						v-if="isPrivateMessage && message.body.type !== 'tech_review'"
 						v-tooltip="formatMessage(imageMessages.privateMessage)"
 						class="mb-px ml-1 text-orange"
 					/>
@@ -64,7 +64,7 @@
 					/>
 					<span
 						v-if="message.preview"
-						class="border-blue/60 rounded-full border border-solid bg-highlight-blue px-2 py-0.5 text-xs font-semibold text-blue"
+						class="rounded-full border border-blue bg-highlight-blue px-2 py-0.5 text-xs font-semibold text-blue"
 					>
 						{{ formatMessage(imageMessages.preview) }}
 					</span>
@@ -94,10 +94,10 @@
 			>
 				{{ timeSincePosted }}
 			</span>
-			<div
+			<MarkdownBody
 				v-if="message.body.type === 'text'"
 				v-image-previews="imagePreviews ? formatMessage(imageMessages.openImage) : null"
-				class="message__body markdown-body min-w-0 max-w-full leading-5 [&>:first-child]:mt-0 [&>:last-child]:mb-0"
+				class="message__body min-w-0 max-w-full leading-5 [&>:first-child]:mt-0 [&>:last-child]:mb-0"
 				:class="[
 					bodyClasses,
 					imagePreviews
@@ -113,7 +113,7 @@
 					:message="message.body.body"
 					class="[&>:first-child>:first-child]:mt-0 [&>:last-child>:last-child]:mb-0"
 				/>
-			</div>
+			</MarkdownBody>
 			<div
 				v-else
 				class="message__body min-w-0 max-w-full leading-5 [&_.version-badge]:relative [&_.version-badge]:top-0.5 [&_.version-badge]:!inline-flex [&_.version-badge]:align-baseline"
@@ -129,6 +129,9 @@
 					<IntlFormatted :message-id="imageMessages.autoApproval">
 						<template #status><Badge :type="message.body.new_status" /></template>
 					</IntlFormatted>
+				</span>
+				<span v-else-if="isReviewWithdrawal(message)">
+					{{ formatMessage(imageMessages.withdrewFromReview) }}
 				</span>
 				<template v-else-if="message.body.type === 'status_change'">
 					<span v-if="message.body.new_status === 'processing'">
@@ -171,13 +174,29 @@
 					{{ formatMessage(imageMessages.threadReopened) }}
 				</span>
 				<span v-else-if="message.body.type === 'tech_review'">
-					<IntlFormatted :message-id="imageMessages.techReviewCompleted">
+					<IntlFormatted
+						v-if="
+							message.body.safe_issues !== undefined && message.body.unsafe_issues !== undefined
+						"
+						:message-id="
+							message.body.verdict === 'safe'
+								? imageMessages.techReviewPassed
+								: imageMessages.techReviewFailed
+						"
+						:values="{ safe: message.body.safe_issues, unsafe: message.body.unsafe_issues }"
+					/>
+					<IntlFormatted v-else :message-id="imageMessages.techReviewCompleted">
 						<template #status="{ children }">
 							<span class="whitespace-nowrap"
 								><Badge :type="message.body.verdict" /><component :is="() => children"
 							/></span>
 						</template>
 					</IntlFormatted>
+					<EyeOffIcon
+						v-tooltip="formatMessage(imageMessages.privateMessage)"
+						:aria-label="formatMessage(imageMessages.privateMessage)"
+						class="mb-0.5 ml-1.5 inline-block align-middle text-orange"
+					/>
 				</span>
 				<span v-else-if="message.body.type === 'tech_review_entered'">
 					{{ formatMessage(imageMessages.techReviewEntered) }}
@@ -193,6 +212,7 @@
 				v-if="!hasBody"
 				v-tooltip="formatDateTime(message.created)"
 				class="message__date ms-1.5 text-sm text-secondary opacity-80"
+				:class="{ 'ms-0 mt-1 block text-xs': message.body.type === 'tech_review' }"
 			>
 				{{ timeSincePosted }}
 			</span>
@@ -242,6 +262,7 @@ import {
 	defineMessages,
 	injectModrinthClient,
 	IntlFormatted,
+	MarkdownBody,
 	TeleportOverflowMenu,
 	useFormatDateTime,
 	useRelativeTime,
@@ -253,6 +274,7 @@ import IssueMessage from '~/components/ui/project-issue-card/issue-message.vue'
 import { isStaff } from '~/helpers/users.js'
 
 import ThreadRoleBadge from './ThreadRoleBadge.vue'
+import { isReviewWithdrawal } from './timeline-utils'
 
 const props = defineProps({
 	message: {
@@ -329,6 +351,10 @@ const imageMessages = defineMessages({
 		id: 'thread.message.review',
 		defaultMessage: 'reviewed the project and set its status to <status>status</status>.',
 	},
+	withdrewFromReview: {
+		id: 'thread.message.withdrew-from-review',
+		defaultMessage: 'withdrew the project from review.',
+	},
 	reviewWithIssues: {
 		id: 'thread.message.review-with-issues',
 		defaultMessage:
@@ -373,6 +399,16 @@ const imageMessages = defineMessages({
 	threadReopened: {
 		id: 'thread.message.thread-reopened',
 		defaultMessage: 'reopened the thread.',
+	},
+	techReviewPassed: {
+		id: 'thread.message.tech-review-passed',
+		defaultMessage:
+			'completed technical review and marked project as passed with {safe, plural, one {# safe issue} other {# safe issues}} reviewed.',
+	},
+	techReviewFailed: {
+		id: 'thread.message.tech-review-failed',
+		defaultMessage:
+			'completed technical review and marked project as failed with {safe} safe and {unsafe, plural, one {# unsafe issue} other {# unsafe issues}} reviewed.',
 	},
 	techReviewCompleted: {
 		id: 'thread.message.tech-review-completed',

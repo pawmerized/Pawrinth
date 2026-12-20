@@ -64,13 +64,13 @@ export function installedRowView(
 		versionNumber: installed.current_file?.displayName,
 		owner: author
 			? {
-					id: String(author.id ?? author.name),
+					id: `curseforge:${author.id ?? author.name}`,
 					name: author.name,
 					avatar_url: author.avatarUrl ?? undefined,
 					type: 'user' as const,
 					link: author.id ? `/curseforge/author/${author.id}` : undefined,
 				}
-			: { id: 'curseforge', name: sourceName, type: 'organization' as const },
+			: { id: 'curseforge:', name: sourceName, type: 'organization' as const },
 	}
 }
 

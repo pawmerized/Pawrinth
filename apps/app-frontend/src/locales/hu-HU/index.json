@@ -17,14 +17,11 @@
   "app.action-bar.install.copied-details": {
     "message": "Másolva"
   },
-  "app.action-bar.install.copy-details": {
-    "message": "Részletek másolása"
-  },
   "app.action-bar.install.dismiss": {
     "message": "Elutasítás"
   },
-  "app.action-bar.install.open-instance": {
-    "message": "Példány megnyitása"
+  "app.action-bar.install.inspect-details": {
+    "message": "Részletek megtekintése"
   },
   "app.action-bar.install.retry": {
     "message": "Újra"
@@ -191,6 +188,21 @@
   "app.behavior-settings.content.title": {
     "message": "Kezdőlap és tartalom"
   },
+  "app.behavior-settings.hidden-instances.description": {
+    "message": "Azok az példányok, amelyeket elrejtettél a könyvtáradból ezen az eszközön. A rejtett példányok nem szinkronizálódnak a Modrinth-fiókoddal."
+  },
+  "app.behavior-settings.hidden-instances.empty": {
+    "message": "Még nem rejtettél el egyetlen példányt sem."
+  },
+  "app.behavior-settings.hidden-instances.more-options": {
+    "message": "További opciók"
+  },
+  "app.behavior-settings.hidden-instances.not-installed": {
+    "message": "Nincs telepítve"
+  },
+  "app.behavior-settings.hidden-instances.title": {
+    "message": "Rejtett példányok"
+  },
   "app.behavior-settings.refocus-on-game-close.description": {
     "message": "Előtérbe hozza a Modrinth appot amikor a Minecraft bezáródik."
   },
@@ -254,6 +266,9 @@
   "app.browse.project-type.mods": {
     "message": "Modok"
   },
+  "app.browse.project-type.plugins": {
+    "message": "Pluginok"
+  },
   "app.browse.project-type.resource-packs": {
     "message": "Forráscsomagok"
   },
@@ -265,9 +280,6 @@
   },
   "app.browse.server-instance-content-warning": {
     "message": "Ha saját tartalmat adsz hozzá, előfordulhat, hogy nem tudsz csatlakozni ehhez a szerverhez. Minden általad hozzáadott tartalom törlődik, amikor a szerver által kezelt tartalom frissül."
-  },
-  "app.browse.server.installing": {
-    "message": "Letöltés..."
   },
   "app.content-install.no-compatible-versions": {
     "message": "Nincs olyan elérhető verzió, amely kompatibilis a(z) {compatibilityLabel} értékkel. Válassz ki egy verziót a telepítés mindenképp történő folytatásához. A függőségek nem lesznek automatikusan telepítve."
@@ -314,9 +326,6 @@
   "app.download-manager.canceling": {
     "message": "Telepítés megszakítása..."
   },
-  "app.download-manager.clear-all": {
-    "message": "Összes törlése"
-  },
   "app.download-manager.clear-completed": {
     "message": "Az összes befejezett feladat törlése"
   },
@@ -326,17 +335,14 @@
   "app.download-manager.duplicated-instance": {
     "message": "Példány megkettőzése"
   },
-  "app.download-manager.empty": {
-    "message": "Nincs telepítési feladat"
-  },
   "app.download-manager.estimated-rate": {
     "message": "A letöltés becsült sebessége"
   },
   "app.download-manager.eta": {
     "message": "A letöltés becsült hátralévő ideje"
   },
-  "app.download-manager.hide": {
-    "message": "Telepítési folyamatok elrejtése"
+  "app.download-manager.hide-tasks": {
+    "message": "Feladatok elrejtése"
   },
   "app.download-manager.imported-instance": {
     "message": "Importált példány"
@@ -350,8 +356,8 @@
   "app.download-manager.modpack-installation": {
     "message": "Modcsomag telepítés"
   },
-  "app.download-manager.new-instance": {
-    "message": "Új példány"
+  "app.download-manager.no-tasks": {
+    "message": "Nincsenek feladatok"
   },
   "app.download-manager.pause": {
     "message": "Telepítés szüneteltetése"
@@ -371,14 +377,20 @@
   "app.download-manager.shared-instance-update": {
     "message": "Megosztott példány frissítése"
   },
-  "app.download-manager.show": {
-    "message": "Telepítési feladatok megjelenítése"
+  "app.download-manager.show-tasks": {
+    "message": "Feladatok megtekintése"
   },
   "app.download-manager.tasks": {
     "message": "Feladatok"
   },
   "app.download-manager.title": {
     "message": "Letöltéskezelő"
+  },
+  "app.error.copied-debug-info": {
+    "message": "Másolva"
+  },
+  "app.error.inspect-debug-info": {
+    "message": "Hibakeresési adatok megtekintése"
   },
   "app.error.state-init.open-backups-folder": {
     "message": "A biztonsági mentések mappájának megnyitása"
@@ -403,9 +415,6 @@
   },
   "app.export-modal.modpack-name-placeholder": {
     "message": "A modcsomag neve"
-  },
-  "app.export-modal.version-number-label": {
-    "message": "Verziószám"
   },
   "app.export-modal.version-number-placeholder": {
     "message": "1.0.0"
@@ -446,9 +455,6 @@
   "app.features-settings.show-skin-selector.title": {
     "message": "Kinézetválasztó megjelenítése az oldalsávban"
   },
-  "app.features-settings.show-worlds-tab.title": {
-    "message": "Világok lap megjelenítése a példányokban"
-  },
   "app.features-settings.sidebar.title": {
     "message": "Oldalsáv"
   },
@@ -485,17 +491,11 @@
   "app.home.jump-back-in.never-played": {
     "message": "Még nem játszott"
   },
-  "app.home.jump-back-in.new-instance": {
-    "message": "Új példány"
-  },
   "app.home.jump-back-in.resize": {
     "message": "Átméretezés húzással"
   },
   "app.home.jump-back-in.title": {
     "message": "Folytasd itt"
-  },
-  "app.home.jump-back-in.view-instance": {
-    "message": "Példány megtekintése"
   },
   "app.install.phase.downloading_content": {
     "message": "A tartalom letöltése..."
@@ -551,17 +551,8 @@
   "app.install.phase.running_loader_processors": {
     "message": "Betöltőfolyamatok futtatása"
   },
-  "app.instance.action.add-content": {
-    "message": "Tartalom hozzáadása"
-  },
-  "app.instance.action.copy-path": {
-    "message": "Elérési út másolása"
-  },
   "app.instance.action.edit": {
     "message": "Szerkesztés"
-  },
-  "app.instance.action.open-folder": {
-    "message": "Mappa megnyitása"
   },
   "app.instance.action.play": {
     "message": "Játék"
@@ -602,6 +593,15 @@
   "app.instance.admonitions.shared-instance.changes-header": {
     "message": "A változtatásaid még nem lettek megosztva"
   },
+  "app.instance.admonitions.shared-instance.owner-update-body": {
+    "message": "Egy másik Pawrinth-telepítésből frissítetted ezt a megosztott példányt. Töltsd le a legújabb módosításokat, hogy továbbra is innen kezelhesd."
+  },
+  "app.instance.admonitions.shared-instance.owner-update-button": {
+    "message": "Frissítés letöltése"
+  },
+  "app.instance.admonitions.shared-instance.owner-update-header": {
+    "message": "Frissítés elérhető"
+  },
   "app.instance.admonitions.shared-instance.publish-button": {
     "message": "Frissítés közzététele"
   },
@@ -610,6 +610,12 @@
   },
   "app.instance.admonitions.shared-instance.removed-label": {
     "message": "Eltávolítva"
+  },
+  "app.instance.admonitions.shared-instance.restored-body": {
+    "message": "Ez a példány a legutóbb feltöltött verzióból lett visszaállítva. Azok a módosítások, amelyeket még nem töltöttél fel, például a másik telepítésen végzett konfigurációs változtatások vagy az ott található tartalmak, nem szerepelnek benne."
+  },
+  "app.instance.admonitions.shared-instance.restored-header": {
+    "message": "Csak a feltöltött tartalom lett letöltve"
   },
   "app.instance.admonitions.shared-instance.review-admonition-header": {
     "message": "Frissítés közzététele"
@@ -689,9 +695,6 @@
   "app.instance.modpack-already-installed.instance": {
     "message": "Példány"
   },
-  "app.instance.mods.content-type-project": {
-    "message": "projekt"
-  },
   "app.instance.mods.freeze-content": {
     "message": "Rögzített verzió"
   },
@@ -704,12 +707,6 @@
   "app.instance.mods.projects-were-added": {
     "message": "{count} projekt került hozzáadásra"
   },
-  "app.instance.mods.share-text": {
-    "message": "Nézd meg, milyen projekteket használok a modcsomagomban!"
-  },
-  "app.instance.mods.share-title": {
-    "message": "Modcsomag-tartalmak megosztása"
-  },
   "app.instance.mods.successfully-uploaded": {
     "message": "Sikeresen feltöltve"
   },
@@ -718,6 +715,18 @@
   },
   "app.instance.navigation.back-to-instance": {
     "message": "Vissza a példányhoz"
+  },
+  "app.instance.server.offline.description": {
+    "message": "A szerver jelenleg nem elérhető. A Minecraftot továbbra is elindíthatod, de előfordulhat, hogy nem tudsz csatlakozni a szerverhez."
+  },
+  "app.instance.server.offline.launch-anyway": {
+    "message": "Indítás mindenképp"
+  },
+  "app.instance.server.offline.title": {
+    "message": "A szerver offline"
+  },
+  "app.instance.server.status.unknown": {
+    "message": "Ismeretlen állapot"
   },
   "app.instance.share.empty.description": {
     "message": "Ezt a példányt megoszthatod a barátaiddal!"
@@ -728,11 +737,23 @@
   "app.instance.share.empty.invite-friends-button": {
     "message": "Barátok meghívása"
   },
+  "app.instance.share.invite-friends": {
+    "message": "Barátok meghívása"
+  },
   "app.instance.share.invite-modal.heading": {
     "message": "{name} megosztása"
   },
   "app.instance.share.invite-modal.user-limit-reached": {
     "message": "Ez a példány elérte a {limit} felhasználós korlátot."
+  },
+  "app.instance.share.limit-reached.description": {
+    "message": "Már megosztottad a maximálisan engedélyezett {limit} példányt."
+  },
+  "app.instance.share.limit-reached.heading": {
+    "message": "Elérted a megosztott példányok maximális számát"
+  },
+  "app.instance.share.limit-reached.manage-button": {
+    "message": "Megosztott példányok kezelése"
   },
   "app.instance.share.locked.empty-description-prefix": {
     "message": "Be kell jelentkezned mint"
@@ -746,17 +767,8 @@
   "app.instance.share.locked.signed-out-heading": {
     "message": "Nem vagy bejelentkezve"
   },
-  "app.instance.share.locked.switch-account-button": {
-    "message": "Fiókváltás"
-  },
   "app.instance.share.locked.wrong-account-heading": {
     "message": "Helytelen fiók"
-  },
-  "app.instance.share.members.empty": {
-    "message": "Még senki sem csatlakozott"
-  },
-  "app.instance.share.members.no-filter-results": {
-    "message": "Nem található a keresésnek megfelelő felhasználó"
   },
   "app.instance.share.remove-user-modal.effect-access": {
     "message": "Többé nem fog frissítéseket kapni ehhez a megosztott példányhoz"
@@ -851,9 +863,6 @@
   "app.instance.tab.share": {
     "message": "Megosztás"
   },
-  "app.instance.tab.worlds": {
-    "message": "Világok"
-  },
   "app.instance.worlds.add-server": {
     "message": "Szerver hozzáadása"
   },
@@ -889,9 +898,6 @@
   },
   "app.instance.worlds.no-worlds-heading": {
     "message": "Még nincs hozzáadva szerver vagy világ"
-  },
-  "app.instance.worlds.refreshing": {
-    "message": "Újratöltés..."
   },
   "app.instance.worlds.remove-server-modal.remove-button": {
     "message": "Szerver eltávolítása"
@@ -944,38 +950,50 @@
   "app.java-detection.title": {
     "message": "Java-telepítés kiválasztása"
   },
-  "app.java-selector.already-installed": {
-    "message": "Már telepítve van"
-  },
   "app.java-selector.browse": {
     "message": "Tallózás"
+  },
+  "app.java-selector.copy-failed-title": {
+    "message": "Az útvonal másolása sikertelen"
+  },
+  "app.java-selector.copy-path": {
+    "message": "Elérési út másolása"
   },
   "app.java-selector.detect": {
     "message": "Észlelés"
   },
-  "app.java-selector.install-recommended": {
-    "message": "Ajánlott verzió telepítése"
+  "app.java-selector.edit-path": {
+    "message": "Elérési út szerkesztése"
+  },
+  "app.java-selector.install-java": {
+    "message": "Java {version} telepítése"
   },
   "app.java-selector.installing": {
     "message": "Telepítés..."
   },
+  "app.java-selector.invalid": {
+    "message": "Érvénytelen"
+  },
+  "app.java-selector.more-options": {
+    "message": "További Java lehetőségek"
+  },
+  "app.java-selector.not-set": {
+    "message": "Nincs Java kiválasztva"
+  },
+  "app.java-selector.path-copied-text": {
+    "message": "A Java útvonal ki lett másolva a vágólapodra."
+  },
+  "app.java-selector.path-copied-title": {
+    "message": "Útvonal másolva"
+  },
   "app.java-selector.path.placeholder": {
     "message": "/eleresi/ut/a/javahoz"
   },
-  "app.java-selector.test-installation": {
-    "message": "Java-telepítés tesztelése"
+  "app.java-selector.valid": {
+    "message": "Érvényes"
   },
   "app.library.actions.label": {
     "message": "Könyvtárműveletek"
-  },
-  "app.library.context-menu.create-instance": {
-    "message": "Új példány"
-  },
-  "app.library.filter.add": {
-    "message": "Szűrő hozzáadása"
-  },
-  "app.library.filter.clear": {
-    "message": "Szűrők törlése"
   },
   "app.library.filter.game-version": {
     "message": "Játékverzió"
@@ -992,11 +1010,26 @@
   "app.library.filter.instance-type.server": {
     "message": "Szerver"
   },
-  "app.library.filter.label": {
-    "message": "Szűrés"
-  },
   "app.library.filter.loader": {
     "message": "Betöltő"
+  },
+  "app.library.filter.owner": {
+    "message": "Tulajdonos"
+  },
+  "app.library.filter.owner.me": {
+    "message": "Te"
+  },
+  "app.library.filter.owner.others": {
+    "message": "Egyebek"
+  },
+  "app.library.filter.sharing": {
+    "message": "Megosztás"
+  },
+  "app.library.filter.sharing.not-shared": {
+    "message": "Nincs megosztva"
+  },
+  "app.library.filter.sharing.shared": {
+    "message": "Megosztott"
   },
   "app.library.group-by.custom-group": {
     "message": "Egyéni csoport"
@@ -1007,20 +1040,11 @@
   "app.library.group-by.instance-type": {
     "message": "Példánytípus"
   },
-  "app.library.group-by.label": {
-    "message": "Csoportosítás"
-  },
   "app.library.group-by.loader": {
     "message": "Betöltő"
   },
-  "app.library.group-by.none": {
-    "message": "Nincs csoportosítás"
-  },
   "app.library.group.actions.label": {
     "message": "Csoportműveletek"
-  },
-  "app.library.group.collapse": {
-    "message": "Csoport összecsukása"
   },
   "app.library.group.context-menu.add-to-group": {
     "message": "Hozzáadás a csoporthoz"
@@ -1031,9 +1055,6 @@
   "app.library.group.create.cancel": {
     "message": "Mégse"
   },
-  "app.library.group.delete": {
-    "message": "Csoport törlése"
-  },
   "app.library.group.delete-description": {
     "message": "A csoportba tartozó példányok csoportosítatlanok lesznek."
   },
@@ -1042,9 +1063,6 @@
   },
   "app.library.group.empty": {
     "message": "Húzz ide példányokat a hozzáadáshoz."
-  },
-  "app.library.group.expand": {
-    "message": "Csoport kibontása"
   },
   "app.library.group.favorites": {
     "message": "Kedvencek"
@@ -1070,12 +1088,6 @@
   "app.library.group.instances-modal.title": {
     "message": "Példányok hozzáadása a „{groupName}” csoporthoz"
   },
-  "app.library.group.move-down": {
-    "message": "Csoport mozgatása lefelé"
-  },
-  "app.library.group.move-up": {
-    "message": "Csoport mozgatása felfelé"
-  },
   "app.library.group.name": {
     "message": "Csoport neve"
   },
@@ -1091,9 +1103,6 @@
   "app.library.group.name-too-long": {
     "message": "A csoportnevek nem lehetnek hosszabbak {maxLength} karakternél."
   },
-  "app.library.group.new": {
-    "message": "Új csoport"
-  },
   "app.library.group.no-instances-found": {
     "message": "Nem található példány"
   },
@@ -1103,14 +1112,11 @@
   "app.library.group.search-instance": {
     "message": "Példány keresése"
   },
-  "app.library.group.ungrouped": {
-    "message": "Csoportosítatlan"
-  },
   "app.library.group.unknown": {
     "message": "Ismeretlen csoport"
   },
-  "app.library.instance.action.add-content": {
-    "message": "Tartalom hozzáadása"
+  "app.library.instance-hidden.title": {
+    "message": "Elrejtve a könyvtárból"
   },
   "app.library.instance.action.add-to-favorites": {
     "message": "Hozzáadás a kedvencekhez"
@@ -1121,8 +1127,11 @@
   "app.library.instance.action.delete": {
     "message": "Törlés"
   },
-  "app.library.instance.action.duplicate": {
-    "message": "Példány megkettőzése"
+  "app.library.instance.action.hide-from-library": {
+    "message": "Elrejtés a könyvtárból"
+  },
+  "app.library.instance.action.leave": {
+    "message": "Elhagyás"
   },
   "app.library.instance.action.open-folder": {
     "message": "Mappa megnyitása"
@@ -1136,11 +1145,17 @@
   "app.library.instance.action.remove-from-group": {
     "message": "Eltávolítás a csoportból"
   },
+  "app.library.instance.action.show-in-library": {
+    "message": "Megjelenítés a könyvtárban"
+  },
   "app.library.instance.action.stop": {
     "message": "Stop"
   },
-  "app.library.instance.action.view-instance": {
-    "message": "Játékprofil megtekintése"
+  "app.library.instance.action.unpublish": {
+    "message": "Közzététel visszavonása"
+  },
+  "app.library.instance.action.unpublish-and-leave": {
+    "message": "Közzététel visszavonása és kilépés"
   },
   "app.library.instance.actions.label": {
     "message": "Példány-műveletek"
@@ -1151,14 +1166,17 @@
   "app.library.instance.deselect-with-name": {
     "message": "{name} kijelölésének megszüntetése"
   },
+  "app.library.instance.install": {
+    "message": "Telepítés"
+  },
+  "app.library.instance.install-with-name": {
+    "message": "{name} telepítése"
+  },
   "app.library.instance.installing": {
     "message": "Telepítés..."
   },
   "app.library.instance.loading": {
     "message": "A példány betöltődik..."
-  },
-  "app.library.instance.new": {
-    "message": "Új példány"
   },
   "app.library.instance.open-with-name": {
     "message": "{name} megnyitása"
@@ -1175,29 +1193,26 @@
   "app.library.instance.select-with-name": {
     "message": "{name} kiválasztása"
   },
+  "app.library.instance.shared-by": {
+    "message": "{name} megosztása"
+  },
+  "app.library.instance.shared-by-owner": {
+    "message": "Megosztva <owner>{name}</owner> által"
+  },
+  "app.library.instance.shared-by-you": {
+    "message": "Altalad megosztva"
+  },
   "app.library.instance.stop": {
     "message": "Leállítás"
   },
   "app.library.search.no-results.title": {
     "message": "Egy példány se egyezik a kereséseddel."
   },
-  "app.library.search.placeholder": {
-    "message": "Keresés"
-  },
   "app.library.selection.aria-label": {
     "message": "Kiválasztott példányok"
   },
   "app.library.selection.deleting": {
     "message": "A kiválasztott példányok törlés alatt vannak"
-  },
-  "app.library.selection.new-group": {
-    "message": "Új csoport"
-  },
-  "app.library.selection.remove-from-group": {
-    "message": "Eltávolítás a csoportból"
-  },
-  "app.library.selection.selected-count": {
-    "message": "{count} darab kijelölve"
   },
   "app.library.sort.date-created": {
     "message": "Létrehozási dátum"
@@ -1210,9 +1225,6 @@
   },
   "app.library.sort.hours-played": {
     "message": "Játszott órák"
-  },
-  "app.library.sort.label": {
-    "message": "Rendezés"
   },
   "app.library.sort.last-played": {
     "message": "Legutóbb játszva"
@@ -1325,6 +1337,9 @@
   "app.modal.update-to-play.header": {
     "message": "Frissítsd a játékhoz"
   },
+  "app.modal.update-to-play.owner-header": {
+    "message": "Frissítés elérhető"
+  },
   "app.modal.update-to-play.removed": {
     "message": "Eltávolítva"
   },
@@ -1342,9 +1357,6 @@
   },
   "app.modal.update-to-play.update-required": {
     "message": "Frissítés szükséges"
-  },
-  "app.modal.update-to-play.update-required-description": {
-    "message": "Egy frissítés szükséges a(z) {name} példányhoz. Kérjük, frissítsd a játékot a legújabb verzióra az indításhoz."
   },
   "app.nav.add-account": {
     "message": "Fiók hozzáadása"
@@ -1369,9 +1381,6 @@
   },
   "app.nav.sign-in-to-modrinth-account": {
     "message": "Bejelentkezés a Modrinthba"
-  },
-  "app.nav.switch-account": {
-    "message": "Fiókváltás"
   },
   "app.nav.view-profile": {
     "message": "Profil megtekintése"
@@ -1445,14 +1454,8 @@
   "app.quick-instance-switcher.drag-tooltip": {
     "message": "Átméretezés húzással"
   },
-  "app.quick-instance-switcher.instance-locked": {
-    "message": "Ez a példány zárolva van"
-  },
   "app.quick-instance-switcher.title": {
     "message": "Korábbi példányok"
-  },
-  "app.quick-instance-switcher.view-instance": {
-    "message": "Játékprofil megnyitása"
   },
   "app.restarting": {
     "message": "Újraindítás..."
@@ -1490,23 +1493,14 @@
   "app.screenshots.go-to-instance": {
     "message": "Ugrás a példányhoz"
   },
-  "app.screenshots.group-by": {
-    "message": "Csoportosítás"
-  },
   "app.screenshots.group.all-screenshots": {
     "message": "Összes képernyőkép"
-  },
-  "app.screenshots.group.collapse": {
-    "message": "Csoport összecsukása"
   },
   "app.screenshots.group.custom": {
     "message": "Egyéni csoport"
   },
   "app.screenshots.group.date": {
     "message": "Dátum"
-  },
-  "app.screenshots.group.delete": {
-    "message": "Csoport törlése"
   },
   "app.screenshots.group.delete-description": {
     "message": "A csoportba tartozó képernyőképek csoportosítatlanok lesznek."
@@ -1517,17 +1511,8 @@
   "app.screenshots.group.empty": {
     "message": "Húzz ide a képernyőképeket a hozzáadáshoz."
   },
-  "app.screenshots.group.expand": {
-    "message": "Csoport kibontása"
-  },
   "app.screenshots.group.instance": {
     "message": "Példány"
-  },
-  "app.screenshots.group.new": {
-    "message": "Új csoport"
-  },
-  "app.screenshots.group.none": {
-    "message": "Nincs csoportosítás"
   },
   "app.screenshots.group.this-month": {
     "message": "Ebben a hónapban"
@@ -1537,9 +1522,6 @@
   },
   "app.screenshots.group.today": {
     "message": "Ma"
-  },
-  "app.screenshots.group.ungrouped": {
-    "message": "Csoportosítatlan"
   },
   "app.screenshots.group.yesterday": {
     "message": "Tegnap"
@@ -1558,9 +1540,6 @@
   },
   "app.screenshots.preview.instance-and-date": {
     "message": "{instance} · {date}"
-  },
-  "app.screenshots.search": {
-    "message": "Keresés"
   },
   "app.screenshots.select": {
     "message": "{name} kiválasztása"
@@ -1586,29 +1565,20 @@
   "app.screenshots.selection.instance-export-filename": {
     "message": "{instance} képernyőképek.zip"
   },
-  "app.screenshots.selection.remove-from-group": {
-    "message": "Eltávolítás a csoportból"
-  },
-  "app.screenshots.selection.selected-count": {
-    "message": "{count} darab kijelölve"
-  },
   "app.screenshots.selection.zip-archive": {
     "message": "ZIP fájl"
   },
   "app.screenshots.show-in-folder": {
     "message": "Megjelenítés mappában"
   },
-  "app.screenshots.sort-by": {
-    "message": "Rendezés"
-  },
   "app.screenshots.sort.name": {
     "message": "Név"
   },
-  "app.screenshots.sort.newest": {
-    "message": "Legújabb"
+  "app.server-sharing-update.notification.dismiss": {
+    "message": "Bezárás"
   },
-  "app.screenshots.sort.oldest": {
-    "message": "Legrégibb"
+  "app.server-sharing-update.notification.view-update": {
+    "message": "Frissítés megtekintése"
   },
   "app.settings.app-version": {
     "message": "Pawrinth {version}"
@@ -2711,11 +2681,17 @@
   "app.settings.operating-system.macos": {
     "message": "macOS"
   },
-  "app.settings.resource-management.always-show-copy-details.description": {
-    "message": "A „Részletek másolása” művelet megjelenítése, amíg a telepítés várólistán van vagy fut. A művelet mindig elérhető a sikertelen vagy megszakított telepítések esetén."
+  "app.settings.privacy.telemetry.enable.title": {
+    "message": "Telemetria engedélyezése"
   },
-  "app.settings.resource-management.always-show-copy-details.title": {
-    "message": "Mindig mutasd a Részletek másolását"
+  "app.settings.privacy.telemetry.installation-id.title": {
+    "message": "Telepítési azonosító"
+  },
+  "app.settings.privacy.telemetry.reset-installation-id": {
+    "message": "Telepítési azonosító visszaállítása"
+  },
+  "app.settings.privacy.telemetry.reset-installation-id.success.title": {
+    "message": "Telepítési azonosító visszaállítva"
   },
   "app.settings.resource-management.app-cache.confirm.description": {
     "message": "Az alkalmazás betöltése lassabb lehet, amíg a gyorsítótár újra nem települ."
@@ -2735,14 +2711,59 @@
   "app.settings.resource-management.app-database-backups.title": {
     "message": "Alkalmazásadatbázis-biztonsági mentések"
   },
-  "app.settings.resource-management.app-directory.browse": {
-    "message": "Alkalmazáskönyvtár tallózása"
+  "app.settings.resource-management.app-directory.cancel-move": {
+    "message": "Elvetés"
+  },
+  "app.settings.resource-management.app-directory.change": {
+    "message": "Mappa változtatása"
+  },
+  "app.settings.resource-management.app-directory.change-to-default": {
+    "message": "Váltás alapértelmezettre"
   },
   "app.settings.resource-management.app-directory.description": {
-    "message": "A Pawrinth ebben a mappában tárolja a példányokat és az egyéb fájlokat. A módosítások az alkalmazás újraindítása után lépnek érvénybe."
+    "message": "Ahol a Pawrinth tárolja a példányokat és az egyéb fájlokat."
   },
-  "app.settings.resource-management.app-directory.select": {
-    "message": "Új alkalmazáskönyvtár kiválasztása"
+  "app.settings.resource-management.app-directory.modal.admonition-body": {
+    "message": "Nem fogod tudni használni a Pawrinthot amíg a mozgatás folyamatban van. Ez eltarthat egy darabig."
+  },
+  "app.settings.resource-management.app-directory.modal.admonition-header": {
+    "message": "Az összes fájlod át lesz víve"
+  },
+  "app.settings.resource-management.app-directory.modal.choose": {
+    "message": "Válassz mappát"
+  },
+  "app.settings.resource-management.app-directory.modal.current": {
+    "message": "Jelenlegi"
+  },
+  "app.settings.resource-management.app-directory.modal.header": {
+    "message": "Alkalmazás mappa mozgatása"
+  },
+  "app.settings.resource-management.app-directory.modal.instances-running": {
+    "message": "Zárd be az összes futó példányt mielőtt mozgatod a mappát!"
+  },
+  "app.settings.resource-management.app-directory.modal.more-options": {
+    "message": "További opciók"
+  },
+  "app.settings.resource-management.app-directory.modal.move-and-restart": {
+    "message": "Mozgatás és újraindítás"
+  },
+  "app.settings.resource-management.app-directory.modal.move-later": {
+    "message": "Mozgasd a következő indításnál"
+  },
+  "app.settings.resource-management.app-directory.modal.new": {
+    "message": "Új"
+  },
+  "app.settings.resource-management.app-directory.modal.picker-title": {
+    "message": "Válassz új alkalmazás mappát!"
+  },
+  "app.settings.resource-management.app-directory.more-change-options": {
+    "message": "További mappa opciók"
+  },
+  "app.settings.resource-management.app-directory.move-now": {
+    "message": "Mozgatás és újraindítás"
+  },
+  "app.settings.resource-management.app-directory.open-folder": {
+    "message": "Mappa megnyitása"
   },
   "app.settings.resource-management.app-directory.title": {
     "message": "Alkalmazáskönyvtár"
@@ -2903,9 +2924,6 @@
   "app.settings.synced-options.game-settings.button": {
     "message": "Játékbeállítások szerkesztése"
   },
-  "app.settings.synced-options.game-settings.conflict-text": {
-    "message": "Betöltöttük neked a legújabb beállításoka. Ellenőrizd a változásokat és ments újra."
-  },
   "app.settings.synced-options.game-settings.conflict-title": {
     "message": "Ezek a beállítások valahol máshol módosultak"
   },
@@ -2942,9 +2960,6 @@
   "app.settings.synced-options.game-settings.retry": {
     "message": "Újra"
   },
-  "app.settings.synced-options.game-settings.save": {
-    "message": "Beállítások mentése"
-  },
   "app.settings.synced-options.game-settings.search": {
     "message": "Beállítások keresése..."
   },
@@ -2962,9 +2977,6 @@
   },
   "app.settings.synced-options.game-settings.title": {
     "message": "Játékbeállítások"
-  },
-  "app.settings.synced-options.game-settings.unsaved-changes": {
-    "message": "Vannak nem mentett módosításaid."
   },
   "app.settings.synced-options.game-settings.unsync-setting": {
     "message": "{setting} szinkronizálásának megszüntetése a példányok között"
@@ -3080,14 +3092,26 @@
   "app.settings.troubleshooting.clear-cache.confirm.title": {
     "message": "Törlöd az alkalmazás gyorsítótárát?"
   },
+  "app.settings.troubleshooting.report-ad.no-ad.text": {
+    "message": "Várd meg amíg a hirdetés betölt, és próbáld újra."
+  },
+  "app.settings.troubleshooting.report-ad.no-ad.title": {
+    "message": "Nem találtunk hirdetést"
+  },
+  "app.settings.troubleshooting.report-ad.title": {
+    "message": "Hirdetés jelentése"
+  },
+  "app.shared-instance-publish.preparing": {
+    "message": "Frissítés előkészítése…"
+  },
+  "app.shared-instance-publish.pushed": {
+    "message": "Frissítés közzétéve"
+  },
+  "app.shared-instance-publish.uploading": {
+    "message": "Frissítés közzététele…"
+  },
   "app.sidebar.playing-as": {
     "message": "Játékfiók"
-  },
-  "app.skins.add-button": {
-    "message": "Kinézet hozzáadása"
-  },
-  "app.skins.add-button.drag-and-drop": {
-    "message": "Húzd és ejtsd ide a fájlt"
   },
   "app.skins.apply-button": {
     "message": "Alkalmaz"
@@ -3254,56 +3278,11 @@
   "app.skins.toggle-ears-features-on": {
     "message": "Bekapcsolás"
   },
-  "app.sync-instances-update.badge": {
-    "message": "Új ebben a frissítésben"
-  },
-  "app.sync-instances-update.choose-source.all": {
-    "message": "Válaszd ki, hogy melyik példányból másolja át a játékbeállításokat, erőforráscsomagokat, parancselőzményeket, kreatív gyorselérési sávokat és többjátékos szervereket. Ezeket a beállításokat csak a kezdeti szinkronizáláshoz használja, ezt követően bármelyik példányból szerkesztheted őket."
-  },
-  "app.sync-instances-update.choose-source.all-title": {
-    "message": "Szinkronizálási forrás kiválasztása"
-  },
   "app.sync-instances-update.choose-source.data-packs": {
     "message": "Válaszd ki, hogy melyik példányból másolja át az adatcsomagjaidat. Ezeket a csomagokat csak a kezdeti szinkronizáláshoz használja, ezt követően bármelyik példányból szerkesztheted őket."
   },
   "app.sync-instances-update.choose-source.resource-packs": {
     "message": "Válaszd ki, hogy melyik példányból másolja át az erőforráscsomagjaidat. Ezeket a csomagokat csak a kezdeti szinkronizáláshoz használja, ezt követően bármelyik példányból szerkesztheted őket."
-  },
-  "app.sync-instances-update.creative-hotbars": {
-    "message": "Kreatív gyorselérési sávok szinkronizálása"
-  },
-  "app.sync-instances-update.description": {
-    "message": "Mostantól szinkronizálhatod a példányaid között az olyan beállításokat, mint a játékbeállítások, szerverek, erőforráscsomagok és még sok más, így minden alkalommal ugyanazokkal a beállításokkal játszhatsz!"
-  },
-  "app.sync-instances-update.load-error": {
-    "message": "Nem sikerült betölteni a szinkronizálási beállításaidat. Próbáld újra."
-  },
-  "app.sync-instances-update.manage-later": {
-    "message": "Most engedélyezheted a szinkronizálást, később pedig kezelheted az alkalmazás beállításaiban."
-  },
-  "app.sync-instances-update.notification.description": {
-    "message": "Tartsd szinkronban a játékbeállításokat, szervereket, erőforráscsomagokat és még sok mást a példányaid között."
-  },
-  "app.sync-instances-update.notification.dismiss": {
-    "message": "Elvétés"
-  },
-  "app.sync-instances-update.notification.title": {
-    "message": "Példányok szinkronizálása"
-  },
-  "app.sync-instances-update.notification.view-update": {
-    "message": "Frissítés megtekintése"
-  },
-  "app.sync-instances-update.retry": {
-    "message": "Próbáld újra"
-  },
-  "app.sync-instances-update.skip": {
-    "message": "Kihagyás"
-  },
-  "app.sync-instances-update.sync-all": {
-    "message": "Összes szinkronizálása"
-  },
-  "app.sync-instances-update.title": {
-    "message": "Példányaid szinkronizálása"
   },
   "app.synced-content.change.disable-description": {
     "message": "Letiltás az összes szinkronizált példányban, vagy csak ebben a példányban. Ha csak itt tiltod le, engedélyezve lesznek a felülbírálások ennél a példánynál."
@@ -3440,9 +3419,6 @@
   "app.world.server-modal.placeholder-address": {
     "message": "pelda.modrinth.gg"
   },
-  "app.world.server-modal.select-an-option": {
-    "message": "Válassz egy lehetőséget"
-  },
   "app.world.world-item.incompatible-version": {
     "message": "Nem kompatibilis verzió: {version}"
   },
@@ -3491,23 +3467,8 @@
   "friends.action.add-friend": {
     "message": "Barát hozzáadása"
   },
-  "friends.action.view-friend-requests": {
-    "message": "{count} barát {count, plural, other {kérelem}}"
-  },
-  "friends.add-friend.submit": {
-    "message": "Barátkérelem elküldése"
-  },
   "friends.add-friend.title": {
     "message": "Barát hozzáadása"
-  },
-  "friends.add-friend.username.description": {
-    "message": "Más is lehet, mint a Minecraft felhasználóneve!"
-  },
-  "friends.add-friend.username.placeholder": {
-    "message": "Barát Modrinth felhasználóneve..."
-  },
-  "friends.add-friend.username.title": {
-    "message": "Mi a barátod Modrinth felhasználóneve?"
   },
   "friends.add-friends-to-share": {
     "message": "<link>Vegyél fel barátokat</link>, hogy lásd mivel játszanak!"
@@ -3548,17 +3509,11 @@
   "friends.search-friends-placeholder": {
     "message": "Keresés a barátaid között..."
   },
-  "friends.section.heading": {
-    "message": "{title} - {count}"
-  },
   "friends.sign-in-to-add-friends": {
     "message": "<link>Lépj be Modrinth fiókodba</link>, hogy felvehess barátokat és lásd mivel játszanak!"
   },
   "installation-settings.shared-instance.linked-title": {
     "message": "Összekapcsolt megosztott példány"
-  },
-  "installation-settings.shared-instance.title": {
-    "message": "Példány megosztásának visszavonása"
   },
   "installation-settings.shared-instance.unlink-button": {
     "message": "Megosztott példány leválasztása"
@@ -3569,14 +3524,8 @@
   "installation-settings.shared-instance.unlinking-button": {
     "message": "Leválasztás..."
   },
-  "installation-settings.shared-instance.unpublish-button": {
-    "message": "Pédány megosztásának visszavonása"
-  },
   "installation-settings.shared-instance.unpublish-description": {
     "message": "Eltávolítja ezt a megosztott példányt a Modrinthból, és nem küld többé frissítéseket azoknak, akik használják. A helyi példányodat ez nem érinti."
-  },
-  "installation-settings.shared-instance.unpublishing-button": {
-    "message": "Közzététel visszavonása..."
   },
   "installation-settings.unlink-shared-instance.modal.admonition-body": {
     "message": "Ez kizárólag a helyi példányodra vonatkozik. A telepített tartalmaid ezen az eszközön maradnak, és ez nem érinti a megosztott példányt, illetve az azt használó többi felhasználót."
@@ -3590,12 +3539,6 @@
   "installation-settings.unpublish-shared-instance.modal.admonition-body": {
     "message": "Ezzel a megosztott példány törlődik a Modrinth szervereiről. A Pawrinthban az ezt használók többé nem kapnak frissítéseket, de a helyipéldány és annak tartalma továbbra is ezen az eszközön marad."
   },
-  "installation-settings.unpublish-shared-instance.modal.admonition-header": {
-    "message": "Visszavonod a megosztott példány megosztását"
-  },
-  "installation-settings.unpublish-shared-instance.modal.header": {
-    "message": "Megosztott példány megosztásának visszavonása"
-  },
   "instance.action.create-shortcut": {
     "message": "Parancsikon létrehozása"
   },
@@ -3607,9 +3550,6 @@
   },
   "instance.action.more-actions": {
     "message": "További műveletek"
-  },
-  "instance.action.open-folder": {
-    "message": "Mappa megnyitása"
   },
   "instance.action.repair": {
     "message": "Javítás"
@@ -3692,74 +3632,14 @@
   "instance.server-modal.resource-pack": {
     "message": "Forráscsomag"
   },
-  "instance.settings.sharing.active-invites.actions": {
-    "message": "Műveletek"
-  },
-  "instance.settings.sharing.active-invites.code": {
-    "message": "Meghívó link"
-  },
-  "instance.settings.sharing.active-invites.description": {
-    "message": "Bárki, akinek van ilyen meghívó linkje, csatlakozhat, amíg az aktív marad."
-  },
-  "instance.settings.sharing.active-invites.empty": {
-    "message": "Nincsenek aktív meghívások."
-  },
-  "instance.settings.sharing.active-invites.expires": {
-    "message": "Lejár"
-  },
-  "instance.settings.sharing.active-invites.revoke": {
-    "message": "Meghívó törlése"
-  },
-  "instance.settings.sharing.active-invites.revoke-with-code": {
-    "message": "A(z) {code} meghívó törlése"
-  },
-  "instance.settings.sharing.active-invites.title": {
-    "message": "Aktív meghívások"
-  },
-  "instance.settings.sharing.active-invites.uses": {
-    "message": "Használatok"
-  },
-  "instance.settings.sharing.revoke-invite.admonition-body": {
-    "message": "A(z) <monospace>{code}</monospace> meghívó link azonnal érvényét veszti. Azok, akik már csatlakoztak, továbbra is hozzáférhetnek."
-  },
-  "instance.settings.sharing.revoke-invite.admonition-header": {
-    "message": "Ezt a műveletet nem lehet visszavonni"
-  },
-  "instance.settings.sharing.revoke-invite.confirm": {
-    "message": "Meghívó törlése"
-  },
-  "instance.settings.sharing.revoke-invite.header": {
-    "message": "Meghívó törlése"
-  },
   "instance.settings.sidebar.label.game": {
     "message": "Játék"
   },
   "instance.settings.sidebar.label.instance": {
     "message": "Játékprofil"
   },
-  "instance.settings.synced-options.data-override": {
-    "message": "Kapcsold ki ezt a felülírást hogy szerkeszthető legyen a szinkronizált adat."
-  },
-  "instance.settings.synced-options.data-packs": {
-    "message": "Adatcsomagok szinkronizálásának megszüntetése"
-  },
-  "instance.settings.synced-options.data-packs.description": {
-    "message": "Tartsd külön ennek a példánynak az adatcsomagjait a szinkronizált csomagoktól."
-  },
   "instance.settings.synced-options.data-packs.disabled": {
     "message": "Az adatcsomagok szinkronizálása ki van kapcsolva a beállításokban."
-  },
-  "instance.settings.synced-options.edit-packs": {
-    "message": "Szinkronizált csomagok szerkesztése"
-  },
-  "instance.settings.synced-options.packs-override": {
-    "message": "Kapcsold ki ezt a felülírást hogy szerkeszdhesd a szinkronizált csomagokat. Az egyedülálló csomagokat kezelheted ugyanúgy a \"Tartalmak\" lapon."
-  },
-  "instance.settings.synced-options.resource-packs": {
-    "message": "Erőforráscsomagok szinkronizálásának megszüntetése"
-  },
-  "instance.settings.synced-options.resource-packs.description": {
-    "message": "Tartsd külön ennek a példánynak az erőforráscsomagjait a szinkronizált csomagoktól."
   },
   "instance.settings.synced-options.resource-packs.disabled": {
     "message": "Az erőforráscsomagok szinkronizálása ki van kapcsolva a beállításokban."
@@ -3775,9 +3655,6 @@
   },
   "instance.settings.tabs.behavior.screenshots.required": {
     "message": "A Képernyőképek lap nem rejthető el, amíg a globális Képernyőképek oldal ki van kapcsolva."
-  },
-  "instance.settings.tabs.behavior.worlds": {
-    "message": "Világok lap megjelenítése"
   },
   "instance.settings.tabs.general": {
     "message": "Általános"
@@ -3800,9 +3677,6 @@
   "instance.settings.tabs.general.duplicate-button.tooltip.installing": {
     "message": "Telepítés közben nem lehet duplikálni."
   },
-  "instance.settings.tabs.general.duplicate-instance": {
-    "message": "Példány megkettőzése"
-  },
   "instance.settings.tabs.general.duplicate-instance.description": {
     "message": "Készít egy másolatot erről a példányról, beleértve a világokat, beállításokat, modokat stb."
   },
@@ -3823,9 +3697,6 @@
   },
   "instance.settings.tabs.general.edit-icon.select": {
     "message": "Ikon kiválasztása"
-  },
-  "instance.settings.tabs.general.icon": {
-    "message": "Ikon"
   },
   "instance.settings.tabs.general.name": {
     "message": "Név"
@@ -3854,6 +3725,9 @@
   "instance.settings.tabs.general.update-channel.select": {
     "message": "Frissítési csatorna kiválasztása"
   },
+  "instance.settings.tabs.hooks.label": {
+    "message": "Indítási hookok"
+  },
   "instance.settings.tabs.hooks.post-exit": {
     "message": "Kilépés után"
   },
@@ -3871,9 +3745,6 @@
   },
   "instance.settings.tabs.hooks.pre-launch.enter": {
     "message": "Írjon be indítás előtti parancsokat..."
-  },
-  "instance.settings.tabs.hooks.title": {
-    "message": "Egyéni játékindítási hookok"
   },
   "instance.settings.tabs.hooks.variables.description": {
     "message": "A hookok a példány munkakönyvtárában futnak, a következő változókkal:"
@@ -3920,50 +3791,23 @@
   "instance.settings.tabs.java.enter-java-arguments": {
     "message": "Java-indítási paraméterek megadása..."
   },
-  "instance.settings.tabs.java.environment-variables": {
-    "message": "Egyéni környezeti változók"
-  },
   "instance.settings.tabs.java.hooks": {
     "message": "Horgok"
-  },
-  "instance.settings.tabs.java.java-arguments": {
-    "message": "Egyéni Java-argumentumok"
-  },
-  "instance.settings.tabs.java.java-installation": {
-    "message": "Egyéni Java-telepítés"
-  },
-  "instance.settings.tabs.java.java-memory": {
-    "message": "Egyéni memóriakiosztás"
   },
   "instance.settings.tabs.java.java-path-placeholder": {
     "message": "/path/to/java"
   },
+  "instance.settings.tabs.java.label": {
+    "message": "Java és memória"
+  },
   "instance.settings.tabs.sharing": {
     "message": "Megosztás"
-  },
-  "instance.settings.tabs.synced-options.command-history": {
-    "message": "Parancselőzmények szinkronizálásának megszüntetése"
   },
   "instance.settings.tabs.synced-options.command-history.disabled-in-app": {
     "message": "A parancs-előzmények szinkronizálása ki van kapcsolva az alkalmazás beállításokban."
   },
-  "instance.settings.tabs.synced-options.command-history.override-description": {
-    "message": "Tartsd külön ennek a példánynak a parancselőzményeit a szinkronizált parancselőzményektől."
-  },
-  "instance.settings.tabs.synced-options.creative-hotbars": {
-    "message": "Mentett kreatív gyorselérési sávok szinkronizálásának megszüntetése"
-  },
   "instance.settings.tabs.synced-options.creative-hotbars.disabled-in-app": {
     "message": "Az elmentett kreatív gyorselérési sávok szinkronizálása ki van kapcsolva az alkalmazás beállításokban."
-  },
-  "instance.settings.tabs.synced-options.creative-hotbars.override-description": {
-    "message": "Tartsd külön ennek a példánynak a mentett kreatív gyorselérési sávjait a szinkronizált gyorssávoktól."
-  },
-  "instance.settings.tabs.synced-options.game-settings": {
-    "message": "Játékbeállítások szinkronizálásának megszüntetése"
-  },
-  "instance.settings.tabs.synced-options.game-settings.description": {
-    "message": "Tartsd külön ennek a példánynak az options.txt fájlját a szinkronizált másolattól."
   },
   "instance.settings.tabs.synced-options.game-settings.disabled-in-app": {
     "message": "A játékbeállítások szinkronizálása ki van kapcsolva a beállításokban."
@@ -3983,23 +3827,11 @@
   "instance.settings.tabs.synced-options.hotbars-conflict.use-synced": {
     "message": "Szinkronizált használata"
   },
-  "instance.settings.tabs.synced-options.multiplayer-servers": {
-    "message": "Többjátékos szerverek szinkronizálásának megszüntetése"
-  },
   "instance.settings.tabs.synced-options.multiplayer-servers.disabled-in-app": {
     "message": "A többjátékos szerverek szinkronizálása ki van kapcsolva az alkalmazás beállításokban."
   },
-  "instance.settings.tabs.synced-options.multiplayer-servers.override-description": {
-    "message": "Tartsd külön ennek a példánynak a többjátékos szervereit a szinkronizált szerverektől."
-  },
-  "instance.settings.tabs.synced-options.open-app-settings": {
-    "message": "Szinkronizált beállítások kezelése"
-  },
-  "instance.settings.tabs.synced-options.shared-settings.description": {
-    "message": "Engedélyezz egy felülírást, hogy egy szinkronizált beállítás külön legyen kezelve ennél a példánynál."
-  },
-  "instance.settings.tabs.window": {
-    "message": "Egyéni ablakbeállítások"
+  "instance.settings.tabs.syncing": {
+    "message": "Szinkronizálás"
   },
   "instance.settings.tabs.window.fullscreen": {
     "message": "Teljes képernyő"
@@ -4031,6 +3863,9 @@
   "instance.shared-instance.error.title": {
     "message": "Valami hiba történt"
   },
+  "instance.shared-instance.file-not-allowed.title": {
+    "message": "A fájl típus nem megengedett"
+  },
   "instance.shared-instance.network-error.text": {
     "message": "Nem sikerült csatlakozni a megosztott példányok API-jához"
   },
@@ -4040,23 +3875,11 @@
   "instance.shared-instance.owner-tooltip": {
     "message": "Ennek a példánynak a tartalma meg van osztva más felhasználókkal."
   },
-  "instance.shared-instance.publish-review.added-label": {
-    "message": "Hozzáadva:"
-  },
-  "instance.shared-instance.publish-review.publish-button": {
-    "message": "Frissítés közzététele"
-  },
-  "instance.shared-instance.publish-review.removed-label": {
-    "message": "Eltávolítva:"
-  },
   "instance.shared-instance.tooltip": {
     "message": "Ennek a példánynak a tartalmát más kezeli."
   },
   "instance.shared-instance.unavailable.access-revoked-text": {
     "message": "A megosztott példányhoz való hozzáférésedet megvonták. Ez a példány továbbra is elérhető, de már nincs összekapcsolva, és többé nem kap frissítéseket."
-  },
-  "instance.shared-instance.unavailable.deleted-text": {
-    "message": "Az elsődleges példányt törölték. Ez a példány továbbra is elérhető, de már nincs összekapcsolva, és többé nem kap frissítéseket."
   },
   "instance.shared-instance.unavailable.locked-text": {
     "message": "Ezt a megosztott példányt a Tartalommoderációs csapat zárolta. Többé nem kap frissítéseket az elsődleges példánytól, és nem lehet játszani vele."
@@ -4090,12 +3913,6 @@
   },
   "instance.worlds.desync-server.description": {
     "message": "Szeretnéd megtartani ezt a szervert a többi szinkronizált példányban, vagy szeretnéd eltávolítani ezt a szervert belőlük?"
-  },
-  "instance.worlds.desync-server.keep": {
-    "message": "Megtartás"
-  },
-  "instance.worlds.desync-server.remove": {
-    "message": "Eltávolítás"
   },
   "instance.worlds.desync-server.title": {
     "message": "Szerver szinkronizálásának leállítása"

@@ -7,8 +7,6 @@ import {
 	Button,
 	commonMessages,
 	defineMessages,
-	getProjectTypeIcon,
-	provideBrowseManager,
 	useVIntl,
 } from '@modrinth/ui'
 import { useDebounceFn } from '@vueuse/core'
@@ -16,6 +14,7 @@ import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { errorText } from '@/features/plus-curseforge/project-adapter'
+import { provideProviderBrowse } from '@/features/plus-curseforge/provider-browse'
 import ProviderSwitch from '@/features/plus-curseforge/provider-switch.vue'
 import { plus_technic_browse } from '@/helpers/plus'
 import { useRootBreadcrumb } from '@/shared/breadcrumbs'
@@ -30,7 +29,6 @@ const router = useRouter()
 
 const messages = defineMessages({
 	title: { id: 'plus.technic.discover', defaultMessage: 'Discover on Technic' },
-	modpacks: { id: 'plus.technic.modpacks', defaultMessage: 'Modpacks' },
 	trending: { id: 'plus.technic.sort.trending', defaultMessage: 'Trending' },
 	relevance: { id: 'plus.technic.sort.relevance', defaultMessage: 'Relevance' },
 	newest: { id: 'plus.technic.sort.newest', defaultMessage: 'Newest' },
@@ -134,60 +132,35 @@ function getCardActions(result: TechnicSearchHit): CardAction[] {
 	]
 }
 
-provideBrowseManager({
-	tags: ref({ gameVersions: [], loaders: [], categories: [] }),
+provideProviderBrowse({
 	projectType: computed(() => 'modpack'),
-	query,
-	filters: computed(() => []),
-	currentFilters: ref([]),
-	toggledGroups: ref([]),
-	overriddenProvidedFilterTypes: ref([]),
-	providedFilters: computed(() => []),
-	installContext: computed(() => null),
-	serverFilterTypes: computed(() => []),
-	serverCurrentFilters: ref([]),
-	serverToggledGroups: ref([]),
-	effectiveSortTypes: computed(() => (searching.value ? [RELEVANCE] : BROWSE_SORTS)),
-	effectiveCurrentSortType: sortType,
-	loading,
-	refreshing,
-	projectHits,
-	serverHits: shallowRef([]),
-	totalHits,
-	pageCount: computed(() => Math.max(1, Math.ceil(totalHits.value / maxResults.value))),
-	maxResults,
-	currentPage,
-	isServerType: computed(() => false),
-	effectiveLayout: computed(() => 'list' as const),
-	deprioritizedTags: computed(() => []),
-	excludeLoaders: computed(() => false),
 	loadFailed: computed(() => loadError.value !== null),
-	refreshSearch: load,
-	setPage: async (page: number) => {
-		currentPage.value = page
-		await load()
+	actions: (result: TechnicSearchHit) => getCardActions(result),
+	links: {
+		project: (result: TechnicSearchHit) => technicPackPath(result.slug),
+		author: (result: TechnicSearchHit) => technicPackPath(result.slug),
 	},
-	clearSearch: () => {
-		query.value = ''
-	},
-	onFilterChange: () => {},
-	linkOverridesAdvancedPrefs: ref(false),
-	applySavedAdvancedPrefs: () => {},
-	getProjectLink: (result: TechnicSearchHit) => technicPackPath(result.slug),
-	getServerProjectLink: () => '',
-	getAuthorLink: (result: TechnicSearchHit) => technicPackPath(result.slug),
-	selectableProjectTypes: computed(() => [
-		{
-			label: formatMessage(messages.modpacks),
-			href: '/technic',
-			icon: getProjectTypeIcon('modpack'),
+	view: {
+		query,
+		sortTypes: computed(() => (searching.value ? [RELEVANCE] : BROWSE_SORTS)),
+		sort: sortType,
+		loading,
+		refreshing,
+		hits: projectHits,
+		totalHits,
+		page: currentPage,
+		pageCount: computed(() => Math.max(1, Math.ceil(totalHits.value / maxResults.value))),
+		maxResults,
+		maxResultsOptions: computed(() => [5, 10, 20]),
+		setPage: async (page: number) => {
+			currentPage.value = page
+			await load()
 		},
-	]),
-	showProjectTypeTabs: computed(() => true),
-	variant: 'app',
-	getCardActions: (result: TechnicSearchHit) => getCardActions(result),
-	maxResultsOptions: computed(() => [5, 10, 20]),
-} as never)
+		clearSearch: () => {
+			query.value = ''
+		},
+	},
+})
 
 useRootBreadcrumb({
 	slot: 'browse',

@@ -7,12 +7,7 @@
 		<h1 class="mb-4 mt-0 text-3xl font-semibold">Moderation</h1>
 		<NavTabs :links="moderationLinks" class="mb-4 hidden sm:flex" />
 		<div class="mb-4 sm:hidden">
-			<Chips
-				v-model="selectedChip"
-				:items="mobileNavOptions"
-				:never-empty="true"
-				@change="navigateToPage"
-			/>
+			<SegmentedControl v-model="selectedChip" :items="mobileNavOptions" />
 		</div>
 		<NuxtPage />
 	</div>
@@ -20,14 +15,14 @@
 
 <script setup lang="ts">
 import {
+	FileSearchCornerIcon,
 	FolderIcon,
 	GlobeIcon,
 	HashIcon,
 	ReportIcon,
 	SettingsIcon,
-	ShieldCheckIcon,
 } from '@modrinth/assets'
-import { Chips, defineMessages, NavTabs, useVIntl } from '@modrinth/ui'
+import { defineMessages, NavTabs, SegmentedControl, useVIntl } from '@modrinth/ui'
 
 definePageMeta({
 	middleware: ['auth', 'staff'],
@@ -45,10 +40,6 @@ const messages = defineMessages({
 	projectsTitle: {
 		id: 'moderation.page.projects',
 		defaultMessage: 'Projects',
-	},
-	technicalReviewTitle: {
-		id: 'moderation.page.technicalReview',
-		defaultMessage: 'Tech review',
 	},
 	reportsTitle: {
 		id: 'moderation.page.reports',
@@ -70,11 +61,6 @@ const messages = defineMessages({
 
 const moderationLinks = [
 	{ label: formatMessage(messages.projectsTitle), href: '/moderation', icon: FolderIcon },
-	{
-		label: formatMessage(messages.technicalReviewTitle),
-		href: '/moderation/technical-review',
-		icon: ShieldCheckIcon,
-	},
 	{ label: formatMessage(messages.reportsTitle), href: '/moderation/reports', icon: ReportIcon },
 	{
 		label: formatMessage(messages.externalFilesTitle),
@@ -91,15 +77,22 @@ const moderationLinks = [
 		href: '/moderation/technical-review/rules',
 		icon: SettingsIcon,
 	},
+	{ label: 'Project flag rules', href: '/moderation/project-flag', icon: SettingsIcon },
+	{
+		label: 'Copyright archives',
+		href: '/moderation/copyright-archives',
+		icon: FileSearchCornerIcon,
+	},
 ]
 
 const mobileNavOptions = [
 	formatMessage(messages.projectsTitle),
-	formatMessage(messages.technicalReviewTitle),
 	formatMessage(messages.reportsTitle),
 	formatMessage(messages.externalFilesTitle),
 	formatMessage(messages.globalDetailTracesTitle),
 	formatMessage(messages.delphiRulesTitle),
+	'Project flag rules',
+	'Copyright archives',
 ]
 
 const selectedChip = computed({
@@ -107,8 +100,10 @@ const selectedChip = computed({
 		const path = route.path
 		if (path.startsWith('/moderation/technical-review/rules')) {
 			return formatMessage(messages.delphiRulesTitle)
-		} else if (path.startsWith('/moderation/technical-review')) {
-			return formatMessage(messages.technicalReviewTitle)
+		} else if (path.startsWith('/moderation/project-flag')) {
+			return 'Project flag rules'
+		} else if (path.startsWith('/moderation/copyright-archives')) {
+			return 'Copyright archives'
 		} else if (path.startsWith('/moderation/reports')) {
 			return formatMessage(messages.reportsTitle)
 		} else if (path.startsWith('/moderation/external-projects')) {
@@ -125,9 +120,7 @@ const selectedChip = computed({
 })
 
 function navigateToPage(selectedOption: string) {
-	if (selectedOption === formatMessage(messages.technicalReviewTitle)) {
-		router.push('/moderation/technical-review')
-	} else if (selectedOption === formatMessage(messages.reportsTitle)) {
+	if (selectedOption === formatMessage(messages.reportsTitle)) {
 		router.push('/moderation/reports')
 	} else if (selectedOption === formatMessage(messages.externalFilesTitle)) {
 		router.push('/moderation/external-projects')
@@ -135,6 +128,10 @@ function navigateToPage(selectedOption: string) {
 		router.push('/moderation/global-traces')
 	} else if (selectedOption === formatMessage(messages.delphiRulesTitle)) {
 		router.push('/moderation/technical-review/rules')
+	} else if (selectedOption === 'Project flag rules') {
+		router.push('/moderation/project-flag')
+	} else if (selectedOption === 'Copyright archives') {
+		router.push('/moderation/copyright-archives')
 	} else {
 		router.push('/moderation')
 	}

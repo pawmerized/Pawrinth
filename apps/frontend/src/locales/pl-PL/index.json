@@ -173,15 +173,6 @@
   "analytics.chart.tooltip.dependent-project-version": {
     "message": "{dependentProject} wymaga {dependencyProject}, {version}"
   },
-  "analytics.chart.tooltip.duration.days": {
-    "message": "{count, plural, one {# dzień} other {# dni}}"
-  },
-  "analytics.chart.tooltip.duration.hours": {
-    "message": "{count, plural, one {# godzina} few {# godziny} other {# godzin}}"
-  },
-  "analytics.chart.tooltip.duration.minutes": {
-    "message": "{count, plural, one {# minuta} few {# minuty} other {# minut}}"
-  },
   "analytics.chart.tooltip.hide-entry": {
     "message": "Ukryj {name} na wykresie"
   },
@@ -395,9 +386,6 @@
   "analytics.project.your": {
     "message": "Twoje projekty"
   },
-  "analytics.query.filter.add": {
-    "message": "Dodaj filtr"
-  },
   "analytics.query.label.breakdown": {
     "message": "Rozkład:"
   },
@@ -460,15 +448,6 @@
   },
   "analytics.table.csv.selected-range": {
     "message": "Wybrany przedział czasowy"
-  },
-  "analytics.table.duration.days": {
-    "message": "{count, plural, one {# dzień} other {# dni}}"
-  },
-  "analytics.table.duration.hours": {
-    "message": "{count, plural, one {# godzina} few {# godziny} other {# godzin}}"
-  },
-  "analytics.table.duration.minutes": {
-    "message": "{count, plural, one {# minuta} few {# minuty} other {# minut}}"
   },
   "analytics.table.empty.no-matching-rows": {
     "message": "Brak pasujących wierszy analiz"
@@ -545,14 +524,23 @@
   "app-marketing.download.download-appimage": {
     "message": "Pobierz AppImage"
   },
+  "app-marketing.download.download-appimage-arm64": {
+    "message": "Pobierz AppImage (ARM64)"
+  },
   "app-marketing.download.download-beta": {
     "message": "Pobierz wersję beta"
   },
   "app-marketing.download.download-deb": {
     "message": "Pobierz DEB"
   },
+  "app-marketing.download.download-deb-arm64": {
+    "message": "Pobierz DEB (ARM64)"
+  },
   "app-marketing.download.download-rpm": {
     "message": "Pobierz RPM"
+  },
+  "app-marketing.download.download-rpm-arm64": {
+    "message": "Pobierz RPM (ARM64)"
   },
   "app-marketing.download.flathub": {
     "message": "Pobierz z Flathub"
@@ -809,6 +797,12 @@
   "auth.create-account.username.placeholder": {
     "message": "Wprowadź nazwę użytkownika"
   },
+  "auth.oauth.opening.description": {
+    "message": "Dokończ logowanie na {provider}"
+  },
+  "auth.oauth.opening.title": {
+    "message": "Otwieranie {provider} ..."
+  },
   "auth.reauthenticate.2fa.description": {
     "message": "Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej lub jeden z kodów zapasowych."
   },
@@ -831,7 +825,7 @@
     "message": "Zaloguj się przez {provider}"
   },
   "auth.reauthenticate.title": {
-    "message": "{name} musi zostać ponownie uwierzytelniony."
+    "message": "Zaloguj się jako {name}, by kontynuować"
   },
   "auth.reset-password.method-choice.action": {
     "message": "Wyślij e-mail do odzyskania konta"
@@ -880,6 +874,9 @@
   },
   "auth.sign-in.choose-existing-account": {
     "message": "Użyj istniejącego konta"
+  },
+  "auth.sign-in.code-failed": {
+    "message": "Ten link do logowania jest nieprawidłowy lub wygasł. Spróbuj ponownie."
   },
   "auth.sign-in.continue-with-email": {
     "message": "Kontynuuj przez e-mail"
@@ -1022,11 +1019,20 @@
   "collection.description": {
     "message": "{description} - Zobacz kolekcję {name} od {username} na Modrinth"
   },
+  "collection.description-placeholder": {
+    "message": "Kolekcja zawiera..."
+  },
   "collection.description.following": {
     "message": "Automatycznie wygenerowana kolekcja wszystkich projektów, które obserwujesz."
   },
+  "collection.edit": {
+    "message": "Edytuj kolekcję"
+  },
   "collection.error.not-found": {
     "message": "Nie znaleziono kolekcji"
+  },
+  "collection.icon-label": {
+    "message": "Ikona"
   },
   "collection.label.created-at": {
     "message": "Utworzony {ago}"
@@ -1042,6 +1048,9 @@
   },
   "collection.label.updated-at": {
     "message": "Zaktualizowany {ago}"
+  },
+  "collection.name-placeholder": {
+    "message": "Wprowadź nazwę kolekcji..."
   },
   "collection.return-link.dashboard-collections": {
     "message": "Twoje kolekcje"
@@ -1097,12 +1106,6 @@
   "conversation-thread.action.send-to-review-with-reply": {
     "message": "Wyślij do przeglądu z odpowiedzią"
   },
-  "conversation-thread.action.set-to-draft": {
-    "message": "Ustaw jako wersję roboczą"
-  },
-  "conversation-thread.action.set-to-draft-with-reply": {
-    "message": "Ustaw jako wersję roboczą z odpowiedzią"
-  },
   "conversation-thread.action.withhold": {
     "message": "Wstrzymaj"
   },
@@ -1120,6 +1123,9 @@
   },
   "conversation-thread.error.sending-message": {
     "message": "Błąd podczas wysyłania wiadomości"
+  },
+  "conversation-thread.image.open-externally": {
+    "message": "Otwórz zewnętrznie"
   },
   "conversation-thread.reply-editor.placeholder.reply": {
     "message": "Odpowiedz na wątek..."
@@ -1142,11 +1148,17 @@
   "conversation-thread.reply-modal.help-center-note": {
     "message": "Jeżeli musisz skontaktować się z zespołem moderatorów, odwiedź <help-center-link>centrum pomocy Modrinth</help-center-link> i kliknij w niebieskie kółko, by skontaktować się z obsługą."
   },
+  "conversation-thread.reply.addresses": {
+    "message": "Ta odpowiedź odnosi się do następujących wyjaśnień:"
+  },
   "conversation-thread.reply.changed-thread": {
     "message": "Wybrany wątek uległ zmianie. Otwórz go ponownie, zanim na niego odpowiesz."
   },
   "conversation-thread.reply.facet": {
     "message": "Wyjaśnienie {issue}"
+  },
+  "conversation-thread.reply.unknown-issue": {
+    "message": "Problem z moderacją"
   },
   "conversation-thread.resubmit-modal.confirmation.description": {
     "message": "Potwierdzenie, że komentarze od zespołu moderacji zostały zaadresowane"
@@ -1222,9 +1234,6 @@
   },
   "create-project-version.create-modal.stage.details.version-changelog": {
     "message": "Zmiany w wersji"
-  },
-  "create-project-version.create-modal.stage.details.version-number": {
-    "message": "Numer wersji"
   },
   "create-project-version.create-modal.stage.details.version-number-description": {
     "message": "Numer wersji odróżnia tę wersję od innych."
@@ -1457,6 +1466,21 @@
   "create.project.visibility-unlisted": {
     "message": "Niewymieniony"
   },
+  "create.restricted-alert.description": {
+    "message": "Moderator usunął to uprawnienie z Twojego konta."
+  },
+  "create.restricted-alert.header": {
+    "message": "Akcja ograniczona"
+  },
+  "create.restricted-alert.view-standing": {
+    "message": "Sprawdź status konta"
+  },
+  "create.version.restricted-text": {
+    "message": "Moderator usunął to uprawnienie z Twojego konta. Sprawdź status konta w ustawieniach, aby uzyskać szczegółowe informacje."
+  },
+  "create.version.restricted-title": {
+    "message": "Akcja ograniczona"
+  },
   "dashboard.analytics.from-projects": {
     "message": "z {count} {count, plural, one {projektu} other {projektów}}"
   },
@@ -1570,6 +1594,12 @@
   },
   "dashboard.creator-withdraw-modal.fee-breakdown-usd-equivalent": {
     "message": "Wartość w USD"
+  },
+  "dashboard.creator-withdraw-modal.kyc.blocked-region-body": {
+    "message": "Ze względu na ograniczenia związane z przestrzeganiem przepisów nie możemy wysłać pieniędzy do {region}."
+  },
+  "dashboard.creator-withdraw-modal.kyc.blocked-region-header": {
+    "message": "Wypłaty nie są obsługiwane dla tego regionu"
   },
   "dashboard.creator-withdraw-modal.kyc.business-entity": {
     "message": "Podmiot gospodarczy"
@@ -1797,7 +1827,7 @@
     "message": "Przekroczono limit wypłat (<b>{withdrawLimit}</b>). Musisz wypełnić formularz podatkowy, by wypłacić więcej."
   },
   "dashboard.discord-roles.banner.body": {
-    "message": "Możesz otrzymać role: {roles}. Połącz swoje konto Discord poprzez Modrinth, a my automatycznie Ci je damy."
+    "message": "Kwalifikujesz się do {count, plural, one {roli} other {ról}} {roles} na Discordzie. Połącz swoje konto Discord przez Modrinth, a my połączymy {count, plural, one{ją} other{je}} automatycznie."
   },
   "dashboard.discord-roles.banner.cta": {
     "message": "Połącz z Discord"
@@ -1969,9 +1999,6 @@
   },
   "dashboard.revenue.available-now": {
     "message": "Dostępne teraz"
-  },
-  "dashboard.revenue.balance": {
-    "message": "Saldo"
   },
   "dashboard.revenue.estimated-tooltip.msg1": {
     "message": "Szacunkowe przychody mogą ulec zmianie do momentu ich udostępnienia."
@@ -2168,23 +2195,8 @@
   "dashboard.withdraw.error.tax-form.title": {
     "message": "Wypełnij formularz podatkowy"
   },
-  "discover.install.back-to-server": {
-    "message": "Powróć do serwera"
-  },
-  "discover.install.back-to-setup": {
-    "message": "Powróć do ustawiania"
-  },
-  "discover.install.cancel-reset": {
-    "message": "Anuluj resetowanie"
-  },
-  "discover.install.error.no-server-world": {
-    "message": "Brak świata serwera do zainstalowania."
-  },
   "discover.install.error.unsupported-content-type": {
     "message": "Ten rodzaj zawartości nie może być zainstalowany na serwerze z widoku odkrywania."
-  },
-  "discover.install.heading.reset-modpack": {
-    "message": "Wybieranie paczki modów do zainstalowania po zresetowaniu"
   },
   "discover.seo.description": {
     "message": "Przeglądaj {projectType} Minecraft na Modrinth z natychmiastowymi, trafnymi wynikami wyszukiwania. Nasze filtry pomogą Ci znaleźć najlepsze {projectType} Minecraft."
@@ -2699,9 +2711,6 @@
   "layout.action.review-projects": {
     "message": "Przegląd projektu"
   },
-  "layout.action.tech-review": {
-    "message": "Przegląd techniczny"
-  },
   "layout.action.user-lookup": {
     "message": "Wyszukiwanie użytkowników"
   },
@@ -2945,14 +2954,14 @@
   "layout.nav.search": {
     "message": "Szukaj"
   },
-  "layout.nav.switch-account": {
-    "message": "Zmień konto"
-  },
   "layout.nav.switch-account-failed": {
     "message": "Nie można zmienić konta. Spróbuj ponownie."
   },
   "layout.nav.upgrade-to-modrinth-plus": {
     "message": "Ulepsz do Modrinth+"
+  },
+  "layout.nav.use-signed-out": {
+    "message": "Korzystaj bez logowania"
   },
   "layout.publish.email-verification-required.description": {
     "message": "Musisz zweryfikować adres e-mail, żeby móc publikować zawartość na Modrinth."
@@ -2987,14 +2996,50 @@
   "modal.shared-instance.open-in-app.why-use": {
     "message": "Czemu warto używać Modrinth App"
   },
+  "moderation.appearance.apply": {
+    "message": "Zastosuj motyw"
+  },
+  "moderation.appearance.copied": {
+    "message": "Skopiowano!"
+  },
+  "moderation.appearance.copy": {
+    "message": "Kopiuj JSON"
+  },
+  "moderation.appearance.copy-error": {
+    "message": "Nie udało się skopiować automatycznie. Zaznacz i skopiuj dane JSON poniżej."
+  },
+  "moderation.appearance.download": {
+    "message": "Pobierz JSON"
+  },
+  "moderation.appearance.export": {
+    "message": "Eksportuj motyw"
+  },
+  "moderation.appearance.export-help": {
+    "message": "Skopiuj wygląd jako JSON lub pobierz go, aby móc go udostępnić lub importować później."
+  },
+  "moderation.appearance.file": {
+    "message": "Wybierz plik JSON"
+  },
+  "moderation.appearance.file-error": {
+    "message": "Nie udało się odczytać pliku. Wybierz plik JSON mniejszy niż 64 KB."
+  },
+  "moderation.appearance.import": {
+    "message": "Importuj motyw"
+  },
+  "moderation.appearance.import-help": {
+    "message": "Wklej motyw JSON lub wybierz plik JSON, a następnie zastosuj go, aby wyświetlić podgląd motywu."
+  },
+  "moderation.appearance.invalid": {
+    "message": "Nieprawidłowy motyw. Musisz podać eksport 1 wersji motywu ze wszystkimi siedmioma wartościami, poprawnymi kolorami w formacie szesnastkowym, przezroczystością od 0 do 100 i szerokością ramki od 0 do 8."
+  },
+  "moderation.appearance.json": {
+    "message": "JSON motywu"
+  },
   "moderation.c2pa-scan.failed": {
     "message": "Nie udało się wykonać skanu szukającego plików wygenerowanych przez AI."
   },
   "moderation.c2pa-scan.no-ai-files": {
     "message": "Nie znaleziono żadnych plików wygenerowanych przez AI."
-  },
-  "moderation.exclude-technical-review": {
-    "message": "Wyklucz RT"
   },
   "moderation.keybinds.change": {
     "message": "{setting}: {binding}. Aktywuj, aby zmienić przypisanie."
@@ -3002,8 +3047,26 @@
   "moderation.keybinds.composer": {
     "message": "Odpowiedzi na wątki i prywatne notatki"
   },
+  "moderation.keybinds.conflict-summary": {
+    "message": "{count, plural, one {# akcja konfliktuje z inną akcją.} few {# akcje konfliktują z inną akcją.} other {# akcji konfliktuje z inną akcją.}} Te skróty klawiszowe mogą ze sobą konkurować. Zmień przypisanie tych klawiszy lub wciśnij Escape podczas przypisywania, by usunąć skrót klawiszowy."
+  },
+  "moderation.keybinds.conflicts": {
+    "message": "Konfliktuje z: {actions}"
+  },
+  "moderation.keybinds.decisions": {
+    "message": "Przeglądanie wyników i kolejki"
+  },
+  "moderation.keybinds.global": {
+    "message": "Przełączanie hostów i kopiowanie linków"
+  },
+  "moderation.keybinds.items": {
+    "message": "Przejrzyj przedmioty i kontrole"
+  },
   "moderation.keybinds.listen": {
     "message": "Wciśnij klawisz..."
+  },
+  "moderation.keybinds.navigation": {
+    "message": "Przejrzyj nawigację i panele"
   },
   "moderation.keybinds.no-results": {
     "message": "Żaden skrót klawiszowy nie pasuje do twojego wyszukiwania."
@@ -3011,11 +3074,14 @@
   "moderation.keybinds.not-bound": {
     "message": "Nie przypisane"
   },
+  "moderation.keybinds.panel-toggles": {
+    "message": "Pokazywanie paneli"
+  },
   "moderation.keybinds.project": {
     "message": "Kopiowanie z publicznej strony projektu"
   },
   "moderation.keybinds.recording": {
-    "message": "{setting}: Nasłuchiwanie klawisza. Wciśnij Escape, aby wyczyścić ten klawisz."
+    "message": "{setting}: oczekiwanie na wciśnięcie klawiszy. Wciśnij Escape, aby wyczyścić te przypisanie."
   },
   "moderation.keybinds.reset-default": {
     "message": "Przywróć do domyślnych"
@@ -3026,11 +3092,62 @@
   "moderation.keybinds.scope-project-page": {
     "message": "Użyte na stronach projektu, gdy skróty klawiszowe są włączone."
   },
+  "moderation.keybinds.scope-tech": {
+    "message": "Użyte na stronach przeglądu technicznego."
+  },
   "moderation.keybinds.search": {
     "message": "Wyszukaj skróty klawiszowe..."
   },
-  "moderation.moderate": {
-    "message": "Moderuj"
+  "moderation.keybinds.self-conflict": {
+    "message": "innym skrótem klawiszowym dla tej akcji"
+  },
+  "moderation.keybinds.technical": {
+    "message": "Strony przeglądu technicznego"
+  },
+  "moderation.keybinds.title": {
+    "message": "Skróty klawiszowe"
+  },
+  "moderation.keybinds.transfer.apply": {
+    "message": "Zastosuj skróty klawiszowe"
+  },
+  "moderation.keybinds.transfer.copied": {
+    "message": "Skopiowano!"
+  },
+  "moderation.keybinds.transfer.copy": {
+    "message": "Kopiuj JSON"
+  },
+  "moderation.keybinds.transfer.copy-error": {
+    "message": "Nie udało się skopiować automatycznie. Zaznacz i skopiuj dane JSON poniżej."
+  },
+  "moderation.keybinds.transfer.download": {
+    "message": "Pobierz JSON"
+  },
+  "moderation.keybinds.transfer.export": {
+    "message": "Eksportuj skróty klawiszowe"
+  },
+  "moderation.keybinds.transfer.export-help": {
+    "message": "Skopiuj skróty klawiszowe jako JSON lub pobierz je, aby móc je udostępnić lub importować później."
+  },
+  "moderation.keybinds.transfer.file": {
+    "message": "Wybierz plik JSON"
+  },
+  "moderation.keybinds.transfer.file-error": {
+    "message": "Nie udało się odczytać pliku. Wybierz plik JSON mniejszy niż 64 KB."
+  },
+  "moderation.keybinds.transfer.import": {
+    "message": "Importuj skróty klawiszowe"
+  },
+  "moderation.keybinds.transfer.import-help": {
+    "message": "Wklej JSON ze skrótami klawiszowymi lub wybierz plik JSON. Zastosowanie kompletnie wymieni aktywne przypisania klawiszy; pominięte skróty klawiszowe zostaną przywrócone do ustawień domyślnych."
+  },
+  "moderation.keybinds.transfer.invalid": {
+    "message": "Nieprawidłowe skróty klawiszowe. Użyj eksportu skrótów klawiszowych wersji 1 ze znanymi identyfikatorami akcji, tablicami definicji kluczy i modyfikatorami boolowskimi."
+  },
+  "moderation.keybinds.transfer.json": {
+    "message": "JSON skrótów klawiszowych"
+  },
+  "moderation.keybinds.transfer.too-large": {
+    "message": "Te skróty wykraczają poza miejsce dostępne w Twoich zapisanych ustawieniach moderacji. Usuń kilka niestandardowych powiązań i spróbuj ponownie."
   },
   "moderation.page.delphi-rules": {
     "message": "Reguły Delphi"
@@ -3047,14 +3164,95 @@
   "moderation.page.reports": {
     "message": "Zgłoszenia"
   },
-  "moderation.page.technicalReview": {
-    "message": "Przegląd techniczny"
-  },
   "moderation.project-review.approvedCount": {
-    "message": "{count} zaakceptowane"
+    "message": "Zatwierdzone: {count}"
   },
   "moderation.project-review.archivedCount": {
-    "message": "{count} "
+    "message": "Zarchiwizowane: {count}"
+  },
+  "moderation.project-review.draftCount": {
+    "message": "Wersje robocze: {count}"
+  },
+  "moderation.project-review.privateCount": {
+    "message": "Prywatne: {count}"
+  },
+  "moderation.project-review.processingCount": {
+    "message": "W trakcie przeglądu: {count}"
+  },
+  "moderation.project-review.rejectedCount": {
+    "message": "Odrzucone: {count}"
+  },
+  "moderation.project-review.scheduledCount": {
+    "message": "Zaplanowane: {count}"
+  },
+  "moderation.project-review.techReviewFailedCount": {
+    "message": "Nie przeszło przeglądu technicznego: {count}"
+  },
+  "moderation.project-review.unknownCount": {
+    "message": "O nieznanym stanie: {count}"
+  },
+  "moderation.project-review.unlistedCount": {
+    "message": "Ustawione na niewymienione: {count}"
+  },
+  "moderation.project-review.withheldCount": {
+    "message": "Wstrzymane: {count}"
+  },
+  "moderation.settings.control-label": {
+    "message": "{section}: {setting}"
+  },
+  "moderation.settings.default-value-styled": {
+    "message": "Domyślne: <value></value>"
+  },
+  "moderation.settings.floating-panel-preview": {
+    "message": "Podgląd panelu"
+  },
+  "moderation.settings.floating-panel-section": {
+    "message": "Panel przeglądu"
+  },
+  "moderation.settings.highlight-preview": {
+    "message": "Podgląd podświetlenia przeglądu"
+  },
+  "moderation.settings.highlight-preview.incorrect-formatting": {
+    "message": "Niepoprawne formatowanie"
+  },
+  "moderation.settings.highlight-preview.missing-information": {
+    "message": "Brakujące informacje"
+  },
+  "moderation.settings.highlight-preview.non-english": {
+    "message": "Nieangielski"
+  },
+  "moderation.settings.highlights-section": {
+    "message": "Wyróżnienia"
+  },
+  "moderation.settings.issue-toggle-preview": {
+    "message": "Podgląd przełączników problemów"
+  },
+  "moderation.settings.issue-toggles-section": {
+    "message": "Przełączniki problemów"
+  },
+  "moderation.settings.no-results": {
+    "message": "Żadne ustawienia nie pasują do twojego wyszukiwania."
+  },
+  "moderation.settings.off": {
+    "message": "Wył."
+  },
+  "moderation.settings.on": {
+    "message": "Wł."
+  },
+  "moderation.settings.reset": {
+    "message": "Przywróć do domyślnych"
+  },
+  "moderation.settings.review-panel-appearance": {
+    "message": "Wygląd panelu przeglądania"
+  },
+  "moderation.settings.search": {
+    "message": "Szukaj ustawień..."
+  },
+  "moderation.settings.theme-border": {
+    "message": "Kolor pomarańczowy motywu (25% przezroczystości)"
+  },
+  "moderation.settings.theme-default": {
+    "message": "Kolor pomarańczowy motywu"
   },
   "modpack-scan-modal.batch.label": {
     "message": "{amount} na stronę"
@@ -3115,6 +3313,18 @@
   },
   "muralpay.account-type.savings": {
     "message": "Oszczędnościowe"
+  },
+  "muralpay.blocked-region.crimea": {
+    "message": "Krym"
+  },
+  "muralpay.blocked-region.donetsk": {
+    "message": "Donieck"
+  },
+  "muralpay.blocked-region.luhansk": {
+    "message": "Ługańsk"
+  },
+  "muralpay.blocked-region.sevastopol": {
+    "message": "Sewastopol"
   },
   "muralpay.country.at": {
     "message": "Austria"
@@ -3422,6 +3632,15 @@
   "organization.projects.none-with-create-prompt": {
     "message": "Ta organizacja nie ma jeszcze żadnych projektów. Czy chcesz <create-link>utworzyć nowy</create-link>?"
   },
+  "organization.settings.back-to-organization-page": {
+    "message": "Powrót do strony organizacji"
+  },
+  "organization.settings.editing-organization": {
+    "message": "Edytowanie organizacji"
+  },
+  "organization.settings.organization-page": {
+    "message": "Strona organizacji"
+  },
   "project-member-header.error-decline": {
     "message": "Odrzucenie zaproszenia do zespołu nie powiodło się"
   },
@@ -3455,6 +3674,9 @@
   "project-moderation-nags.resubmit-for-review": {
     "message": "Wyślij ponownie do przeglądu"
   },
+  "project-moderation-nags.submission-withdrawn": {
+    "message": "Twój projekt został wycofany z przeglądu."
+  },
   "project-moderation-nags.submit-checklist-tooltip": {
     "message": "Należy wykonać wszystkie czynności wymienione w liście kontrolnej dotyczącej publikacji!"
   },
@@ -3475,6 +3697,9 @@
   },
   "project-moderation-nags.warning": {
     "message": "Ostrzeżenie"
+  },
+  "project-review.disclosures.select-ai-uses": {
+    "message": "Wybierz sposoby użycia AI"
   },
   "project-type.collection.plural": {
     "message": "Kolekcje"
@@ -3554,6 +3779,9 @@
   "project.actions.edit-project": {
     "message": "Edytuj projekt"
   },
+  "project.actions.open-in-modview": {
+    "message": "Widok moda"
+  },
   "project.actions.project-page": {
     "message": "Strona projektu"
   },
@@ -3595,6 +3823,33 @@
   },
   "project.description.title": {
     "message": "Opis"
+  },
+  "project.disclosures.load-error": {
+    "message": "Nie udało się załadować ujawnień."
+  },
+  "project.disclosures.loading": {
+    "message": "Ładowanie ujawnień…"
+  },
+  "project.disclosures.lock-status.cannot-disable": {
+    "message": "Nie można wyłączyć"
+  },
+  "project.disclosures.lock-status.change": {
+    "message": "Zmień status blokady"
+  },
+  "project.disclosures.lock-status.fully-locked": {
+    "message": "W pełni zablokowany"
+  },
+  "project.disclosures.lock-status.label": {
+    "message": "Status blokady"
+  },
+  "project.disclosures.lock-status.unlocked": {
+    "message": "Odblokowany"
+  },
+  "project.disclosures.retry": {
+    "message": "Spróbuj ponownie"
+  },
+  "project.disclosures.save-error": {
+    "message": "Nie udało się zapisać zmian ujawnień. Twoje zmiany zostały zachowane. Spróbuj zapisać ponownie."
   },
   "project.download.base-game-version-incompatible-tooltip": {
     "message": "Ta wersja gry jest niekompatybilna z bazowym projektem."
@@ -3741,7 +3996,7 @@
     "message": "Błąd podczas ładowania danych projektu{message}"
   },
   "project.error.page-not-found": {
-    "message": "Nie można znaleźć strony"
+    "message": "Nie udało się znaleźć strony"
   },
   "project.error.project-not-found": {
     "message": "Nie znaleziono projektu"
@@ -3815,6 +4070,9 @@
   "project.moderation.error.unauthorized": {
     "message": "Brak autoryzacji"
   },
+  "project.moderation.project-changed": {
+    "message": "Wybrany projekt został zmieniony. Przejrzyj go ponownie."
+  },
   "project.moderation.thread.approved-warning": {
     "message": "Ten wątek nie jest aktywnie monitorowany, ale może być sprawdzany w celu znalezienia informacji o Twoim projekcie."
   },
@@ -3832,6 +4090,15 @@
   },
   "project.moderation.title": {
     "message": "Moderacja"
+  },
+  "project.moderation.withdraw.button": {
+    "message": "Wycofaj z przeglądu"
+  },
+  "project.moderation.withdraw.description": {
+    "message": "Jeśli Twój projekt nie jest gotowy lub nie chcesz, aby przeszedł do przeglądu, możesz go wycofać z kolejki. Kiedy ponownie zgłosisz swój projekt, stracisz obecną pozycję w kolejce moderacji."
+  },
+  "project.moderation.withdraw.title": {
+    "message": "Wycofać ten projekt z przeglądu?"
   },
   "project.modpack-archive-warning.description": {
     "message": "Importowanie tego .mrpack może być uszkodzone."
@@ -3868,6 +4135,9 @@
   },
   "project.notification.updated.title": {
     "message": "Projekt zaktualizowany"
+  },
+  "project.review.approved": {
+    "message": "Twój projekt został zatwierdzony{status, select, unlisted { jako niewymieniony} private { jako prywatny} other {}}."
   },
   "project.settings.back-to-all-projects": {
     "message": "Powrót do wszystkich projektów"
@@ -3989,6 +4259,9 @@
   "project.settings.disclosures.derivative.note-placeholder": {
     "message": "To jest fork, który dodaje kilka nowych biomów i przenosi je do nowszych wersji Minecraft."
   },
+  "project.settings.disclosures.derivative.open-link": {
+    "message": "Odwiedź link"
+  },
   "project.settings.disclosures.derivative.title": {
     "message": "Zawiera zawartość pochodną"
   },
@@ -4094,53 +4367,11 @@
   "project.settings.disclosures.upload-version-first.heading": {
     "message": "Prześlij wersje przed dodaniem ujawnień"
   },
+  "project.settings.editing-generic-project": {
+    "message": "Edytowanie projektu"
+  },
   "project.settings.editing-project": {
     "message": "Edytowanie projektu: {projectType}"
-  },
-  "project.settings.general.name.description": {
-    "message": "Unikaj przedrostków, przyrostków, wtrąceń lub dodatkowych opisów — używaj tylko rzeczywistej nazwy projektu."
-  },
-  "project.settings.general.name.placeholder.1": {
-    "message": "np. Nether Overhaul 2"
-  },
-  "project.settings.general.name.placeholder.2": {
-    "message": "np. Construction Equipment"
-  },
-  "project.settings.general.name.placeholder.3": {
-    "message": "np. Better than Caving"
-  },
-  "project.settings.general.name.placeholder.4": {
-    "message": "np. Enhanced Portals"
-  },
-  "project.settings.general.name.placeholder.5": {
-    "message": "np. Dangerous Mobs"
-  },
-  "project.settings.general.name.title": {
-    "message": "Nazwa"
-  },
-  "project.settings.general.tagline.description": {
-    "message": "Podsumuj swój projekt w jednym zdaniu."
-  },
-  "project.settings.general.tagline.placeholder.1": {
-    "message": "np. Przeprojektowano przebieg gry, aby skupiała się ona na Netherze."
-  },
-  "project.settings.general.tagline.placeholder.2": {
-    "message": "np. Dodaje odzież roboczą."
-  },
-  "project.settings.general.tagline.placeholder.3": {
-    "message": "np. Dodaje realistyczną mechanikę budowy szybów kopalnianych."
-  },
-  "project.settings.general.tagline.placeholder.4": {
-    "message": "np. Poprawia sposób łączenia się portali Netheru między sobą."
-  },
-  "project.settings.general.tagline.placeholder.5": {
-    "message": "np. Dodaje potężne wersje bossów zwykłych mobów, które można spotkać w nocy."
-  },
-  "project.settings.general.tagline.title": {
-    "message": "Slogan"
-  },
-  "project.settings.general.url.title": {
-    "message": "URL"
   },
   "project.settings.license.all-rights": {
     "message": "Wszelkie prawa zastrzeżone/brak licencji"
@@ -4151,8 +4382,14 @@
   "project.settings.license.custom": {
     "message": "Niestandardowa"
   },
+  "project.settings.license.custom-name-invalid": {
+    "message": "Nazwy licencji niestandardowych mogą zawierać tylko litery, cyfry, kropki i myślniki."
+  },
   "project.settings.license.custom-name-required": {
     "message": "Podaj nazwę niestandardowej licencji."
+  },
+  "project.settings.license.custom-url-description": {
+    "message": "Lokalizacja strony pełnego tekstu licencji. Musisz podać link, ponieważ jest to niestandardowa licencja."
   },
   "project.settings.license.intro": {
     "message": "Ważne jest, aby wybrać odpowiednią licencję dla Twojego {type}. Możesz wybrać jedną z naszej listy lub podać niestandardową licencję. Możesz również podać niestandardowy adres URL wybranej licencji; w przeciwnym razie zostanie wyświetlony tekst licencji. Sprawdź <guide>poradnik o licencjach</guide>, by dowiedzieć się więcej."
@@ -4177,6 +4414,15 @@
   },
   "project.settings.license.optional-label": {
     "message": "opcjonalne"
+  },
+  "project.settings.license.optional-url": {
+    "message": "Adres URL licencji (opcjonalne)"
+  },
+  "project.settings.license.select": {
+    "message": "Licencja"
+  },
+  "project.settings.license.select-placeholder": {
+    "message": "Szukaj licencji..."
   },
   "project.settings.license.title": {
     "message": "Licencja"
@@ -4304,6 +4550,9 @@
   "project.settings.permissions.attention-needed.title": {
     "message": "Nieznana zewnętrzna zawartość"
   },
+  "project.settings.permissions.awaiting-review-count": {
+    "message": "{count, plural, =0 {Brak oczekujących na recenzję} one {# oczekujące na recenzję} few {# oczekujące na recenzję} other {# oczekujących na recenzję}}"
+  },
   "project.settings.permissions.bad-proof.description": {
     "message": "Zespół moderatorów Modrinth odrzucił podane informacje o zezwoleniach dla niektórej zawartości. Podaj poprawne dowody lub usuń podaną niżej zawartość."
   },
@@ -4329,7 +4578,7 @@
     "message": "Usunąć wszystkie grupy przypisów?"
   },
   "project.settings.permissions.delete-all-groups-error": {
-    "message": "Nie można usunąć wszystkich grup przypisów"
+    "message": "Nie udało się usunąć wszystkich grup przypisów"
   },
   "project.settings.permissions.delete-all-groups-success": {
     "message": "Wszystkie grupy przypisów zostały usunięte."
@@ -4358,11 +4607,17 @@
   "project.settings.permissions.learn-more": {
     "message": "Dowiedz się więcej"
   },
+  "project.settings.permissions.no-permission-count": {
+    "message": "{count} bez uprawnień"
+  },
   "project.settings.permissions.no-results": {
     "message": "Nie znaleziono żadnego pliku zewnętrznego pasującego do Twojego wyszukiwania."
   },
   "project.settings.permissions.not-allowed.description": {
     "message": "Niektóra zewnętrzna zawartość na może być dystrybuowana przez Modrinth i musi być usunięta, ponieważ jest niezgodna z naszymi Zasadami dotyczącymi treści."
+  },
+  "project.settings.permissions.open-image-in-new-tab": {
+    "message": "Otwórz obraz w nowej karcie"
   },
   "project.settings.permissions.pending-approval-count": {
     "message": "{count, plural, =0 {Żadna atrybucja nie potrzebuje sprawdzenia} one {# atrybucja potrzebuje sprawdzenia} few{# atrybucje potrzebują sprawdzenia} other {# atrybucji potrzebuje sprawdzenia}}"
@@ -4381,6 +4636,9 @@
   },
   "project.settings.permissions.sort.status": {
     "message": "Status"
+  },
+  "project.settings.permissions.user-action-count": {
+    "message": "{count} wymaga działania użytkownika"
   },
   "project.settings.server.bedrock-address-label": {
     "message": "Adres Bedrock"
@@ -4589,17 +4847,29 @@
   "report.not-for.dmca.description": {
     "message": "Zobacz naszą <policy-link>Politykę dotyczącą praw autorskich</policy-link>."
   },
+  "report.note.ai-images.1b": {
+    "message": "Jeszcze nie akceptujemy zgłoszeń o użyciu obrazków wygenerowanych przez AI, ponieważ dalej aktualizujemy nasze narzędzia moderacji, by lepiej odpowiadać na zgłoszenia."
+  },
+  "report.note.check-back-later.b": {
+    "message": "Mamy nadzieję, że wkrótce będziemy mogli je przyjmować! Dziękujemy za cierpliwość i chęci pomagania Modrinth!"
+  },
   "report.note.copyright.1": {
     "message": "Należy pamiętać, że *nie* przesyłasz wniosku o usunięcie treści na podstawie ustawy DMCA, ale zgłoszenie dotyczące ponownie przesłanej treści."
   },
   "report.note.copyright.2": {
     "message": "Jeśli zamierzałeś złożyć wniosek o usunięcie treści na podstawie ustawy DMCA (co stanowi działanie prawne), zapoznaj się z naszą <copyright-policy-link>Polityką dotyczącą praw autorskich</copyright-policy-link>."
   },
+  "report.note.fully-ai-generated.1b": {
+    "message": "Jeszcze nie akceptujemy zgłoszeń o projektach w pełni wygenerowanych przez AI, ponieważ dalej aktualizujemy nasze narzędzia moderacji, by lepiej odpowiadać na zgłoszenia."
+  },
   "report.note.malicious.1": {
     "message": "Zgłoszenia szkodliwych lub zwodniczych treści muszą zawierać znaczny dowód, na przykład fragmenty kodu źródłowego."
   },
   "report.note.malicious.2": {
     "message": "Podsumowania z Microsoft Defender, VirusTotal lub narzędzi AI wykrywających złośliwe oprogramowanie nie są uważane jako wystarczający dowód i nie będą akceptowane."
+  },
+  "report.note.missing-disclosure.1b": {
+    "message": "Jeszcze nie akceptujemy zgłoszeń o brakujących ujawnieniach, ponieważ dalej aktualizujemy nasze narzędzia moderacji, by lepiej odpowiadać na zgłoszenia."
   },
   "report.please-report": {
     "message": "Proszę zgłosić:"
@@ -4866,7 +5136,7 @@
     "message": "Odczytywanie danych użytkownika"
   },
   "scopes.userReadEmail.description": {
-    "message": "Odczytywanie twoich wiadomości e-mail"
+    "message": "Przeczytaj swój adres e-mail"
   },
   "scopes.userReadEmail.label": {
     "message": "Odczytywanie wiadomości e-mail"
@@ -4903,18 +5173,6 @@
   },
   "search.filter.game-version-shader-message": {
     "message": "Paczki shaderów stworzone dla starszych wersji najprawdopodobniej będą działać na nowszych wersjach z pomniejszymi błędami."
-  },
-  "search.filter.locked.server": {
-    "message": "Dostarczone przez serwer"
-  },
-  "search.filter.locked.server-game-version.title": {
-    "message": "Wersja gry jest dostarczana przez serwer"
-  },
-  "search.filter.locked.server-loader.title": {
-    "message": "Loader jest dostarczony przez serwer"
-  },
-  "search.filter.locked.server.sync": {
-    "message": "Synchronizuj z serwerem"
   },
   "servers.manage.content.title": {
     "message": "Zawartość - {serverName} - Modrinth"
@@ -4961,6 +5219,24 @@
   "servers.purchase.step.plan.per-month-billing": {
     "message": "/ miesiąc{interval, select, monthly {} other {, rozliczono {interval, select, quarterly {kwartał} yearly {corocznie} other {{interval}}}}}"
   },
+  "servers.sharing-update.notification.description": {
+    "message": "Zaproś znajomych, aby mogli korzystać z instancji zarządzanej przez Twój serwer."
+  },
+  "servers.sharing-update.notification.dismiss": {
+    "message": "Odrzuć"
+  },
+  "servers.sharing-update.notification.purchase-description": {
+    "message": "Zdobądź serwer i zaproś do niego znajomych, by mogli grać w instancję zarządzaną automatycznie przez serwer."
+  },
+  "servers.sharing-update.notification.title": {
+    "message": "Udostępniaj serwery znajomym"
+  },
+  "servers.sharing-update.notification.view-update": {
+    "message": "Pokaż aktualizację"
+  },
+  "servers.sharing-update.web-description": {
+    "message": "Możesz teraz bezpośrednio udostępnić swój serwer znajomym. Gdy zaakceptują zaproszenie w Modrinth App, automatycznie otrzymają instancję zarządzaną przez Twój serwer."
+  },
   "settings.account.button.complete-setup": {
     "message": "Zakończ ustawianie"
   },
@@ -4999,6 +5275,12 @@
   },
   "settings.account.email.action.save": {
     "message": "Zapisz e-mail"
+  },
+  "settings.account.email.confirmation-sent.text": {
+    "message": "Wysłaliśmy link potwierdzający na {email}. Twój adres e-mail zostanie zmieniony po jego otwarciu."
+  },
+  "settings.account.email.confirmation-sent.title": {
+    "message": "Sprawdź swoją skrzynkę pocztową"
   },
   "settings.account.email.field.label": {
     "message": "Adres e-mail"
@@ -5183,6 +5465,21 @@
   "settings.account.security.two-factor.title": {
     "message": "Weryfikacja dwuetapowa"
   },
+  "settings.account.standing.good": {
+    "message": "Twoje konto nie jest w żaden sposób ograniczone."
+  },
+  "settings.account.standing.reason-label": {
+    "message": "Powód:"
+  },
+  "settings.account.standing.restricted.description": {
+    "message": "Moderator usunął uprawnienia z Twojego konta:"
+  },
+  "settings.account.standing.restricted.header": {
+    "message": "Twoje konto zostało ograniczone"
+  },
+  "settings.account.standing.title": {
+    "message": "Stan konta"
+  },
   "settings.account.two-factor.backup.intro": {
     "message": "Pobierz i zapisz te kody zapasowe w bezpiecznym miejscu. Możesz użyć tych kodów, jeśli zgubisz swoje urządzenie! Chroń te kody tak, jak swoje hasło."
   },
@@ -5255,6 +5552,12 @@
   "settings.applications.description.intro": {
     "message": "Aplikacje pozwalają uwierzytelniać użytkowników Modrinth w Twoich produktach. Więcej informacji można znaleźć w <docs-link>dokumentacji API Modrinth</docs-link>."
   },
+  "settings.applications.empty-state.description": {
+    "message": "Aplikacje, które utworzysz, pojawią się tutaj."
+  },
+  "settings.applications.empty-state.heading": {
+    "message": "Brak aplikacji"
+  },
   "settings.applications.field.description": {
     "message": "Opis"
   },
@@ -5290,6 +5593,9 @@
   },
   "settings.applications.modal.header": {
     "message": "Informacje o aplikacje"
+  },
+  "settings.applications.no-scopes": {
+    "message": "Brak zakresów"
   },
   "settings.applications.notification.icon-updated.description": {
     "message": "Ikona twej aplikacji została zaktualizowana."
@@ -5333,20 +5639,38 @@
   "settings.authorizations.unofficial-disclosure": {
     "message": "Ta aplikacja nie jest powiązana w żaden sposób z Modrinth, mimo jej nazwy."
   },
-  "settings.billing.charges.description": {
-    "message": "Wszystkie pobrane opłaty z twojego konta Modrinth są wyświetlane poniżej:"
+  "settings.billing.charges.back-to-billing": {
+    "message": "Wróć do ustawień rozliczeń"
   },
-  "settings.billing.charges.product.medal-trial": {
-    "message": "Okres próbny Medal"
+  "settings.billing.charges.load-error": {
+    "message": "Nie udało się załadować twoich opłat."
   },
-  "settings.billing.charges.product.midas": {
-    "message": "Modrinth Plus"
+  "settings.billing.charges.loading": {
+    "message": "Ładowanie opłat..."
   },
-  "settings.billing.charges.product.pyro": {
-    "message": "Modrinth Hosting"
+  "settings.billing.charges.none": {
+    "message": "Brak opłat"
+  },
+  "settings.billing.charges.none.description": {
+    "message": "Twoje opłaty z wybranego roku pojawią się tutaj."
+  },
+  "settings.billing.charges.period.last-month": {
+    "message": "Poprzedni miesiąc"
+  },
+  "settings.billing.charges.period.this-month": {
+    "message": "Ten miesiąc"
+  },
+  "settings.billing.charges.retry": {
+    "message": "Spróbuj ponownie"
   },
   "settings.billing.charges.title": {
-    "message": "Pobrane opłaty"
+    "message": "Opłaty"
+  },
+  "settings.billing.charges.view-all": {
+    "message": "Zobacz wszystkie opłaty"
+  },
+  "settings.billing.charges.year.all": {
+    "message": "Wszystkie lata"
   },
   "settings.billing.expires": {
     "message": "Wygasa {date}"
@@ -5360,6 +5684,9 @@
   "settings.billing.interval.year": {
     "message": "rok"
   },
+  "settings.billing.load-error": {
+    "message": "Nie można załadować niektórych informacji rozliczeniowych."
+  },
   "settings.billing.midas.benefits.ad-free": {
     "message": "Brak reklam na modrinth.com i w Modrinth App"
   },
@@ -5371,9 +5698,6 @@
   },
   "settings.billing.midas.benefits.title": {
     "message": "Korzyści"
-  },
-  "settings.billing.midas.save-per-year": {
-    "message": "Zaoszczędź {amount}/rok poprzez plan roczny!"
   },
   "settings.billing.midas.status.cancelled.line1": {
     "message": "Anulowałeś/aś swoją subskrypcję."
@@ -5420,9 +5744,6 @@
   "settings.billing.payment_method.action.add": {
     "message": "Dodaj metodę płatności"
   },
-  "settings.billing.payment_method.action.history": {
-    "message": "Pokaż pobrane opłaty"
-  },
   "settings.billing.payment_method.action.primary": {
     "message": "Ustaw jako główną"
   },
@@ -5449,6 +5770,9 @@
   },
   "settings.billing.pyro.cpu": {
     "message": "{shared} współdzielonych CPU (może osiągać do {bursts} CPU)"
+  },
+  "settings.billing.pyro.inactive": {
+    "message": "Nieaktywny"
   },
   "settings.billing.pyro.linked-server.not-found": {
     "message": "Nie znaleziono serwera powiązanego z tą subskrypcją. Mogło się to stać z kilku przyczyn. Jeżeli dopiero kupiłeś/aś serwer, jest to normalne. Przydzielenie serwera może trwać około godziny. Jeżeli kupiłeś/aś serwer chwilę temu, mógł on być zawieszony. Jeżeli nie spodziewałeś/aś się tego, skontaktuj się z obsługą Modrinth i podaj następujące informacje:"
@@ -5501,6 +5825,9 @@
   "settings.billing.resubscribe": {
     "message": "Zasubskrybuj ponownie"
   },
+  "settings.billing.retry": {
+    "message": "Spróbuj ponownie"
+  },
   "settings.billing.since": {
     "message": "Od {date}"
   },
@@ -5513,17 +5840,14 @@
   "settings.billing.subscription.title": {
     "message": "Subskrypcje"
   },
-  "settings.billing.switch.switching-to-interval": {
-    "message": "Zmienianie na {interval, select, monthly {monthly} yearly {yearly} other {{interval}}}"
-  },
-  "settings.billing.switch.to-interval": {
-    "message": "Zmień na {interval, select, monthly {monthly} yearly {yearly} other {{interval}}}"
-  },
-  "settings.billing.switch.tooltip.monthly-additional-per-year": {
-    "message": "Miesięcznie będzie cię to kosztować dodatkowe {amount} na rok"
-  },
   "settings.billing.switches-to-billing-on": {
     "message": "Zmieni się na rozliczanie {interval, select, monthly {miesięczne} yearly {roczne} other {{interval}}} dnia {date}"
+  },
+  "settings.billing.upcoming-charges.none": {
+    "message": "Nie masz nadchodzących opłat."
+  },
+  "settings.billing.upcoming-charges.title": {
+    "message": "Nadchodzące opłaty"
   },
   "settings.billing.update-method": {
     "message": "Zaktualizuj metodę"
@@ -5552,6 +5876,12 @@
   "settings.pats.description": {
     "message": "Klucze dostępu osobistego zezwalają na dostęp do API Modrinth. Mogą być dowolnie tworzone bądź unieważniane. Więcej informacji zawarte jest w <doc-link>dokumentacji API Modrinth</doc-link>."
   },
+  "settings.pats.empty-state.description": {
+    "message": "Klucze, które utworzysz, pojawią się tutaj."
+  },
+  "settings.pats.empty-state.heading": {
+    "message": "Brak kluczy dostępu osobistego"
+  },
   "settings.pats.modal.create.action": {
     "message": "Utwórz klucz dostępu osobistego"
   },
@@ -5570,11 +5900,26 @@
   "settings.pats.modal.edit.title": {
     "message": "Edytuj klucz dostępu osobistego"
   },
+  "settings.pats.modal.revoke.action": {
+    "message": "Unieważnij klucz"
+  },
+  "settings.pats.modal.revoke.description": {
+    "message": "Ten klucz zostanie natychmiastowo unieważniony i wszystko, co z niego korzysta, przestanie działać. Tej akcji nie można cofnąć."
+  },
+  "settings.pats.modal.revoke.title": {
+    "message": "Czy na pewno chcesz unieważnić ten klucz?"
+  },
+  "settings.pats.token.access-token": {
+    "message": "Klucz dostępu"
+  },
   "settings.pats.token.action.edit": {
     "message": "Edytuj klucz"
   },
   "settings.pats.token.action.revoke": {
     "message": "Unieważnij token"
+  },
+  "settings.pats.token.disclaimer": {
+    "message": "Zapisz gdzieś ten klucz. Możesz go zobaczyć tylko raz. Gdy opuścisz tę stronę, już nigdy go nie zobaczysz."
   },
   "settings.pats.token.expired-ago": {
     "message": "Wygasł {ago}"
@@ -5588,14 +5933,38 @@
   "settings.pats.token.never-used": {
     "message": "Nigdy nie użyty"
   },
+  "settings.pats.token.no-permissions": {
+    "message": "Brak uprawnień"
+  },
   "settings.sessions.action.revoke-session": {
     "message": "Unieważnij sesję"
+  },
+  "settings.sessions.created-ago": {
+    "message": "Zalogowano się {ago}"
   },
   "settings.sessions.current-session": {
     "message": "Aktualna sesja"
   },
+  "settings.sessions.description.1": {
+    "message": "Poniżej wymienione są wszystkie urządzenia zalogowane na Twoje konto Modrinth. Możesz wylogować się z każdego indywidualnie, unieważniając ich sesję. Jeżeli widzisz tu wpis, którego nie rozpoznajesz, natychmiast wyloguj to urządzenie i zmień hasło swojego konta Modrinth."
+  },
+  "settings.sessions.description.2": {
+    "message": "Wymienione lokalizacje mogą być niedokładne, ponieważ opierają się na adresie IP. VPNy i niektórzy dostawcy usług internetowych mogą ukrywać rzeczywistą lokalizację."
+  },
+  "settings.sessions.empty-state.description": {
+    "message": "Urządzenia zalogowane na Twoje konto pojawią się tutaj."
+  },
+  "settings.sessions.empty-state.heading": {
+    "message": "Brak aktywnych sesji"
+  },
+  "settings.sessions.ip": {
+    "message": "Adres IP: {ip}"
+  },
   "settings.sessions.last-accessed-ago": {
     "message": "Ostatnio użyte {ago}"
+  },
+  "settings.sessions.modrinth-app": {
+    "message": "Modrinth App"
   },
   "settings.sessions.unknown-os": {
     "message": "Nieznany system operacyjny"
@@ -5638,6 +6007,201 @@
   },
   "shared-instance.invite.unavailable.title": {
     "message": "To zaproszenie jest niedostępne"
+  },
+  "thread-issues.address-failed": {
+    "message": "Nie udało się oznaczyć problemu jako adresowany"
+  },
+  "thread-issues.address-requirements-unchanged": {
+    "message": "Zgłoś żądane zmiany przed oznaczeniem tego problemu jako rozwiązany."
+  },
+  "thread-issues.address-save-failed": {
+    "message": "Twoje zmiany nie mogły zostać zapisane. Napraw błędy sprawdzania poprawności przed oznaczeniem tego problemu jako rozwiązany."
+  },
+  "thread-issues.addressed": {
+    "message": "Oznaczone jako adresowane"
+  },
+  "thread-issues.addressed-progress": {
+    "message": "Ukończono {completed, number} z {total, number} adresowanych"
+  },
+  "thread-issues.addressed-progress-tooltip": {
+    "message": "{completed, number}/{total, number} zostało adresowanych do tego problemu"
+  },
+  "thread-issues.change-facet-first": {
+    "message": "Proszę wprowadzić żądane zmiany przed oznaczeniem ich jako adresowane."
+  },
+  "thread-issues.facet.acknowledge-checkbox": {
+    "message": "Zatwierdź tę prośbę"
+  },
+  "thread-issues.facet.acknowledge-reply": {
+    "message": "Wyjaśnij swoje zmiany w odpowiedzi"
+  },
+  "thread-issues.facet.version.changelog": {
+    "message": "Zmień dziennik zmian wersji"
+  },
+  "thread-issues.facet.version.dependencies": {
+    "message": "Zmień zależności wersji"
+  },
+  "thread-issues.facet.version.environment": {
+    "message": "Zmień środowisko wersji"
+  },
+  "thread-issues.facet.version.file-type": {
+    "message": "Zmień typ pliku dodatkowego"
+  },
+  "thread-issues.facet.version.game-versions": {
+    "message": "Zmień wspierane wersje gry"
+  },
+  "thread-issues.facet.version.remove": {
+    "message": "Usuń tę wersję"
+  },
+  "thread-issues.facet.version.remove-files": {
+    "message": "Usuń podane pliki dodatkowe"
+  },
+  "thread-issues.hide-addressed": {
+    "message": "Ukryj adresowane"
+  },
+  "thread-issues.hide-issue": {
+    "message": "Ukryj problem"
+  },
+  "thread-issues.hide-resolved": {
+    "message": "Ukryj rozwiązane"
+  },
+  "thread-issues.mark-addressed": {
+    "message": "Oznacz jako adresowane"
+  },
+  "thread-issues.mark-addressed-progress": {
+    "message": "Oznacz jako adresowane {completed, number}/{total, number}"
+  },
+  "thread-issues.mark-resolved": {
+    "message": "Oznacz jako rozwiązane"
+  },
+  "thread-issues.mark-unresolved": {
+    "message": "Oznacz jako nierozwiązane"
+  },
+  "thread-issues.more-actions": {
+    "message": "Więcej wymaganych akcji"
+  },
+  "thread-issues.options": {
+    "message": "Opcje problemu"
+  },
+  "thread-issues.reply-to-address": {
+    "message": "Odpowiedz na adres"
+  },
+  "thread-issues.resolve-failed": {
+    "message": "Nie udało się oznaczyć problemu jako rozwiązany"
+  },
+  "thread-issues.resolved": {
+    "message": "Rozwiązane"
+  },
+  "thread-issues.show-addressed": {
+    "message": "Pokaż adresowane"
+  },
+  "thread-issues.show-issue": {
+    "message": "Pokaż problem"
+  },
+  "thread-issues.show-resolved": {
+    "message": "Pokaż rozwiązane"
+  },
+  "thread-issues.target.edit-name": {
+    "message": "Edytuj nazwę"
+  },
+  "thread-issues.target.edit-summary": {
+    "message": "Edytuj podsumowanie"
+  },
+  "thread-issues.target.edit-url": {
+    "message": "Edytuj adres URL"
+  },
+  "thread-issues.unresolve-failed": {
+    "message": "Nie udało się oznaczyć problemu jako nierozwiązany"
+  },
+  "thread.issue-history.flagged": {
+    "message": "oznaczono {count, plural, one {# problem} few {# problemy} many {# problemy} other {# problemy}}"
+  },
+  "thread.issue-history.private-note": {
+    "message": "Widoczne tylko dla moderatorów"
+  },
+  "thread.message.auto-approval": {
+    "message": ": rozwiązano wszystkie problemy, a status projektu został automatycznie ustawiony na <status>zatwierdzony</status>."
+  },
+  "thread.message.delete": {
+    "message": "Usuń"
+  },
+  "thread.message.deleted-message": {
+    "message": ": przesłano wiadomość, która została usunięta."
+  },
+  "thread.message.legacy-project-message": {
+    "message": "Ten projekt został opublikowany w Modrinth, zanim dodano wątki moderacyjne i może nie mieć historii moderacji."
+  },
+  "thread.message.moderator": {
+    "message": "Moderator"
+  },
+  "thread.message.modrinth-team": {
+    "message": "Zespół Modrinth"
+  },
+  "thread.message.more-options": {
+    "message": "Więcej opcji"
+  },
+  "thread.message.open-image": {
+    "message": "Otwórz obraz"
+  },
+  "thread.message.preview": {
+    "message": "Podgląd"
+  },
+  "thread.message.private-message": {
+    "message": "Widoczne tylko dla moderatorów"
+  },
+  "thread.message.project-owner": {
+    "message": "Właściciel projektu"
+  },
+  "thread.message.reporter": {
+    "message": "Zgłaszający"
+  },
+  "thread.message.reverted-to-draft": {
+    "message": ": przywrócono projekt do stanu <status>.</status>"
+  },
+  "thread.message.review": {
+    "message": ": przejrzano projekt i ustawiono jego status na <status>status</status>."
+  },
+  "thread.message.review-with-issues": {
+    "message": ": przejrzano projekt i ustawiono jego status na <status>status</status> z {count, plural, one {# problemem} other {# problemami}}."
+  },
+  "thread.message.sent-image": {
+    "message": ": przesłano obraz."
+  },
+  "thread.message.sent-message": {
+    "message": ": przesłano wiadomość."
+  },
+  "thread.message.status-changed": {
+    "message": ": zmieniono status projektu z <old-status>status</old-status> na <status>.</status>"
+  },
+  "thread.message.submitted-for-review": {
+    "message": ": przesłano projekt do przeglądu."
+  },
+  "thread.message.system": {
+    "message": "Modrinth"
+  },
+  "thread.message.tech-review-completed": {
+    "message": ": ukończono przegląd techniczny i oznaczono projekt wynikiem <status>.</status>"
+  },
+  "thread.message.tech-review-entered": {
+    "message": "Projekt został dodany do kolejki przeglądu technicznego."
+  },
+  "thread.message.tech-review-exit-file-deleted": {
+    "message": "Projekt został usunięty z kolejki przeglądu technicznego, ponieważ wszystkie pliki oczekujące na przegląd zostały usunięte przez użytkownika."
+  },
+  "thread.message.tech-review-exited": {
+    "message": "Projekt został usunięty z kolejki przeglądu technicznego, ponieważ wszystkie problemy zostały rozwiązane."
+  },
+  "thread.message.tech-review-passed": {
+    "message": ": ukończono przegląd techniczny i oznaczono projekt jako gotowy po przeglądnięciu {safe, plural, one {# bezpiecznego problemu} other {# bezpiecznych problemów}}."
+  },
+  "thread.message.thread-closed": {
+    "message": ": zamknięto wątek."
+  },
+  "thread.message.thread-reopened": {
+    "message": ": ponownie otwarto wątek."
+  },
+  "thread.message.withdrew-from-review": {
+    "message": ": wycofano projekt z przeglądu."
   },
   "ui.latest-news-row.latest-news": {
     "message": "Najnowsze aktualności z Modrinth"
@@ -5689,6 +6253,9 @@
   },
   "version.download.download-dependency": {
     "message": "Wybierz wersję do pobrania"
+  },
+  "version.download.more-options": {
+    "message": "Więcej opcji pobierania"
   },
   "version.download.no-primary-file": {
     "message": "Błąd: Nie znaleziono pliku głównego"

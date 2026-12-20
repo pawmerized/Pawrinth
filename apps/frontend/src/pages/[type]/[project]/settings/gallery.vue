@@ -15,11 +15,12 @@
 						<strong>{{ editFile ? editFile.name : 'Current image' }}</strong>
 						<FileButton
 							v-if="editIndex === -1"
+							:disabled="!globals?.max_gallery_image_size"
 							type="outlined"
 							class="button-like"
 							prompt="Replace"
 							:accept="acceptFileTypes"
-							:max-size="5242880"
+							:max-size="globals?.max_gallery_image_size"
 							aria-label="Replace image"
 							@change="replaceEditFile"
 						>
@@ -215,12 +216,14 @@
 			<FileButton
 				type="colored"
 				color="brand"
-				:max-size="5242880"
+				:max-size="globals?.max_gallery_image_size"
 				:accept="acceptFileTypes"
 				prompt="Upload an image"
 				aria-label="Upload an image"
 				class="button-like"
-				:disabled="!isPermission(currentMember?.permissions, 1 << 2)"
+				:disabled="
+					!globals?.max_gallery_image_size || !isPermission(currentMember?.permissions, 1 << 2)
+				"
 				@change="handleFiles"
 			>
 				<UploadIcon aria-hidden="true" />
@@ -331,8 +334,11 @@ import {
 	Input,
 	NewModal as Modal,
 	Textarea,
+	useFormatBytes,
 	useFormatDateTime,
+	useGlobals,
 } from '@modrinth/ui'
+import { fileIsValid } from '@modrinth/utils'
 
 import AiImageWarningModal from '~/components/ui/AiImageWarningModal.vue'
 import ProjectIssueCard from '~/components/ui/project-issue-card/index.vue'
@@ -341,6 +347,9 @@ import { useProjectNagMessages } from '~/composables/project-nag-validation'
 import { useProjectSaveValidation } from '~/composables/project-save-validation'
 import { fileDeclaresAi } from '~/helpers/c2pa'
 import { isPermission } from '~/utils/permissions.ts'
+
+const { data: globals } = useGlobals()
+const formatBytes = useFormatBytes()
 
 const formatDate = useFormatDateTime({
 	year: 'numeric',
@@ -447,6 +456,16 @@ const resetEdit = () => {
 const handleFiles = async (files) => {
 	const file = files[0]
 	if (!file) {
+		return
+	}
+	if (
+		!globals.value?.max_gallery_image_size ||
+		!fileIsValid(
+			file,
+			{ maxSize: globals.value.max_gallery_image_size, alertOnInvalid: true },
+			formatBytes,
+		)
+	) {
 		return
 	}
 	if (await fileDeclaresAi(file)) {
@@ -563,7 +582,7 @@ onUnmounted(() => {
 })
 </script>
 
-<style lang="scss" scoped>
+<style scoped>
 .header-buttons {
 	display: flex;
 	align-items: center;
@@ -625,7 +644,7 @@ onUnmounted(() => {
 			opacity: 1;
 			padding: 2rem 2rem 0 2rem;
 
-			&:not(&:hover) {
+			&:not(:hover) {
 				opacity: 0.4;
 				.text {
 					transform: translateY(2.5rem) scale(0.8);

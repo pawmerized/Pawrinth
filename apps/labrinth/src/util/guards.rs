@@ -1,5 +1,6 @@
 use actix_web::guard::GuardContext;
 use actix_web::http::header::X_FORWARDED_FOR;
+use subtle::ConstantTimeEq;
 
 use crate::env::ENV;
 
@@ -8,27 +9,41 @@ pub const MEDAL_KEY_HEADER: &str = "X-Medal-Access-Key";
 pub const EXTERNAL_NOTIFICATION_KEY_HEADER: &str = "External-Notification-Key";
 pub const SUBSCRIPTIONS_KEY_HEADER: &str = "Modrinth-Subscriptions-Key";
 
-pub fn admin_key_guard(ctx: &GuardContext) -> bool {
+/// Whether a secret from the environment was actually set, rather than left at
+/// its empty or `"none"` default.
+pub fn is_configured_secret(key: &str) -> bool {
+    !key.is_empty() && key != "none"
+}
+
+/// Compares `provided` against the configured secret `key` in constant time.
+/// Never matches when `key` is unconfigured, so an empty value can't pass.
+pub fn secret_matches(provided: &[u8], key: &str) -> bool {
+    is_configured_secret(key) && bool::from(provided.ct_eq(key.as_bytes()))
+}
+
+/// Checks that the header `name` matches `key`, comparing in constant time to
+/// avoid leaking the key through timing side channels.
+fn header_matches_key(ctx: &GuardContext, name: &str, key: &str) -> bool {
     ctx.head()
         .headers()
-        .get(ADMIN_KEY_HEADER)
-        .is_some_and(|it| it.as_bytes() == ENV.LABRINTH_ADMIN_KEY.as_bytes())
+        .get(name)
+        .is_some_and(|it| secret_matches(it.as_bytes(), key))
+}
+
+pub fn admin_key_guard(ctx: &GuardContext) -> bool {
+    header_matches_key(ctx, ADMIN_KEY_HEADER, &ENV.LABRINTH_ADMIN_KEY)
 }
 
 pub fn medal_key_guard(ctx: &GuardContext) -> bool {
-    ctx.head()
-        .headers()
-        .get(MEDAL_KEY_HEADER)
-        .is_some_and(|it| it.as_bytes() == ENV.LABRINTH_MEDAL_KEY.as_bytes())
+    header_matches_key(ctx, MEDAL_KEY_HEADER, &ENV.LABRINTH_MEDAL_KEY)
 }
 
 pub fn external_notification_key_guard(ctx: &GuardContext) -> bool {
-    ctx.head()
-        .headers()
-        .get(EXTERNAL_NOTIFICATION_KEY_HEADER)
-        .is_some_and(|it| {
-            it.as_bytes() == ENV.LABRINTH_EXTERNAL_NOTIFICATION_KEY.as_bytes()
-        })
+    header_matches_key(
+        ctx,
+        EXTERNAL_NOTIFICATION_KEY_HEADER,
+        &ENV.LABRINTH_EXTERNAL_NOTIFICATION_KEY,
+    )
 }
 
 pub fn subscriptions_key_guard(ctx: &GuardContext) -> bool {
@@ -37,12 +52,11 @@ pub fn subscriptions_key_guard(ctx: &GuardContext) -> bool {
         return false;
     }
 
-    ctx.head()
-        .headers()
-        .get(SUBSCRIPTIONS_KEY_HEADER)
-        .is_some_and(|it| {
-            it.as_bytes() == ENV.LABRINTH_SUBSCRIPTIONS_KEY.as_bytes()
-        })
+    header_matches_key(
+        ctx,
+        SUBSCRIPTIONS_KEY_HEADER,
+        &ENV.LABRINTH_SUBSCRIPTIONS_KEY,
+    )
 }
 
 pub fn internal_network_guard(ctx: &GuardContext) -> bool {

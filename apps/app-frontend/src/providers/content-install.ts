@@ -6,6 +6,7 @@ import {
 	createContext,
 	defineMessage,
 	getLatestMatchingInstallVersion,
+	newestVersionForChannel,
 	useVIntl,
 } from '@modrinth/ui'
 import dayjs from 'dayjs'
@@ -13,9 +14,7 @@ import { nextTick, type Ref, ref } from 'vue'
 import type { Router } from 'vue-router'
 
 import { useAppSettings } from '@/composables/use-app-settings.ts'
-import { preferStableVersion } from '@/features/plus-install/version-choice'
 import { holdModLibrary } from '@/features/plus-mod-library/auto-install'
-import { trackEvent } from '@/helpers/analytics'
 import {
 	get_organization,
 	get_project,
@@ -89,7 +88,7 @@ function resolveContentType(projectType?: Labrinth.Projects.v2.ProjectType) {
 export function isVersionCompatible(
 	version: Labrinth.Versions.v2.Version,
 	project: Labrinth.Projects.v2.Project,
-	instance: GameInstance,
+	instance: Pick<GameInstance, 'game_version' | 'loader'>,
 ) {
 	return (
 		version.game_versions.includes(instance.game_version) &&
@@ -103,18 +102,23 @@ export function isVersionCompatible(
 export function findPreferredVersion(
 	versions: Labrinth.Versions.v2.Version[],
 	project: Labrinth.Projects.v2.Project,
-	instance: GameInstance,
+	instance: Pick<GameInstance, 'game_version' | 'loader' | 'update_channel'>,
 ) {
 	const projectType = project.project_type ?? 'mod'
 
 	return (
-		preferStableVersion(
+		newestVersionForChannel(
 			versions.filter(
 				(v) =>
 					v.game_versions.includes(instance.game_version) &&
 					(projectType === 'mod' ? v.loaders.includes(instance.loader) : true),
 			),
-		) ?? preferStableVersion(versions.filter((v) => isVersionCompatible(v, project, instance)))
+			instance.update_channel,
+		) ??
+		newestVersionForChannel(
+			versions.filter((v) => isVersionCompatible(v, project, instance)),
+			instance.update_channel,
+		)
 	)
 }
 
@@ -131,7 +135,7 @@ function sortLoaders(loaders: string[]): string[] {
 
 type InstallTargetInstance = Pick<
 	GameInstance,
-	'id' | 'name' | 'icon_path' | 'game_version' | 'loader'
+	'id' | 'name' | 'icon_path' | 'game_version' | 'loader' | 'update_channel'
 >
 
 export type ExternalInstallInstance = InstallTargetInstance
@@ -150,6 +154,7 @@ export interface ExternalInstallRequest {
 
 export interface ContentInstallContext {
 	instances: Ref<ContentInstallInstance[]>
+	loaders: string[]
 	compatibleLoaders: Ref<string[]>
 	gameVersions: Ref<string[]>
 	loading: Ref<boolean>
@@ -174,6 +179,7 @@ export interface ContentInstallContext {
 	handleModpackDuplicateCreateAnyway: () => Promise<void>
 	handleModpackDuplicateGoToInstance: (instanceId: string) => void
 	setIncompatibilityWarningModal: (ref: ModalRef) => void
+	incompatibilityWarningMode: Ref<'incompatibility-warning' | 'install'>
 	incompatibilityWarningVersions: Ref<Labrinth.Versions.v2.Version[]>
 	incompatibilityWarningCurrentGameVersion: Ref<string>
 	incompatibilityWarningCurrentLoader: Ref<string>
@@ -191,7 +197,13 @@ export interface ContentInstallContext {
 		source?: string,
 		callback?: ContentInstallCallback,
 		createInstanceCallback?: (instanceId: string) => void,
-		hints?: { preferredLoader?: string; preferredGameVersion?: string; showProjectInfo?: boolean },
+		hints?: {
+			preferredLoader?: string
+			preferredGameVersion?: string
+			showProjectInfo?: boolean
+			chooseVersion?: boolean
+			onInstallStart?: () => void
+		},
 	) => Promise<void>
 	installingItems: Ref<Map<string, ContentItem[]>>
 	installRevisionByInstance: Ref<Map<string, number>>
@@ -230,6 +242,9 @@ export function createContentInstall(opts: {
 	const installingItems = ref<Map<string, ContentItem[]>>(new Map())
 	const installRevisionByInstance = ref<Map<string, number>>(new Map())
 	const installFailureRevisionByInstance = ref<Map<string, number>>(new Map())
+	const incompatibilityWarningMode = ref<'incompatibility-warning' | 'install'>(
+		'incompatibility-warning',
+	)
 	const incompatibilityWarningVersions = ref<Labrinth.Versions.v2.Version[]>([])
 	const incompatibilityWarningCurrentGameVersion = ref('')
 	const incompatibilityWarningCurrentLoader = ref('')
@@ -477,6 +492,7 @@ export function createContentInstall(opts: {
 	let incompatibilityWarningInstance: InstallTargetInstance | null = null
 	let incompatibilityWarningProject: Labrinth.Projects.v2.Project | null = null
 	let incompatibilityWarningCallback: ContentInstallCallback = () => {}
+	let incompatibilityWarningOnInstallStart: (() => void) | undefined
 	let incompatibilityWarningInstalled = false
 
 	let currentExternal: ExternalInstallRequest | null = null
@@ -484,7 +500,6 @@ export function createContentInstall(opts: {
 	let pendingModpackInstall: {
 		project: Labrinth.Projects.v2.Project
 		version: string
-		source: string
 		callback: ContentInstallCallback
 		createInstanceCallback: (instanceId: string) => void
 	} | null = null
@@ -580,7 +595,6 @@ export function createContentInstall(opts: {
 		await nextTick()
 		if (hints?.showModal !== false) {
 			modalRef?.show()
-			trackEvent('ProjectInstallStart', { source: 'ProjectInstallModal' })
 		}
 
 		const gameVersionMetadataPromise = orderGameVersions(gameVersionSet)
@@ -857,15 +871,6 @@ export function createContentInstall(opts: {
 				storeInstance.installed = true
 				storeInstance.installing = false
 			}
-			trackEvent('ProjectInstall', {
-				loader: selectedInstance.loader,
-				game_version: selectedInstance.game_version,
-				id: currentProject!.id,
-				version_id: version.id,
-				project_type: currentProject!.project_type,
-				title: currentProject!.title,
-				source: 'ProjectInstallModal',
-			})
 			currentCallback(version.id, installedProjectIds)
 		} catch (err) {
 			installWaiter.cancel()
@@ -882,10 +887,14 @@ export function createContentInstall(opts: {
 		versions: Labrinth.Versions.v2.Version[],
 		version: Labrinth.Versions.v2.Version,
 		callback: ContentInstallCallback,
+		mode: 'incompatibility-warning' | 'install' = 'incompatibility-warning',
+		onInstallStart?: () => void,
 	) {
+		incompatibilityWarningMode.value = mode
 		incompatibilityWarningInstance = instance
 		incompatibilityWarningProject = project
 		incompatibilityWarningCallback = callback
+		incompatibilityWarningOnInstallStart = onInstallStart
 		incompatibilityWarningInstalled = false
 		incompatibilityWarningInstalling.value = false
 		incompatibilityWarningVersions.value = versions
@@ -899,19 +908,43 @@ export function createContentInstall(opts: {
 			project.project_type === 'resourcepack' || project.project_type === 'datapack'
 				? (instance.game_version ?? '')
 				: `${instance.loader ?? ''} ${instance.game_version ?? ''}`.trim()
-		incompatibilityWarningMessage.value = formatMessage(noCompatibleVersionsMessage, {
-			compatibilityLabel,
-		})
+		incompatibilityWarningMessage.value =
+			mode === 'incompatibility-warning'
+				? formatMessage(noCompatibleVersionsMessage, { compatibilityLabel })
+				: undefined
 
 		await nextTick()
 		incompatibilityWarningModalRef?.show(version.id)
-		trackEvent('ProjectInstallStart', { source: 'ProjectIncompatibilityWarningModal' })
 	}
 
 	async function handleIncompatibilityWarningInstall(version: Labrinth.Versions.v2.Version) {
 		if (!incompatibilityWarningInstance || !incompatibilityWarningProject) return
 
 		incompatibilityWarningInstalling.value = true
+		if (
+			isVersionCompatible(version, incompatibilityWarningProject, incompatibilityWarningInstance)
+		) {
+			const callback = incompatibilityWarningCallback
+			try {
+				const installedProjectIds = await installWithDependencies(
+					incompatibilityWarningInstance.id,
+					incompatibilityWarningProject,
+					version,
+					() => {
+						incompatibilityWarningInstalling.value = false
+						incompatibilityWarningInstalled = true
+						incompatibilityWarningModalRef?.hide()
+						incompatibilityWarningOnInstallStart?.()
+					},
+				)
+				callback(installedProjectIds ? version.id : undefined, installedProjectIds ?? undefined)
+			} catch (err) {
+				incompatibilityWarningInstalling.value = false
+				opts.handleError(err)
+			}
+			return
+		}
+
 		addInstallingItem(incompatibilityWarningInstance.id, incompatibilityWarningProject, version)
 		try {
 			await add_project_from_version(incompatibilityWarningInstance.id, version.id, 'standalone')
@@ -929,16 +962,6 @@ export function createContentInstall(opts: {
 		markInstanceContentChanged(incompatibilityWarningInstance.id)
 		incompatibilityWarningModalRef?.hide()
 		removeInstallingItems(incompatibilityWarningInstance.id, [incompatibilityWarningProject.id])
-
-		trackEvent('ProjectInstall', {
-			loader: incompatibilityWarningInstance.loader,
-			game_version: incompatibilityWarningInstance.game_version,
-			id: incompatibilityWarningProject.id,
-			version_id: version.id,
-			project_type: incompatibilityWarningProject.project_type,
-			title: incompatibilityWarningProject.title,
-			source: 'ProjectIncompatibilityWarningModal',
-		})
 	}
 
 	function handleIncompatibilityWarningCancel() {
@@ -998,19 +1021,6 @@ export function createContentInstall(opts: {
 			await addInstallingItemsForPlan(id, plan, currentProject!, version)
 			await opts.router.push(`/instance/${encodeURIComponent(id)}`)
 
-			trackEvent('InstanceCreate', {
-				source: 'ProjectInstallModal',
-			})
-			trackEvent('ProjectInstall', {
-				loader: data.loader,
-				game_version: data.gameVersion,
-				id: currentProject!.id,
-				version_id: version.id,
-				project_type: currentProject!.project_type,
-				title: currentProject!.title,
-				source: 'ProjectInstallModal',
-			})
-
 			currentCallback(version.id, resolvedProjectIds(plan))
 			modalRef?.hide()
 		} catch (err) {
@@ -1035,14 +1045,54 @@ export function createContentInstall(opts: {
 		currentCallback?.()
 	}
 
+	async function installWithDependencies(
+		instanceId: string,
+		project: Labrinth.Projects.v2.Project,
+		version: Labrinth.Versions.v2.Version,
+		onQueued?: () => void,
+	) {
+		const instanceProjects = await get_projects(instanceId)
+		for (const [path, file] of Object.entries(instanceProjects)) {
+			if (file.metadata?.project_id === project.id) {
+				await remove_project(instanceId, path)
+			}
+		}
+
+		let plannedProjectIds: string[] = [project.id]
+		addInstallingItem(instanceId, project, version)
+		const installWaiter = waitForContentInstall(instanceId, project.id)
+		try {
+			const plan = await install_project_with_dependencies(instanceId, {
+				project_id: project.id,
+				version_id: version.id,
+				content_type: resolveContentType(project.project_type),
+			})
+			plannedProjectIds = resolvedProjectIds(plan)
+			await addInstallingItemsForPlan(instanceId, plan, project, version)
+			onQueued?.()
+			return (await installWaiter.result) ? plannedProjectIds : null
+		} catch (err) {
+			installWaiter.cancel()
+			removeInstallingItems(instanceId, plannedProjectIds)
+			markInstanceContentInstallFailed(instanceId)
+			throw err
+		}
+	}
+
 	async function install(
 		projectId: string,
 		versionId?: string | null,
 		instanceId?: string | null,
-		source: string = 'unknown',
+		_source: string = 'unknown',
 		callback: ContentInstallCallback = () => {},
 		createInstanceCallback: (instanceId: string) => void = () => {},
-		hints?: { preferredLoader?: string; preferredGameVersion?: string; showProjectInfo?: boolean },
+		hints?: {
+			preferredLoader?: string
+			preferredGameVersion?: string
+			showProjectInfo?: boolean
+			chooseVersion?: boolean
+			onInstallStart?: () => void
+		},
 	) {
 		const project: Labrinth.Projects.v2.Project = await get_project(projectId, 'must_revalidate')
 
@@ -1072,7 +1122,7 @@ export function createContentInstall(opts: {
 			const existingPack = packs.find((pack) => pack.link?.project_id === project.id)
 
 			if (existingPack && !appSettings.skipNonEssentialWarnings) {
-				pendingModpackInstall = { project, version, source, callback, createInstanceCallback }
+				pendingModpackInstall = { project, version, callback, createInstanceCallback }
 				modpackAlreadyInstalledModalRef?.show(existingPack.name, existingPack.id)
 				return
 			}
@@ -1088,17 +1138,10 @@ export function createContentInstall(opts: {
 			if (instanceId) {
 				createInstanceCallback(instanceId)
 			}
-			trackEvent('PackInstall', {
-				id: project.id,
-				version_id: version,
-				title: project.title,
-				source,
-			})
 			callback(version)
 		} else if (instanceId) {
-			const [instanceOrNull, instanceProjects, versions] = await Promise.all([
+			const [instanceOrNull, versions] = await Promise.all([
 				get(instanceId),
-				get_projects(instanceId),
 				get_version_many(project.versions, 'must_revalidate') as Promise<
 					Labrinth.Versions.v2.Version[]
 				>,
@@ -1115,53 +1158,19 @@ export function createContentInstall(opts: {
 				: findPreferredVersion(projectVersions, project, instance)
 			if (!version) version = projectVersions[0]
 
-			if (isVersionCompatible(version, project, instance)) {
-				for (const [path, file] of Object.entries(instanceProjects)) {
-					if (file.metadata?.project_id === project.id) {
-						await remove_project(instance.id, path)
-					}
-				}
-
-				const installedProjectIds: string[] = [project.id]
-				let plannedProjectIds: string[] = [project.id]
-				addInstallingItem(instanceId, project, version)
-				const installWaiter = waitForContentInstall(instance.id, project.id)
-				try {
-					const request = {
-						project_id: project.id,
-						version_id: version.id,
-						content_type: resolveContentType(project.project_type),
-					}
-					const plan = await install_project_with_dependencies(instance.id, request)
-					plannedProjectIds = resolvedProjectIds(plan)
-					await addInstallingItemsForPlan(instanceId, plan, project, version)
-					installedProjectIds.splice(
-						0,
-						installedProjectIds.length,
-						plan.primary.project_id,
-						...plan.dependencies.map((dependency) => dependency.project_id),
-					)
-					if (!(await installWaiter.result)) {
-						callback()
-						return
-					}
-
-					trackEvent('ProjectInstall', {
-						loader: instance.loader,
-						game_version: instance.game_version,
-						id: project.id,
-						project_type: project.project_type,
-						version_id: version.id,
-						title: project.title,
-						source,
-					})
-					callback(version.id, installedProjectIds)
-				} catch (err) {
-					installWaiter.cancel()
-					removeInstallingItems(instanceId, plannedProjectIds)
-					markInstanceContentInstallFailed(instanceId)
-					throw err
-				}
+			if (hints?.chooseVersion) {
+				await showIncompatibilityWarning(
+					instance,
+					project,
+					projectVersions,
+					version,
+					callback,
+					'install',
+					hints.onInstallStart,
+				)
+			} else if (isVersionCompatible(version, project, instance)) {
+				const installedProjectIds = await installWithDependencies(instance.id, project, version)
+				callback(installedProjectIds ? version.id : undefined, installedProjectIds ?? undefined)
 			} else {
 				await showIncompatibilityWarning(instance, project, projectVersions, version, callback)
 			}
@@ -1176,6 +1185,7 @@ export function createContentInstall(opts: {
 
 	return {
 		instances,
+		loaders: LOADER_ORDER,
 		compatibleLoaders,
 		gameVersions,
 		loading,
@@ -1200,7 +1210,7 @@ export function createContentInstall(opts: {
 		},
 		async handleModpackDuplicateCreateAnyway() {
 			if (!pendingModpackInstall) return
-			const { project, version, source, callback, createInstanceCallback } = pendingModpackInstall
+			const { project, version, callback, createInstanceCallback } = pendingModpackInstall
 			pendingModpackInstall = null
 			const job = await install_create_modpack_instance({
 				type: 'fromVersionId',
@@ -1213,12 +1223,6 @@ export function createContentInstall(opts: {
 			if (instanceId) {
 				createInstanceCallback(instanceId)
 			}
-			trackEvent('PackInstall', {
-				id: project.id,
-				version_id: version,
-				title: project.title,
-				source,
-			})
 			callback(version)
 		},
 		handleModpackDuplicateGoToInstance(instanceId: string) {
@@ -1228,6 +1232,7 @@ export function createContentInstall(opts: {
 		setIncompatibilityWarningModal(ref: ModalRef) {
 			incompatibilityWarningModalRef = ref
 		},
+		incompatibilityWarningMode,
 		incompatibilityWarningVersions,
 		incompatibilityWarningCurrentGameVersion,
 		incompatibilityWarningCurrentLoader,

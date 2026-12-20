@@ -11,7 +11,6 @@ import type { CardAction } from '@modrinth/ui'
 import {
 	Admonition,
 	BrowsePageLayout,
-	BrowseSidebar,
 	Button,
 	commonMessages,
 	defineMessages,
@@ -20,17 +19,19 @@ import {
 	formatProjectTypeSentence,
 	getProjectTypeIcon,
 	injectNotificationManager,
-	provideBrowseManager,
 	useVIntl,
 } from '@modrinth/ui'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
+import { instanceDetailQueryOptions } from '@/features/instances/queries'
 import { errorText } from '@/features/plus-curseforge/project-adapter'
+import { provideProviderBrowse } from '@/features/plus-curseforge/provider-browse'
+import ProviderBrowseHeader from '@/features/plus-curseforge/provider-browse-header.vue'
+import ProviderBrowseSidebar from '@/features/plus-curseforge/provider-browse-sidebar.vue'
 import { getInstanceIconUrl } from '@/helpers/instance'
 import { get_categories } from '@/helpers/tags'
-import { instanceDetailQueryOptions } from '@/pages/instance/query-options'
 import { type BreadcrumbDefinition, injectBreadcrumbManager } from '@/shared/breadcrumbs'
 
 import { HORIZON_LOADER } from './horizon'
@@ -349,20 +350,6 @@ function syncBreadcrumbs(): void {
 }
 syncBreadcrumbs()
 
-const installContext = computed(() =>
-	instance.value
-		? {
-				name: instance.value.name,
-				loader: loaderOf(instance.value),
-				gameVersion: instance.value.game_version,
-				iconSrc: getInstanceIconUrl(instance.value.icon_path),
-				backUrl: `/instance/${encodeURIComponent(instance.value.id)}`,
-				backLabel: formatMessage(messages.back),
-				heading: formatMessage(commonMessages.installingContentLabel),
-			}
-		: null,
-)
-
 /** Horizon has resource packs and shaders, and nothing from other sites. */
 const selectableProjectTypes = computed(() => [
 	{
@@ -377,69 +364,59 @@ const selectableProjectTypes = computed(() => [
 	},
 ])
 
-provideBrowseManager({
-	tags: ref({ gameVersions: [], loaders: [], categories: [] }),
+provideProviderBrowse({
 	projectType,
-	query,
-	filters,
-	currentFilters,
-	toggledGroups,
-	overriddenProvidedFilterTypes: ref([]),
+	projectTypes: selectableProjectTypes,
 	providedFilters,
 	lockedFilterMessages: computed(() => ({
 		gameVersion: formatMessage(messages.gameVersionProvidedByInstance),
-		modLoader: '',
-		environment: '',
 		syncButton: formatMessage(messages.syncFilterButton),
 		providedBy: formatMessage(messages.providedByInstance),
 	})),
-	installContext,
-	serverFilterTypes: computed(() => []),
-	serverCurrentFilters: ref([]),
-	serverToggledGroups: ref([]),
-	effectiveSortTypes: computed(() => SORTS),
-	effectiveCurrentSortType: sortType,
-	loading,
-	refreshing,
-	projectHits,
-	serverHits: shallowRef([]),
-	totalHits,
-	pageCount: computed(() => Math.max(1, Math.ceil(totalHits.value / maxResults.value))),
-	maxResults,
-	currentPage,
-	isServerType: computed(() => false),
-	effectiveLayout: computed(() => 'list' as const),
-	deprioritizedTags: computed(() => []),
-	excludeLoaders: computed(() => false),
 	loadFailed: computed(() => loadError.value !== null),
 	noResultsMessage,
-	refreshSearch: load,
-	setPage: async (page: number) => {
-		currentPage.value = page
+	actions: (result: HorizonSearchHit) => getCardActions(result),
+	links: {
+		project: (result: HorizonSearchHit) => result.horizon.page_url,
+		author: (result: HorizonSearchHit) =>
+			`${horizonPacksPath(kind.value, instanceId.value)}&q=${encodeURIComponent(result.horizon.authors[0] ?? '')}`,
 	},
-	clearSearch: () => {
-		query.value = ''
+	view: {
+		query,
+		filterTypes: filters,
+		filters: currentFilters,
+		toggledGroups,
+		sortTypes: computed(() => SORTS),
+		sort: sortType,
+		loading,
+		refreshing,
+		hits: projectHits,
+		totalHits,
+		page: currentPage,
+		pageCount: computed(() => Math.max(1, Math.ceil(totalHits.value / maxResults.value))),
+		maxResults,
+		maxResultsOptions: computed(() => [5, 10, 20, 50]),
+		setPage: async (page: number) => {
+			currentPage.value = page
+		},
+		clearSearch: () => {
+			query.value = ''
+		},
 	},
-	onFilterChange: () => {
-		currentPage.value = 1
-	},
-	linkOverridesAdvancedPrefs: ref(false),
-	applySavedAdvancedPrefs: () => {},
-	getProjectLink: (result: HorizonSearchHit) => result.horizon.page_url,
-	getServerProjectLink: () => '',
-	getAuthorLink: (result: HorizonSearchHit) =>
-		`${horizonPacksPath(kind.value, instanceId.value)}&q=${encodeURIComponent(result.horizon.authors[0] ?? '')}`,
-	selectableProjectTypes,
-	showProjectTypeTabs: computed(() => !!instanceId.value),
-	variant: 'app',
-	getCardActions: (result: HorizonSearchHit) => getCardActions(result),
-	maxResultsOptions: computed(() => [5, 10, 20, 50]),
-} as never)
+})
 </script>
 
 <template>
 	<div class="flex flex-col gap-2 p-6">
-		<BrowsePageLayout>
+		<ProviderBrowseHeader
+			v-if="instance"
+			:instance="instance"
+			:back-label="formatMessage(messages.back)"
+		/>
+		<BrowsePageLayout sidebar-to="#sidebar-teleport-target">
+			<template v-if="pageActive" #sidebar>
+				<ProviderBrowseSidebar :locked-by="instance?.name" />
+			</template>
 			<template #before-tabs>
 				<Admonition
 					v-if="loadError"
@@ -454,8 +431,5 @@ provideBrowseManager({
 				</Admonition>
 			</template>
 		</BrowsePageLayout>
-		<Teleport v-if="pageActive" to="#sidebar-teleport-target">
-			<BrowseSidebar />
-		</Teleport>
 	</div>
 </template>

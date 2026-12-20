@@ -1,5 +1,6 @@
 <!-- eventually extract content from project settings to be a component so it can be shared here. -->
 <script setup lang="ts">
+import { TagsIcon } from '@modrinth/assets'
 import { Checkbox, EmptyState, sortProjectTypes, TagItem } from '@modrinth/ui'
 import { capitalizeString, sortedCategories } from '@modrinth/utils'
 import { computed, ref, useTemplateRef } from 'vue'
@@ -203,16 +204,12 @@ defineExpose({ show })
 	>
 		<EmptyState
 			v-if="!canSelectTags"
-			type="no-documents"
+			:icon="TagsIcon"
 			heading="Upload versions before adding tags"
 			description="Upload a version before selecting project tags."
 		/>
 		<div v-else class="flex flex-col gap-4">
-			<div
-				v-for="group in categoryGroups"
-				:key="group.id"
-				class="rounded-2xl border border-solid border-surface-4 bg-surface-3 p-4"
-			>
+			<div v-for="group in categoryGroups" :key="group.id" class="card-surface p-4 shadow-none">
 				<h3 class="mb-1 mt-0 text-lg font-semibold text-contrast">
 					{{ group.title }}
 				</h3>
@@ -235,7 +232,7 @@ defineExpose({ show })
 				</div>
 			</div>
 
-			<div class="rounded-2xl border border-solid border-surface-4 bg-surface-3 p-4">
+			<div class="card-surface p-4 shadow-none">
 				<div class="mb-1 flex items-center gap-2">
 					<h3 class="m-0 text-lg font-semibold text-contrast">Featured tags</h3>
 					<TagItem> {{ featuredTags.length }}/{{ MAX_FEATURED_TAGS }} </TagItem>

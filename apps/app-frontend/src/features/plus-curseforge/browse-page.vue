@@ -25,16 +25,13 @@ import type { CardAction } from '@modrinth/ui'
 import {
 	Admonition,
 	Avatar,
-	BrowseInstallHeader,
 	BrowsePageLayout,
-	BrowseSidebar,
 	Button,
 	ButtonLink,
 	commonMessages,
 	defineMessages,
 	formatLoaderLabel,
 	IconButton,
-	provideBrowseManager,
 	useVIntl,
 } from '@modrinth/ui'
 import { useQuery } from '@tanstack/vue-query'
@@ -42,7 +39,7 @@ import { useDebounceFn } from '@vueuse/core'
 import { type Component, computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { useInstanceLoader } from '@/features/plus-horizon/instance-loader'
+import { instanceDetailQueryOptions } from '@/features/instances/queries'
 import {
 	hasSyncedFilter,
 	useInstanceFilterSync,
@@ -61,7 +58,6 @@ import {
 	plus_cf_game_versions,
 	plus_cf_search,
 } from '@/helpers/plus'
-import { instanceDetailQueryOptions } from '@/pages/instance/query-options'
 import { type BreadcrumbDefinition, injectBreadcrumbManager } from '@/shared/breadcrumbs'
 
 import { curseforgeCategoryIcon } from './category-icons'
@@ -76,6 +72,9 @@ import {
 	rememberBrowse,
 	rememberedBrowse,
 } from './project-adapter'
+import { provideProviderBrowse } from './provider-browse'
+import ProviderBrowseHeader from './provider-browse-header.vue'
+import ProviderBrowseSidebar from './provider-browse-sidebar.vue'
 import {
 	type CfSearchHit,
 	classesForInstance,
@@ -104,7 +103,6 @@ const CLASS_ICONS: Record<string, Component> = {
 }
 
 const { formatMessage } = useVIntl()
-const loaderOf = useInstanceLoader()
 const route = useRoute()
 const router = useRouter()
 const settingsActions = injectSettingsActions()
@@ -640,20 +638,6 @@ async function install(project: CfProject): Promise<void> {
 	}
 }
 
-const installContext = computed(() =>
-	instance.value
-		? {
-				name: instance.value.name,
-				loader: loaderOf(instance.value),
-				gameVersion: instance.value.game_version,
-				iconSrc: getInstanceIconUrl(instance.value.icon_path),
-				backUrl: `/instance/${encodeURIComponent(instance.value.id)}`,
-				backLabel: formatMessage(messages.backToInstance),
-				heading: formatMessage(commonMessages.installingContentLabel),
-			}
-		: null,
-)
-
 const visibleClasses = computed(() =>
 	instance.value
 		? classesForInstance(classes.value, instance.value, gameVersions.value)
@@ -740,71 +724,57 @@ function getCardActions(result: CfSearchHit): CardAction[] {
 	]
 }
 
-provideBrowseManager({
-	tags: ref({ gameVersions: [], loaders: [], categories: [] }),
+provideProviderBrowse({
 	projectType,
-	query,
-	filters,
-	currentFilters,
-	toggledGroups,
-	overriddenProvidedFilterTypes,
+	projectTypes: selectableProjectTypes,
 	providedFilters,
 	lockedFilterMessages,
 	instanceSync,
-	installContext,
-	serverFilterTypes: computed(() => []),
-	serverCurrentFilters: ref([]),
-	serverToggledGroups: ref([]),
-	effectiveSortTypes: computed(() => sortTypes),
-	effectiveCurrentSortType,
-	loading,
-	refreshing,
-	projectHits,
-	serverHits: shallowRef([]),
-	totalHits,
-	pageCount,
-	maxResults,
-	currentPage,
-	isServerType: computed(() => false),
-	effectiveLayout: computed(() => 'list' as const),
-	deprioritizedTags: computed(() => []),
-	excludeLoaders: computed(() => false),
 	loadFailed: computed(() => loadError.value !== null),
-	refreshSearch: runSearch,
-	setPage: async (page: number) => {
-		currentPage.value = page
-		await runSearch()
+	actions: (result: CfSearchHit) => getCardActions(result),
+	links: {
+		project: (result: CfSearchHit) =>
+			`${projectPath(result.curseforge, instanceId.value)}${instanceId.value ? '&' : '?'}b=${encodeURIComponent(route.fullPath)}`,
+		author: (result: CfSearchHit) => {
+			const author = result.curseforge.authors[0]
+			return author ? authorPath(author, instanceId.value) : undefined
+		},
 	},
-	clearSearch: () => {
-		query.value = ''
+	view: {
+		query,
+		filterTypes: filters,
+		filters: currentFilters,
+		toggledGroups,
+		overriddenProvidedFilterTypes,
+		sortTypes: computed(() => sortTypes),
+		sort: effectiveCurrentSortType,
+		loading,
+		refreshing,
+		hits: projectHits,
+		totalHits,
+		page: currentPage,
+		pageCount,
+		maxResults,
+		maxResultsOptions: computed(() => [5, 10, 20, 50]),
+		setPage: async (page: number) => {
+			currentPage.value = page
+			await runSearch()
+		},
+		clearSearch: () => {
+			query.value = ''
+		},
 	},
-	onFilterChange: () => {},
-	linkOverridesAdvancedPrefs: ref(false),
-	applySavedAdvancedPrefs: () => {},
-	getProjectLink: (result: CfSearchHit) =>
-		`${projectPath(result.curseforge, instanceId.value)}${instanceId.value ? '&' : '?'}b=${encodeURIComponent(route.fullPath)}`,
-	getServerProjectLink: () => '',
-	getAuthorLink: (result: CfSearchHit) => {
-		const author = result.curseforge.authors[0]
-		return author ? authorPath(author, instanceId.value) : undefined
-	},
-	selectableProjectTypes,
-	showProjectTypeTabs: computed(() => selectableProjectTypes.value.length > 0),
-	variant: 'app',
-	getCardActions: (result: CfSearchHit) => getCardActions(result),
-	maxResultsOptions: computed(() => [5, 10, 20, 50]),
-} as never)
+})
 </script>
 
 <template>
 	<div class="flex flex-col gap-2 p-6">
+		<ProviderBrowseHeader
+			v-if="instance"
+			:instance="instance"
+			:back-label="formatMessage(messages.backToInstance)"
+		/>
 		<template v-if="browsingBlocked">
-			<div
-				v-if="installContext"
-				class="-mx-6 -mt-6 mb-4 rounded-tl-[--radius-xl] border-0 border-b border-solid bg-surface-1 px-6 py-4 border-surface-5"
-			>
-				<BrowseInstallHeader />
-			</div>
 			<ProviderSwitch v-if="authorId === null" />
 			<Admonition
 				class="mt-2"
@@ -826,7 +796,10 @@ provideBrowseManager({
 				</template>
 			</Admonition>
 		</template>
-		<BrowsePageLayout v-else>
+		<BrowsePageLayout v-else sidebar-to="#sidebar-teleport-target">
+			<template v-if="pageActive" #sidebar>
+				<ProviderBrowseSidebar :locked-by="instance?.name" />
+			</template>
 			<template #before-tabs>
 				<ProviderSwitch v-if="authorId === null" />
 				<div v-else class="flex flex-wrap items-center gap-4">
@@ -878,8 +851,5 @@ provideBrowseManager({
 				</Admonition>
 			</template>
 		</BrowsePageLayout>
-		<Teleport v-if="pageActive && !browsingBlocked" to="#sidebar-teleport-target">
-			<BrowseSidebar />
-		</Teleport>
 	</div>
 </template>

@@ -1,7 +1,6 @@
 import { onScopeDispose, type Ref, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { trackEvent } from '@/helpers/analytics'
 import { debugStartup } from '@/helpers/startup-debug'
 
 import { useAppLoadingState } from './use-app-loading-state'
@@ -17,6 +16,7 @@ export function useRouteLoading({ stateInitialized, stateFailed }: RouteLoadingO
 	const route = useRoute()
 	const canNavigateBack = ref(false)
 	const canNavigateForward = ref(false)
+	const onboardingPageReady = ref(true)
 	let initialLoadToken: symbol | null = null
 	let routerToken: symbol | null = null
 	let suspenseToken: symbol | null = null
@@ -63,11 +63,6 @@ export function useRouteLoading({ stateInitialized, stateFailed }: RouteLoadingO
 	const removeAfterEach = router.afterEach((to, from, failure) => {
 		debugStartup('Route navigation settled', { to: to.path, failed: !!failure })
 		updateHistoryNavigationState()
-		trackEvent('PageView', {
-			path: to.path,
-			fromPath: from.path,
-			failed: !!failure,
-		})
 		const timer = setTimeout(() => {
 			releaseTimers.delete(timer)
 			debugStartup('Route loading release check', {
@@ -83,6 +78,7 @@ export function useRouteLoading({ stateInitialized, stateFailed }: RouteLoadingO
 	})
 
 	function onSuspensePending() {
+		onboardingPageReady.value = false
 		debugStartup('Route Suspense pending', { route: route.path })
 		suspensePending = true
 		viewportScroll.onRoutePending()
@@ -91,6 +87,7 @@ export function useRouteLoading({ stateInitialized, stateFailed }: RouteLoadingO
 	}
 
 	function onSuspenseResolve() {
+		onboardingPageReady.value = true
 		debugStartup('Route Suspense resolved', { route: route.path })
 		viewportScroll.onRouteResolved()
 		if (suspenseToken) {
@@ -120,5 +117,12 @@ export function useRouteLoading({ stateInitialized, stateFailed }: RouteLoadingO
 		}
 	})
 
-	return { loading, canNavigateBack, canNavigateForward, onSuspensePending, onSuspenseResolve }
+	return {
+		loading,
+		canNavigateBack,
+		canNavigateForward,
+		onboardingPageReady,
+		onSuspensePending,
+		onSuspenseResolve,
+	}
 }

@@ -1,11 +1,11 @@
 <script setup>
 import {
 	CheckIcon,
-	CopyIcon,
 	DropdownIcon,
 	FolderOpenIcon,
 	HammerIcon,
 	LogInIcon,
+	TextSearchIcon,
 	UpdatedIcon,
 	WrenchIcon,
 	XIcon,
@@ -14,8 +14,8 @@ import {
 	Button,
 	Collapsible,
 	defineMessages,
-	IconButton,
 	injectNotificationManager,
+	MarkdownBody,
 	useVIntl,
 } from '@modrinth/ui'
 import { computed, ref } from 'vue'
@@ -23,16 +23,26 @@ import { computed, ref } from 'vue'
 import ModalWrapper from '@/components/ui/modal/ModalWrapper.vue'
 import { handleSevereError } from '@/composables/use-error.js'
 import { redactForStream } from '@/features/plus-privacy/use-privacy'
-import { trackEvent } from '@/helpers/analytics'
 import { login as login_flow, set_default_user } from '@/helpers/auth.js'
 import { install_existing_instance } from '@/helpers/install'
 import { cancel_directory_change } from '@/helpers/settings.ts'
 import { showAppDbBackupsFolder } from '@/helpers/utils.js'
+import { openExternalUrl } from '@/platform/external-links'
+import { useCopyAsPaste } from '@/shared/composables/use-copy-as-paste'
 
 const { handleError } = injectNotificationManager()
+const copyAsPaste = useCopyAsPaste()
 const { formatMessage } = useVIntl()
 
 const messages = defineMessages({
+	inspectDebugInfo: {
+		id: 'app.error.inspect-debug-info',
+		defaultMessage: 'Inspect debug info',
+	},
+	copiedDebugInfo: {
+		id: 'app.error.copied-debug-info',
+		defaultMessage: 'Copied',
+	},
 	openBackupsFolder: {
 		id: 'app.error.state-init.open-backups-folder',
 		defaultMessage: 'Open backups folder',
@@ -108,7 +118,6 @@ async function loginMinecraft() {
 			await set_default_user(loggedIn.profile.id).catch(handleError)
 		}
 
-		await trackEvent('AccountLogIn', { source: 'ErrorModal' })
 		loadingMinecraft.value = false
 		errorModal.value.hide()
 	} catch (err) {
@@ -160,9 +169,16 @@ const debugInfo = computed(() => {
 })
 
 const copied = ref(false)
+const copying = ref(false)
 
-async function copyToClipboard(text) {
-	await navigator.clipboard.writeText(text)
+async function inspectDebugInfo(text) {
+	copying.value = true
+	try {
+		const url = await copyAsPaste(text)
+		if (url) await openExternalUrl(url)
+	} finally {
+		copying.value = false
+	}
 	copied.value = true
 	setTimeout(() => {
 		copied.value = false
@@ -173,7 +189,7 @@ async function copyToClipboard(text) {
 <template>
 	<ModalWrapper ref="errorModal" :header="title" :closable="closable">
 		<div class="modal-body max-w-[550px]">
-			<div class="markdown-body">
+			<MarkdownBody>
 				<template v-if="errorType === 'minecraft_auth'">
 					<template v-if="metadata.network">
 						<h3>Network issues</h3>
@@ -210,9 +226,14 @@ async function copyToClipboard(text) {
 							different Microsoft account.
 						</p>
 						<div class="cta-button">
-							<button class="btn btn-primary" :disabled="loadingMinecraft" @click="loginMinecraft">
+							<Button
+								type="colored"
+								color="brand"
+								:disabled="loadingMinecraft"
+								@click="loginMinecraft"
+							>
 								<LogInIcon /> Try another account
-							</button>
+							</Button>
 						</div>
 						<h3>Using PC Game Pass, coming from Bedrock, or just bought the game?</h3>
 						<p>
@@ -222,9 +243,14 @@ async function copyToClipboard(text) {
 						</p>
 					</template>
 					<div class="cta-button">
-						<button class="btn btn-primary" :disabled="loadingMinecraft" @click="loginMinecraft">
+						<Button
+							type="colored"
+							color="brand"
+							:disabled="loadingMinecraft"
+							@click="loginMinecraft"
+						>
 							<LogInIcon /> Try signing in again
-						</button>
+						</Button>
 					</div>
 				</template>
 				<template v-if="errorType === 'directory_move'">
@@ -250,12 +276,10 @@ async function copyToClipboard(text) {
 					</template>
 
 					<div class="cta-button">
-						<button class="btn" @click="retryDirectoryChange">
-							<UpdatedIcon /> Retry directory change
-						</button>
-						<button class="btn btn-danger" @click="cancelDirectoryChange">
+						<Button @click="retryDirectoryChange"> <UpdatedIcon /> Retry directory change </Button>
+						<Button type="colored" color="red" @click="cancelDirectoryChange">
 							<XIcon /> Cancel directory change
-						</button>
+						</Button>
 					</div>
 				</template>
 				<template v-else-if="errorType === 'state_init'">
@@ -273,9 +297,9 @@ async function copyToClipboard(text) {
 					<p>Pawrinth failed to find the loader version for this instance.</p>
 					<p>To resolve this, you need to repair the instance. Click the button below to do so.</p>
 					<div class="cta-button">
-						<button class="btn btn-primary" :disabled="loadingRepair" @click="repairInstance">
+						<Button type="colored" color="brand" :disabled="loadingRepair" @click="repairInstance">
 							<HammerIcon /> Repair instance
-						</button>
+						</Button>
 					</div>
 				</template>
 				<template v-else>
@@ -285,7 +309,7 @@ async function copyToClipboard(text) {
 					<div class="w-full h-[1px] bg-surface-5 mb-3"></div>
 					<p>If you report this problem, please include the following debug information:</p>
 				</template>
-			</div>
+			</MarkdownBody>
 			<div class="flex items-center gap-2">
 				<a
 					v-if="signInHelp"
@@ -317,26 +341,32 @@ async function copyToClipboard(text) {
 						</button>
 						<Collapsible :collapsed="errorCollapsed">
 							<div
-								class="p-3 bg-surface-2 rounded-2xl text-xs grid grid-cols-[1fr_auto] max-w-full items-start"
+								class="card-surface border-0 shadow-none p-3 bg-surface-2 text-xs flex flex-col gap-3 max-w-full"
 							>
 								<div
 									class="m-0 p-0 rounded-none bg-transparent text-sm font-mono break-words overflow-auto"
 								>
 									{{ debugInfo }}
-									<button class="btn" @click="openDbBackupsFolder">
+								</div>
+								<div class="flex items-center gap-2">
+									<Button
+										type="outlined"
+										size="xs"
+										class="w-fit"
+										:disabled="copied || copying"
+										@click="inspectDebugInfo(debugInfo)"
+									>
+										<CheckIcon v-if="copied" />
+										<TextSearchIcon v-else />
+										{{
+											formatMessage(copied ? messages.copiedDebugInfo : messages.inspectDebugInfo)
+										}}
+									</Button>
+									<Button type="outlined" size="xs" class="w-fit" @click="openDbBackupsFolder">
 										<FolderOpenIcon aria-hidden="true" />
 										{{ formatMessage(messages.openBackupsFolder) }}
-									</button>
+									</Button>
 								</div>
-								<IconButton
-									v-tooltip="'Copy debug info'"
-									:label="'Copy debug info'"
-									:disabled="copied"
-									@click="copyToClipboard(debugInfo)"
-								>
-									<template v-if="copied"> <CheckIcon class="text-green" /> </template>
-									<template v-else> <CopyIcon /> </template>
-								</IconButton>
 							</div>
 						</Collapsible>
 					</div>
@@ -357,7 +387,7 @@ async function copyToClipboard(text) {
 }
 </style>
 
-<style scoped lang="scss">
+<style scoped>
 .cta-button {
 	display: flex;
 	align-items: center;

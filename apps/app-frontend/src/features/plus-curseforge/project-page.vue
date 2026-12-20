@@ -2,7 +2,6 @@
 import { CheckIcon, DownloadIcon, ExternalIcon, KeyIcon, SpinnerIcon } from '@modrinth/assets'
 import {
 	Admonition,
-	BrowseInstallHeader,
 	Button,
 	ButtonLink,
 	Card,
@@ -28,9 +27,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { SwapIcon } from '@/assets/icons/index.js'
-import { useInstanceLoader } from '@/features/plus-horizon/instance-loader'
+import { instanceDetailQueryOptions } from '@/features/instances/queries'
 import { injectSettingsActions } from '@/features/settings/settings-actions'
-import { getInstanceIconUrl } from '@/helpers/instance'
 import {
 	type CfCategory,
 	type CfDataMode,
@@ -47,7 +45,6 @@ import {
 	plus_cf_project,
 } from '@/helpers/plus'
 import { get_game_versions, get_loaders } from '@/helpers/tags'
-import { instanceDetailQueryOptions } from '@/pages/instance/query-options'
 import Gallery from '@/pages/project/Gallery.vue'
 import { useBreadcrumb } from '@/shared/breadcrumbs'
 
@@ -62,6 +59,7 @@ import {
 	toProjectView,
 	toVersionView,
 } from './project-adapter'
+import ProviderBrowseHeader from './provider-browse-header.vue'
 import { classInfo, LOADER_TYPE_IDS } from './provider-mapping'
 import { switchCurseforgeFile } from './website-downloads'
 
@@ -70,7 +68,6 @@ const router = useRouter()
 const settingsActions = injectSettingsActions()
 const { handleError } = injectNotificationManager()
 const { formatMessage } = useVIntl()
-const loaderOf = useInstanceLoader()
 
 const messages = defineMessages({
 	provider: { id: 'plus.curseforge.provider', defaultMessage: 'CurseForge' },
@@ -257,19 +254,6 @@ const tabLinks = computed(() => {
 		},
 	]
 })
-const installContext = computed(() =>
-	instance.value
-		? {
-				name: instance.value.name,
-				loader: loaderOf(instance.value),
-				gameVersion: instance.value.game_version,
-				iconSrc: getInstanceIconUrl(instance.value.icon_path),
-				backUrl: backUrl.value,
-				backLabel: formatMessage(messages.backToBrowse),
-				heading: formatMessage(commonMessages.installingContentLabel),
-			}
-		: null,
-)
 const plannedTarget = computed(() => {
 	if (!instance.value) return ''
 	const needsLoader = classInfo(classSlug.value).projectType === 'mod'
@@ -469,12 +453,12 @@ async function openChangelog(file: CfFile): Promise<void> {
 
 <template>
 	<div class="flex flex-col gap-4 p-6">
-		<div
-			v-if="installContext"
-			class="sticky top-0 z-20 -mx-6 -mt-6 rounded-tl-[--radius-xl] border-0 border-b border-solid bg-surface-1 px-3 py-4 border-surface-5"
-		>
-			<BrowseInstallHeader :install-context="installContext" />
-		</div>
+		<ProviderBrowseHeader
+			v-if="instance"
+			:instance="instance"
+			:back-label="formatMessage(messages.backToBrowse)"
+			:back-to="backUrl"
+		/>
 
 		<Admonition
 			v-if="blocked"
@@ -673,7 +657,7 @@ async function openChangelog(file: CfFile): Promise<void> {
 	</div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 :global(.project-sidebar-section) {
 	padding: 1rem;
 	border-bottom: 1px solid var(--brand-gradient-border);

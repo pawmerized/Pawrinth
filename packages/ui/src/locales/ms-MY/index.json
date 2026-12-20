@@ -38,9 +38,6 @@
   "billing.resubscribe-modal.resubscribe": {
     "defaultMessage": "Langgan semula"
   },
-  "billing.resubscribe-modal.title": {
-    "defaultMessage": "Langgan semula ke Pelayan"
-  },
   "browse.filter-results": {
     "defaultMessage": "Tapis hasil..."
   },
@@ -70,9 +67,6 @@
   },
   "browse.selected-projects-leave-modal.header": {
     "defaultMessage": "Projek yang dipilih belum dipasang lagi"
-  },
-  "browse.view-prefix": {
-    "defaultMessage": "Lihat:"
   },
   "button.accept": {
     "defaultMessage": "Terima"
@@ -175,9 +169,6 @@
   },
   "button.refresh": {
     "defaultMessage": "Segar Semula"
-  },
-  "button.reinstall-modpack": {
-    "defaultMessage": "Pasang semula pek mod"
   },
   "button.remove-image": {
     "defaultMessage": "Alih keluar gambar"
@@ -344,18 +335,6 @@
   "content.diff-modal.updated-count": {
     "defaultMessage": "{count} dikemas kini"
   },
-  "content.filter.disabled": {
-    "defaultMessage": "Dinyahdayakan"
-  },
-  "content.filter.enabled": {
-    "defaultMessage": "Didayakan"
-  },
-  "content.filter.updates": {
-    "defaultMessage": "Kemas kini"
-  },
-  "content.filter.warnings": {
-    "defaultMessage": "Amaran"
-  },
   "content.inline-backup.backing-up": {
     "defaultMessage": "Sedang mencipta sandaran..."
   },
@@ -389,17 +368,8 @@
   "content.page-layout.additional-content": {
     "defaultMessage": "Kandungan tambahan"
   },
-  "content.page-layout.browse-content": {
-    "defaultMessage": "Layari kandungan"
-  },
   "content.page-layout.busy-description": {
     "defaultMessage": "Sila tunggu sehingga operasi selesai sebelum menyunting kandungan."
-  },
-  "content.page-layout.empty.hint": {
-    "defaultMessage": "Layari atau muat naik {contentType} untuk bermula"
-  },
-  "content.page-layout.empty.modpack-hint": {
-    "defaultMessage": "Tambahkan kandungan tambahan di atas pek mod ini"
   },
   "content.page-layout.empty.no-content-installed": {
     "defaultMessage": "Tiada kandungan dipasang"
@@ -410,44 +380,14 @@
   "content.page-layout.failed-to-load": {
     "defaultMessage": "Gagal memuat kandungan"
   },
-  "content.page-layout.loading": {
-    "defaultMessage": "Sedang memuat kandungan..."
-  },
   "content.page-layout.no-content-found": {
     "defaultMessage": "Tiada kandungan dijumpai."
   },
   "content.page-layout.please-wait": {
     "defaultMessage": "Sila tunggu"
   },
-  "content.page-layout.share.file-names": {
-    "defaultMessage": "Nama fail"
-  },
-  "content.page-layout.share.label": {
-    "defaultMessage": "Kongsi"
-  },
-  "content.page-layout.share.markdown-links": {
-    "defaultMessage": "Pautan Markdown"
-  },
-  "content.page-layout.share.project-links": {
-    "defaultMessage": "Pautan projek"
-  },
-  "content.page-layout.share.project-names": {
-    "defaultMessage": "Nama projek"
-  },
-  "content.page-layout.sort.date-added-newest": {
-    "defaultMessage": "Paling baharu dahulu"
-  },
-  "content.page-layout.sort.date-added-oldest": {
-    "defaultMessage": "Paling lama dahulu"
-  },
-  "content.page-layout.sort.label": {
-    "defaultMessage": "Isih mengikut {mode}"
-  },
   "content.page-layout.update-all": {
     "defaultMessage": "Kemas kini semua"
-  },
-  "content.page-layout.upload-files": {
-    "defaultMessage": "Muat naik fail"
   },
   "content.selection-bar.all-already-disabled": {
     "defaultMessage": "Semua kandungan yang dipilih sudah pun dinyahdayakan"
@@ -515,9 +455,6 @@
   "creation-flow.modal.custom-setup.game-version.placeholder": {
     "defaultMessage": "Pilih versi permainan"
   },
-  "creation-flow.modal.custom-setup.game-version.search-placeholder": {
-    "defaultMessage": "Cari versi permainan..."
-  },
   "creation-flow.modal.custom-setup.loader-version-type.latest": {
     "defaultMessage": "Terkini"
   },
@@ -544,9 +481,6 @@
   },
   "creation-flow.modal.custom-setup.name.placeholder": {
     "defaultMessage": "Masukkan nama pemasangan"
-  },
-  "creation-flow.modal.custom-setup.options.no-versions-available": {
-    "defaultMessage": "Tiada versi tersedia"
   },
   "creation-flow.modal.final-config.additional-settings.title": {
     "defaultMessage": "Tetapan tambahan"
@@ -668,9 +602,6 @@
   "creation-flow.modal.import-instance.search.placeholder": {
     "defaultMessage": "Cari nama pemasangan"
   },
-  "creation-flow.modal.import-instance.selection.clear-all": {
-    "defaultMessage": "Kosongkan semua"
-  },
   "creation-flow.modal.modpack.action.browse": {
     "defaultMessage": "Layari pek mod"
   },
@@ -679,9 +610,6 @@
   },
   "creation-flow.modal.modpack.known-modpack.prompt": {
     "defaultMessage": "Sudah tahu pek mod yang ingin anda pasang?"
-  },
-  "creation-flow.modal.modpack.search.no-results": {
-    "defaultMessage": "Tiada hasil dijumpai"
   },
   "creation-flow.modal.modpack.search.placeholder": {
     "defaultMessage": "Cari pek mod"
@@ -947,9 +875,6 @@
   "files.layout.extraction-started-title": {
     "defaultMessage": "Pengekstrakan dimulakan"
   },
-  "files.layout.selected-count": {
-    "defaultMessage": "{count} dipilih"
-  },
   "files.layout.unsaved-changes": {
     "defaultMessage": "Anda mempunyai perubahan yang belum disimpan."
   },
@@ -971,9 +896,6 @@
   "files.navbar.breadcrumb-navigation": {
     "defaultMessage": "Navigasi laluan"
   },
-  "files.navbar.create-new": {
-    "defaultMessage": "Cipta baharu..."
-  },
   "files.navbar.file-navigation": {
     "defaultMessage": "Navigasi fail"
   },
@@ -982,9 +904,6 @@
   },
   "files.navbar.home": {
     "defaultMessage": "Laman utama"
-  },
-  "files.navbar.install-curseforge-pack": {
-    "defaultMessage": "Pasang pek CurseForge"
   },
   "files.navbar.new-file": {
     "defaultMessage": "Fail baharu"
@@ -997,12 +916,6 @@
   },
   "files.navbar.share-to-mclogs": {
     "defaultMessage": "Kongsi ke mclo.gs"
-  },
-  "files.navbar.upload-file": {
-    "defaultMessage": "Muat naik fail"
-  },
-  "files.navbar.upload-from-zip": {
-    "defaultMessage": "Muat naik daripada fail .zip"
   },
   "files.navbar.upload-from-zip-url": {
     "defaultMessage": "Muat naik daripada URL .zip"
@@ -1030,9 +943,6 @@
   },
   "files.rename-modal.new-name-label": {
     "defaultMessage": "Nama baharu"
-  },
-  "files.row.item-count": {
-    "defaultMessage": "{count, plural, other {# item}}"
   },
   "files.table-header.created": {
     "defaultMessage": "Dicipta"
@@ -1097,24 +1007,6 @@
   "files.validation.name-required": {
     "defaultMessage": "Nama diperlukan."
   },
-  "files.zip-url-modal.backup-name": {
-    "defaultMessage": "Pemasangan pek mod CurseForge"
-  },
-  "files.zip-url-modal.cf-header": {
-    "defaultMessage": "Pasang pek mod CurseForge"
-  },
-  "files.zip-url-modal.cf-not-found-text": {
-    "defaultMessage": "Tidak dapat menemui pek mod CurseForge pada URL tersebut."
-  },
-  "files.zip-url-modal.cf-not-found-title": {
-    "defaultMessage": "Pek mod CurseForge tidak ditemui"
-  },
-  "files.zip-url-modal.enter-link": {
-    "defaultMessage": "Masukkan pautan"
-  },
-  "files.zip-url-modal.error-cf-url": {
-    "defaultMessage": "URL mestilah URL versi pek mod CurseForge."
-  },
   "files.zip-url-modal.error-url-invalid": {
     "defaultMessage": "URL mestilah sah."
   },
@@ -1126,24 +1018,6 @@
   },
   "files.zip-url-modal.install-failed-title": {
     "defaultMessage": "Pemasangan gagal"
-  },
-  "files.zip-url-modal.step-copy-description": {
-    "defaultMessage": "Salin URL laman versi dan tampalkannya di bawah."
-  },
-  "files.zip-url-modal.step-copy-title": {
-    "defaultMessage": "Salin URL"
-  },
-  "files.zip-url-modal.step-find-description": {
-    "defaultMessage": "Layari CurseForge dan cari pek mod yang anda inginkan."
-  },
-  "files.zip-url-modal.step-find-title": {
-    "defaultMessage": "Cari pek mod"
-  },
-  "files.zip-url-modal.step-select-description": {
-    "defaultMessage": "Pergi ke tab \"Fail\" dan pilih versi untuk dipasang."
-  },
-  "files.zip-url-modal.step-select-title": {
-    "defaultMessage": "Pilih versi"
   },
   "files.zip-url-modal.unknown-error": {
     "defaultMessage": "Sebuah ralat yang tidak diketahui telah berlaku"
@@ -1277,12 +1151,6 @@
   "hosting.content.failed-to-bulk-delete": {
     "defaultMessage": "Gagal memadamkan kandungan"
   },
-  "hosting.content.failed-to-bulk-disable": {
-    "defaultMessage": "Gagal menyahdayakan kandungan"
-  },
-  "hosting.content.failed-to-bulk-enable": {
-    "defaultMessage": "Gagal mendayakan kandungan"
-  },
   "hosting.content.failed-to-bulk-update": {
     "defaultMessage": "Gagal mengemas kini kandungan"
   },
@@ -1292,14 +1160,8 @@
   "hosting.content.failed-to-load-modpack-content": {
     "defaultMessage": "Gagal memuat kandungan pek mod"
   },
-  "hosting.content.failed-to-load-versions": {
-    "defaultMessage": "Gagal memuat versi"
-  },
   "hosting.content.failed-to-remove": {
     "defaultMessage": "Gagal mengalih keluar kandungan"
-  },
-  "hosting.content.failed-to-toggle": {
-    "defaultMessage": "Gagal menogol {name}"
   },
   "hosting.content.failed-to-unlink": {
     "defaultMessage": "Gagal menyahpaut pek mod"
@@ -1312,9 +1174,6 @@
   },
   "hosting.loader.failed-to-change-version": {
     "defaultMessage": "Gagal menukar versi pek mod"
-  },
-  "hosting.loader.failed-to-load-versions": {
-    "defaultMessage": "Gagal memuat versi"
   },
   "hosting.loader.failed-to-reinstall": {
     "defaultMessage": "Gagal memasang semula pek mod"
@@ -1342,9 +1201,6 @@
   },
   "hosting.loader.reset-server": {
     "defaultMessage": "Tetap semula pelayan"
-  },
-  "hosting.loader.reset-server-description": {
-    "defaultMessage": "Mengalih keluar semua data pada pelayan anda, termasuk dunia, mod dan fail konfigurasi anda. Sandaran akan kekal dan boleh dipulihkan."
   },
   "hosting.loader.reset-to-onboarding-button": {
     "defaultMessage": "Tetap semula ke proses penetapan awal"
@@ -1472,12 +1328,6 @@
   "installation-settings.platform-lock-tooltip": {
     "defaultMessage": "Anda perlu menetap semula pelayan anda untuk menukar pemuat."
   },
-  "installation-settings.reinstall-modpack.description": {
-    "defaultMessage": "Pemasangan semula pek mod akan menetapkan semula kandungan {type} kepada keadaan asalnya yang akan mengalih keluar sebarang mod atau kandungan yang telah anda tambahkan."
-  },
-  "installation-settings.reinstall-modpack.title": {
-    "defaultMessage": "Pasang semula pek mod"
-  },
   "installation-settings.reinstalling-modpack": {
     "defaultMessage": "Sedang memasang semula pek mod"
   },
@@ -1498,9 +1348,6 @@
   },
   "installation-settings.saving": {
     "defaultMessage": "Sedang menyimpan..."
-  },
-  "installation-settings.search-game-version": {
-    "defaultMessage": "Cari versi permainan..."
   },
   "installation-settings.type.instance": {
     "defaultMessage": "pemasangan"
@@ -1684,15 +1531,6 @@
   },
   "label.changes-saved": {
     "defaultMessage": "Perubahan disimpan"
-  },
-  "label.client-depends-warning": {
-    "defaultMessage": "Mod ini bergantung pada mod bahagian pelanggan dan mungkin menyebabkan masalah semasa memulakan pelayan anda"
-  },
-  "label.client-only-warning": {
-    "defaultMessage": "Ini adalah sebuah mod bahagian pelanggan dan mungkin menyebabkan masalah semasa memulakan pelayan anda"
-  },
-  "label.client-retained-warning": {
-    "defaultMessage": "Ini ialah mod bahagian pelanggan yang dipasang sebagai kebergantungan dan mungkin menyebabkan masalah semasa memulakan pelayan anda"
   },
   "label.collections": {
     "defaultMessage": "Koleksi"
@@ -2056,9 +1894,6 @@
   },
   "markdown-editor.link-modal.url-field.placeholder": {
     "defaultMessage": "Masukkan URL pautan..."
-  },
-  "markdown-editor.max-length.label": {
-    "defaultMessage": "Panjang maksimum:"
   },
   "markdown-editor.max-length.unlimited": {
     "defaultMessage": "Tidak terhad"
@@ -3122,12 +2957,6 @@
   "search.filter_type.game_version.all_versions": {
     "defaultMessage": "Tunjukkan semua versi"
   },
-  "search.filter_type.license": {
-    "defaultMessage": "Lesen"
-  },
-  "search.filter_type.license.open_source": {
-    "defaultMessage": "Sumber terbuka"
-  },
   "search.filter_type.mod_loader": {
     "defaultMessage": "Pemuat"
   },
@@ -3317,9 +3146,6 @@
   "servers.access-page.activity-log-filter.action.user-removed": {
     "defaultMessage": "Pembatalan akses"
   },
-  "servers.access-page.activity-log-filter.add": {
-    "defaultMessage": "Tambah tapisan"
-  },
   "servers.access-page.activity-log-filter.clear": {
     "defaultMessage": "Kosongkan tapisan"
   },
@@ -3346,12 +3172,6 @@
   },
   "servers.access-page.notification.invite-sent.title": {
     "defaultMessage": "Jemputan dihantar"
-  },
-  "servers.access-page.role-filter.all": {
-    "defaultMessage": "Semua"
-  },
-  "servers.access-page.role-filter.selected": {
-    "defaultMessage": "Peranan: {role}"
   },
   "servers.access-page.role.editor": {
     "defaultMessage": "Penyunting"
@@ -3773,9 +3593,6 @@
   "servers.grant-access-modal.suggestion-avatar-alt": {
     "defaultMessage": "Avatar {username}"
   },
-  "servers.grant-access-modal.target.searching": {
-    "defaultMessage": "Sedang mencari..."
-  },
   "servers.installing-banner.error.header": {
     "defaultMessage": "Pemasangan gagal"
   },
@@ -3908,9 +3725,6 @@
   "servers.manage.new-server-button": {
     "defaultMessage": "Pelayan baharu"
   },
-  "servers.manage.no-servers-found": {
-    "defaultMessage": "Tiada pelayan dijumpai."
-  },
   "servers.manage.purchase-unavailable.text": {
     "defaultMessage": "Maklumat pembayaran masih sedang dimuatkan. Laman pembayaran akan dibuka sebaik sahaja ia bersedia."
   },
@@ -3943,18 +3757,6 @@
   },
   "servers.manage.servers-title": {
     "defaultMessage": "Modrinth Hosting"
-  },
-  "servers.manage.settings-hint.description": {
-    "defaultMessage": "Mereka kini boleh ditemui di sini!"
-  },
-  "servers.manage.settings-hint.dismiss": {
-    "defaultMessage": "Jangan tunjukkan lagi"
-  },
-  "servers.manage.settings-hint.title": {
-    "defaultMessage": "Tetapan pelayan anda telah dipindahkan"
-  },
-  "servers.manage.your-servers-title": {
-    "defaultMessage": "Pelayan anda"
   },
   "servers.medal-listing.countdown.remaining": {
     "defaultMessage": "Tinggal <days-count>{days}</days-count> {days, plural, other {hari}} <hours-count>{hours}</hours-count> {hours, plural, other {jam}} <minutes-count>{minutes}</minutes-count> {minutes, plural, other {minit}} <seconds-count>{seconds}</seconds-count> {seconds, plural, other {saat}}..."
@@ -4076,38 +3878,17 @@
   "servers.purchase.step.review.title": {
     "defaultMessage": "Semak"
   },
-  "servers.region.australia": {
-    "defaultMessage": "Australia"
-  },
-  "servers.region.central-europe": {
-    "defaultMessage": "Eropah Tengah"
-  },
   "servers.region.custom.prompt": {
     "defaultMessage": "Berapa banyak RAM yang anda mahu pelayan anda ada?"
   },
   "servers.region.custom.prompt-ram-only": {
     "defaultMessage": "RAM"
   },
-  "servers.region.north-america-central": {
-    "defaultMessage": "Amerika Utara Tengah"
-  },
-  "servers.region.north-america-east": {
-    "defaultMessage": "Amerika Utara Timur"
-  },
-  "servers.region.north-america-west": {
-    "defaultMessage": "Amerika Utara Barat"
-  },
   "servers.region.prompt": {
     "defaultMessage": "Di manakah anda mahu pelayan anda ditempatkan?"
   },
   "servers.region.region-unsupported": {
     "defaultMessage": "Rantau tidak disenaraikan? <link>Beritahu kami di mana anda ingin melihat Modrinth Hosting tersedia!</link>"
-  },
-  "servers.region.southeast-asia": {
-    "defaultMessage": "Asia Tenggara"
-  },
-  "servers.region.western-europe": {
-    "defaultMessage": "Eropah Barat"
   },
   "servers.remove-access-modal.cancel-warning-body": {
     "defaultMessage": "Jika anda membatalkan jemputan ini, {username} memerlukan jemputan baharu sebelum mereka boleh menyertai pelayan ini."
@@ -4124,12 +3905,6 @@
   "servers.remove-access-modal.warning-body": {
     "defaultMessage": "Jika anda membatalkan akses pengguna ke pelayan anda, anda perlu menjemput semula mereka untuk memulihkan akses."
   },
-  "servers.setup.onboarding.installation-failed.title": {
-    "defaultMessage": "Pemasangan gagal"
-  },
-  "servers.setup.onboarding.modpack-upload-failed.title": {
-    "defaultMessage": "Pemuatnaikan pek mod gagal"
-  },
   "servers.setup.onboarding.setup-server.button": {
     "defaultMessage": "Sediakan pelayan"
   },
@@ -4144,9 +3919,6 @@
   },
   "servers.setup.onboarding.step.configure-world.title": {
     "defaultMessage": "Konfigurasikan dunia anda"
-  },
-  "servers.setup.onboarding.step.invite-friends.description": {
-    "defaultMessage": "Kongsikan pelayan anda dengan rakan-rakan anda dengan menyalin alamat dan memberitahu mereka mod yang mereka perlukan untuk sertai."
   },
   "servers.setup.onboarding.step.invite-friends.title": {
     "defaultMessage": "Jemput rakan anda"

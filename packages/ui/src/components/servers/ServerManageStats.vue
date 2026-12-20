@@ -17,16 +17,28 @@
 		>
 			<template v-if="metric.showGraph" #background>
 				<div class="chart-space absolute bottom-0 left-0 right-0">
-					<VueApexCharts
-						v-if="isClient && !loading && metric.chartOptions"
-						type="area"
-						height="142"
-						:options="metric.chartOptions"
-						:series="metric.series!"
+					<ServerStatsSparkline
+						v-if="isClient && !loading && metric.graph"
+						:data="metric.graph.data"
+						:max="metric.graph.max"
+						:warning="metric.graph.warning"
 						class="chart"
 						:class="chartsReady.has(index) ? 'opacity-100' : 'opacity-0'"
+						@ready="onChartReady(index)"
 					/>
 				</div>
+			</template>
+			<template v-if="'compactValue' in metric" #value>
+				<span class="flex flex-wrap items-baseline gap-x-1">
+					<span class="whitespace-nowrap @[220px]:hidden">{{ metric.compactValue }}</span>
+					<span class="hidden whitespace-nowrap @[220px]:inline">{{ metric.value }}</span>
+					<span
+						v-if="metric.secondary"
+						class="whitespace-nowrap text-sm font-normal text-secondary"
+					>
+						{{ metric.secondary }}
+					</span>
+				</span>
 			</template>
 		</ServerStatCard>
 	</div>
@@ -34,19 +46,17 @@
 
 <script setup lang="ts">
 import { CpuIcon, DatabaseIcon, FolderOpenIcon } from '@modrinth/assets'
-import { useStorage } from '@vueuse/core'
 import { computed, defineAsyncComponent, onMounted, ref, shallowRef, watch } from 'vue'
 
 import { useFormatBytes } from '#ui/composables'
+import { useServerPreferences } from '#ui/composables/server-preferences'
 import { injectModrinthServerContext, injectPageContext } from '#ui/providers'
 import type { ServerStats } from '#ui/providers/server-context'
 
 import ServerStatCard from './ServerStatCard.vue'
 
-const VueApexCharts = defineAsyncComponent(() => import('vue3-apexcharts'))
+const ServerStatsSparkline = defineAsyncComponent(() => import('./ServerStatsSparkline.vue'))
 
-// apexcharts touches `window` at module load time, so we must not let SSR
-// resolve the async component. Render only after mount on the client.
 const isClient = ref(false)
 onMounted(() => {
 	isClient.value = true
@@ -71,9 +81,7 @@ const props = withDefaults(
 const formatBytes = useFormatBytes()
 
 const chartsReady = ref(new Set<number>())
-const userPreferences = useStorage(`pyro-server-${serverId || 'unknown'}-preferences`, {
-	ramAsNumber: false,
-})
+const userPreferences = useServerPreferences(serverId || 'unknown')
 const isRamAsBytesForcedByFeatureFlag = computed(
 	() => featureFlags?.serverRamAsBytesAlwaysOn?.value ?? false,
 )
@@ -113,58 +121,32 @@ const ramPercent = computed(
 const cpuWarning = computed(() => cpuPercent.value >= 90)
 const ramWarning = computed(() => ramPercent.value >= 90)
 
-const cpuDataMax = 104
-const ramDataMax = 104
+const GRAPH_MAX = 104
 
 const onChartReady = (index: number) => {
 	chartsReady.value.add(index)
 }
 
-const buildChartOptions = (warning: boolean, index: number, dataMax: number) => ({
-	chart: {
-		type: 'area' as const,
-		animations: { enabled: false },
-		sparkline: { enabled: true },
-		toolbar: { show: false },
-		padding: { left: -10, right: -10, top: 0, bottom: 0 },
-		events: {
-			mounted: () => onChartReady(index),
-			updated: () => onChartReady(index),
-		},
-	},
-	stroke: { curve: 'smooth' as const, width: 3 },
-	fill: {
-		type: 'gradient' as const,
-		gradient: { shadeIntensity: 1, opacityFrom: 0.25, opacityTo: 0.05, stops: [0, 100] },
-	},
-	tooltip: { enabled: false },
-	grid: { show: false },
-	xaxis: {
-		labels: { show: false },
-		axisBorder: { show: false },
-		type: 'numeric' as const,
-		tickAmount: GRAPH_SIZE,
-	},
-	yaxis: { show: false, min: 0, max: dataMax, forceNiceScale: false },
-	colors: [warning ? 'var(--color-orange)' : 'var(--color-brand)'],
-	dataLabels: { enabled: false },
-})
-
-const cpuChartOptions = computed(() => buildChartOptions(cpuWarning.value, 0, cpuDataMax))
-const ramChartOptions = computed(() => buildChartOptions(ramWarning.value, 1, ramDataMax))
-
-const cpuSeries = computed(() => [{ name: 'CPU', data: cpuData.value }])
-const ramSeries = computed(() => [{ name: 'Memory', data: ramData.value }])
+const cpuGraph = computed(() => ({
+	data: cpuData.value,
+	max: GRAPH_MAX,
+	warning: cpuWarning.value,
+}))
+const ramGraph = computed(() => ({
+	data: ramData.value,
+	max: GRAPH_MAX,
+	warning: ramWarning.value,
+}))
 
 const metrics = computed(() => {
 	const storageMetric = {
 		title: 'Storage',
 		value: formatBytes(props.loading ? 0 : (stats.value.storage_usage_bytes ?? 0), 1),
+		compactValue: formatBytes(props.loading ? 0 : (stats.value.storage_usage_bytes ?? 0), 0),
 		secondary: null as string | null,
 		icon: FolderOpenIcon,
 		showGraph: false,
-		chartOptions: null as ReturnType<typeof buildChartOptions> | null,
-		series: null as { name: string; data: number[] }[] | null,
+		graph: null as typeof cpuGraph.value | null,
 		link: `/hosting/manage/${encodeURIComponent(serverId)}/files`,
 	}
 
@@ -176,8 +158,7 @@ const metrics = computed(() => {
 				secondary: null as string | null,
 				icon: CpuIcon,
 				showGraph: true,
-				chartOptions: cpuChartOptions.value,
-				series: cpuSeries.value,
+				graph: cpuGraph.value,
 				link: null,
 			},
 			{
@@ -186,8 +167,7 @@ const metrics = computed(() => {
 				secondary: null as string | null,
 				icon: DatabaseIcon,
 				showGraph: true,
-				chartOptions: ramChartOptions.value,
-				series: ramSeries.value,
+				graph: ramGraph.value,
 				link: null,
 			},
 			storageMetric,
@@ -201,8 +181,7 @@ const metrics = computed(() => {
 			secondary: null as string | null,
 			icon: CpuIcon,
 			showGraph: true,
-			chartOptions: cpuChartOptions.value,
-			series: cpuSeries.value,
+			graph: cpuGraph.value,
 			link: null,
 		},
 		{
@@ -215,8 +194,7 @@ const metrics = computed(() => {
 				: (null as string | null),
 			icon: DatabaseIcon,
 			showGraph: true,
-			chartOptions: ramChartOptions.value,
-			series: ramSeries.value,
+			graph: ramGraph.value,
 			link: null,
 		},
 		storageMetric,
@@ -248,9 +226,5 @@ watch(
 	box-shadow:
 		0 1px 2px 0 rgba(0, 0, 0, 0.3),
 		0 1px 3px 0 rgba(0, 0, 0, 0.15);
-}
-
-.chart :deep(svg) {
-	overflow: visible;
 }
 </style>

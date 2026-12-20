@@ -176,15 +176,6 @@
   "analytics.chart.tooltip.dependent-project-version": {
     "message": "{dependentProject} függ a {dependencyProject}, {version}-tól/től"
   },
-  "analytics.chart.tooltip.duration.days": {
-    "message": "{count} nap"
-  },
-  "analytics.chart.tooltip.duration.hours": {
-    "message": "{count, plural, one {#óra} other {# órák}}"
-  },
-  "analytics.chart.tooltip.duration.minutes": {
-    "message": "{count, plural, one {# perc} other {# percek}}"
-  },
   "analytics.chart.tooltip.hide-entry": {
     "message": "{name} elrejtése a grafikonon"
   },
@@ -398,9 +389,6 @@
   "analytics.project.your": {
     "message": "A te projektjeid"
   },
-  "analytics.query.filter.add": {
-    "message": "Szűrő hozzáadása"
-  },
   "analytics.query.label.breakdown": {
     "message": "Lebontás:"
   },
@@ -463,15 +451,6 @@
   },
   "analytics.table.csv.selected-range": {
     "message": "Kiválasztott hossz"
-  },
-  "analytics.table.duration.days": {
-    "message": "{count} nap"
-  },
-  "analytics.table.duration.hours": {
-    "message": "{count} óra"
-  },
-  "analytics.table.duration.minutes": {
-    "message": "{count} perc"
   },
   "analytics.table.empty.no-matching-rows": {
     "message": "Nincs egyező statisztikai sor"
@@ -821,9 +800,6 @@
   "auth.reauthenticate.continue-with-passkey": {
     "message": "Továbblépés azonosítókulccsal"
   },
-  "auth.reauthenticate.last-signed-in-with": {
-    "message": "Legutóbb {method, select, password {jelszóval} passkey {hozzáférési kulccsal} github {GitHub-fiókkal} discord {Discord-fiókkal} google {Google-fiókkal} microsoft {Microsoft-fiókkal} gitlab {GitLab-fiókkal} steam {Steam-fiókkal} paypal {PayPal-fiókkal} other {a következővel: {method}}} jelentkeztél be."
-  },
   "auth.reauthenticate.page-title": {
     "message": "Újrahitelesítés"
   },
@@ -832,9 +808,6 @@
   },
   "auth.reauthenticate.sign-in-with-provider": {
     "message": "Bejelentkezés ezzel: {provider}"
-  },
-  "auth.reauthenticate.title": {
-    "message": "{name} újbóli hitelesítést igényel."
   },
   "auth.reset-password.method-choice.action": {
     "message": "Visszaállítási e-mail küldése"
@@ -1025,11 +998,20 @@
   "collection.description": {
     "message": "{description}- Nézd meg a {name} nevű gyűjtemény {username} által Modrinth-on"
   },
+  "collection.description-placeholder": {
+    "message": "Ez egy gyűjtemény..."
+  },
   "collection.description.following": {
     "message": "Az összes követett projekt automatikusan generált gyűjteménye."
   },
+  "collection.edit": {
+    "message": "Gyűjtemény szerkesztése"
+  },
   "collection.error.not-found": {
     "message": "Nincs ilyen gyűjtemény"
+  },
+  "collection.icon-label": {
+    "message": "Ikon"
   },
   "collection.label.created-at": {
     "message": "Létrehozva {ago}"
@@ -1045,6 +1027,9 @@
   },
   "collection.label.updated-at": {
     "message": "Frissítve {ago}"
+  },
+  "collection.name-placeholder": {
+    "message": "Adj nevet a gyűjteményednek..."
   },
   "collection.return-link.dashboard-collections": {
     "message": "A gyűjteményeid"
@@ -1100,12 +1085,6 @@
   "conversation-thread.action.send-to-review-with-reply": {
     "message": "Küldés áttekintésre válasszal"
   },
-  "conversation-thread.action.set-to-draft": {
-    "message": "Beállítás vázlatként"
-  },
-  "conversation-thread.action.set-to-draft-with-reply": {
-    "message": "Piszkozatba állítás válasszal"
-  },
   "conversation-thread.action.withhold": {
     "message": "Visszatartás"
   },
@@ -1123,6 +1102,9 @@
   },
   "conversation-thread.error.sending-message": {
     "message": "Hiba történt az üzenet elküldésekor"
+  },
+  "conversation-thread.image.open-externally": {
+    "message": "Megnyitás külső alkalmazásban"
   },
   "conversation-thread.reply-editor.placeholder.reply": {
     "message": "Válasz a beszélgetésre..."
@@ -1145,11 +1127,23 @@
   "conversation-thread.reply-modal.help-center-note": {
     "message": "Ha kapcsolatba szeretnél lépni a moderátorcsapattal, kérjük, használd a <help-center-link>Modrinth Súgó</help-center-link> oldalt, és kattints a jobb alsó sarokban található kék buborékra az ügyfélszolgálat elérése érdekében."
   },
+  "conversation-thread.reply.addresses": {
+    "message": "Ez a válasz a következő kért magyarázatokat tartalmazza:"
+  },
+  "conversation-thread.reply.facet": {
+    "message": "{issue} magyarázata"
+  },
+  "conversation-thread.reply.unknown-issue": {
+    "message": "Moderációs probléma"
+  },
   "conversation-thread.resubmit-modal.confirmation.description": {
     "message": "Megerősítem, hogy foglalkoztam a moderátorok üzeneteivel"
   },
   "conversation-thread.resubmit-modal.confirmation.label": {
     "message": "Megerősítem, hogy a moderátorok észrevételeit megfelelően figyelembe vettem."
+  },
+  "conversation-thread.resubmit-modal.description.auto-approval": {
+    "message": "A <project-title>{projectTitle}</project-title> projektet újra benyújtod. Ha minden moderációs problémát megoldottál, a rendszer automatikusan jóváhagyhatja. Ellenkező esetben a moderátorokhoz kerül felülvizsgálatra."
   },
   "conversation-thread.resubmit-modal.header.resubmitting": {
     "message": "Benyújtás újra felülvizsgálatra"
@@ -1210,9 +1204,6 @@
   },
   "create-project-version.create-modal.stage.details.version-changelog": {
     "message": "Verzió-változásnapló"
-  },
-  "create-project-version.create-modal.stage.details.version-number": {
-    "message": "Verziószám"
   },
   "create-project-version.create-modal.stage.details.version-number-description": {
     "message": "A verziószám megkülönbözteti ezt a konkrét verziót a többitől."
@@ -1784,9 +1775,6 @@
   "dashboard.creator-withdraw-modal.withdraw-limit-used": {
     "message": "Elérted a(z) <b>{withdrawLimit}</b> kifizetési limitet. További kifizetésekhez ki kell töltened egy adózási űrlapot."
   },
-  "dashboard.discord-roles.banner.body": {
-    "message": "Jogosult vagy a következő rangokra: {roles}. Kapcsold össze a Discord fiókodat a Modrinthon keresztül, és automatikusan szinkronizáljuk őket."
-  },
   "dashboard.discord-roles.banner.cta": {
     "message": "Link a Discordra"
   },
@@ -1869,7 +1857,7 @@
     "message": "Hivatkozás törlése"
   },
   "dashboard.projects.links.button.edit": {
-    "message": "Linkek szerkesztése"
+    "message": "Hivatkozások szerkesztése"
   },
   "dashboard.projects.links.changes-applied": {
     "message": "A változtatások <strong>{count}</strong> projektre vonatkoznak."
@@ -1960,9 +1948,6 @@
   },
   "dashboard.revenue.available-now": {
     "message": "Elérhető most"
-  },
-  "dashboard.revenue.balance": {
-    "message": "Egyenleg"
   },
   "dashboard.revenue.estimated-tooltip.msg1": {
     "message": "A becsült bevételek a rendelkezésre bocsátásig változhatnak."
@@ -2159,23 +2144,8 @@
   "dashboard.withdraw.error.tax-form.title": {
     "message": "Töltsd ki az adóbevallási űrlapot"
   },
-  "discover.install.back-to-server": {
-    "message": "Vissza a szerverhez"
-  },
-  "discover.install.back-to-setup": {
-    "message": "Vissza a beállításhoz"
-  },
-  "discover.install.cancel-reset": {
-    "message": "Visszaállítás visszavonása"
-  },
-  "discover.install.error.no-server-world": {
-    "message": "Nem található szerver világ ami letölthető."
-  },
   "discover.install.error.unsupported-content-type": {
     "message": "Ez a tartalomtípus nem telepíthető a szerverre a Felfedezésből."
-  },
-  "discover.install.heading.reset-modpack": {
-    "message": "A visszaállítás után telepítendő modcsomag kiválasztása"
   },
   "error.collection.404.list_item.1": {
     "message": "Elírhatad a gyűjtemémyed linkjét."
@@ -2681,9 +2651,6 @@
   "layout.action.review-projects": {
     "message": "Projekt áttekintés"
   },
-  "layout.action.tech-review": {
-    "message": "Technikai áttekintés"
-  },
   "layout.action.user-lookup": {
     "message": "Felhasználó kiválasztása"
   },
@@ -2859,7 +2826,7 @@
     "message": "X"
   },
   "layout.footer.social.youtube": {
-    "message": "Youtyube"
+    "message": "YouTube"
   },
   "layout.footer.unknown-commit": {
     "message": "ismeretlen"
@@ -2927,9 +2894,6 @@
   "layout.nav.search": {
     "message": "Keresés"
   },
-  "layout.nav.switch-account": {
-    "message": "Fiókváltás"
-  },
   "layout.nav.switch-account-failed": {
     "message": "Nem sikerült fiókot váltani. Kérlek, próbád újra."
   },
@@ -2969,11 +2933,47 @@
   "modal.shared-instance.open-in-app.why-use": {
     "message": "Miért érdemes a Modrinth Appot használni?"
   },
-  "moderation.exclude-technical-review": {
-    "message": "TR kizárása"
+  "moderation.appearance.apply": {
+    "message": "Téma alkalmazása"
   },
-  "moderation.moderate": {
-    "message": "Moderálás"
+  "moderation.appearance.copied": {
+    "message": "Kimásolva!"
+  },
+  "moderation.appearance.copy": {
+    "message": "JSON másolása"
+  },
+  "moderation.appearance.download": {
+    "message": "JSON letöltése"
+  },
+  "moderation.appearance.export": {
+    "message": "Téma exportálása"
+  },
+  "moderation.appearance.file": {
+    "message": "JSON fájl kiválasztása"
+  },
+  "moderation.appearance.import": {
+    "message": "Téma importálása"
+  },
+  "moderation.appearance.json": {
+    "message": "Téma JSON"
+  },
+  "moderation.keybinds.listen": {
+    "message": "Nyomj meg egy billentyűt..."
+  },
+  "moderation.keybinds.reset-default": {
+    "message": "Visszaállítás alaphelyzetbe"
+  },
+  "moderation.keybinds.transfer.copied": {
+    "message": "Kimásolva!"
+  },
+  "moderation.keybinds.transfer.copy": {
+    "message": "JSON másolása"
+  },
+  "moderation.keybinds.transfer.download": {
+    "message": "JSON letöltése"
+  },
+  "moderation.keybinds.transfer.file": {
+    "message": "JSON fájl kiválasztása"
   },
   "moderation.page.delphi-rules": {
     "message": "Delphi szabályzat"
@@ -2989,9 +2989,6 @@
   },
   "moderation.page.reports": {
     "message": "Jelentések"
-  },
-  "moderation.page.technicalReview": {
-    "message": "Technikai áttekintés"
   },
   "modpack-scan-modal.batch.label": {
     "message": "{amount} kötegenként"
@@ -3882,7 +3879,7 @@
     "message": "Pl.: A kínai és arab fordításokat MI generálta."
   },
   "project.settings.disclosures.ai.still-unsure": {
-    "message": "Még mindig bizonytalan vagy? További információért tekintsd meg az <faq-link>AI közzétételéről és használatáról szóló útmutatónkat</faq-link> és a <rules>Modrinth tartalmi szabályainak</rules> 6. szakaszát."
+    "message": "Még mindig bizonytalan vagy? További információért tekintsd meg az <faq-link>MI közzétételéről és használatáról szóló útmutatónkat</faq-link> és a <rules>Modrinth tartalmi szabályainak</rules> 6. szakaszát."
   },
   "project.settings.disclosures.ai.title": {
     "message": "MI által generált tartalmat tartalmaz"
@@ -4037,51 +4034,6 @@
   "project.settings.editing-project": {
     "message": "Projekt szerkesztése"
   },
-  "project.settings.general.name.description": {
-    "message": "Kerüld az előtagokat, utótagokat, zárójeleket vagy hozzáadott leírásokat – csak a projekt tényleges nevét használd."
-  },
-  "project.settings.general.name.placeholder.1": {
-    "message": "pl. Nether Overhaul 2"
-  },
-  "project.settings.general.name.placeholder.2": {
-    "message": "pl. Construction Equipment"
-  },
-  "project.settings.general.name.placeholder.3": {
-    "message": "pl. Better than Caving"
-  },
-  "project.settings.general.name.placeholder.4": {
-    "message": "pl. Enhanced Portals"
-  },
-  "project.settings.general.name.placeholder.5": {
-    "message": "pl. Dangerous Mobs"
-  },
-  "project.settings.general.name.title": {
-    "message": "Név"
-  },
-  "project.settings.general.tagline.description": {
-    "message": "Összegezd projektedet legfeljebb egy mondatban."
-  },
-  "project.settings.general.tagline.placeholder.1": {
-    "message": "pl. Átalakítja a játék menetét, hogy az az Alvilág körül forogjon."
-  },
-  "project.settings.general.tagline.placeholder.2": {
-    "message": "pl. Hordható építőipari felszerelést ad hozzá."
-  },
-  "project.settings.general.tagline.placeholder.3": {
-    "message": "pl. Valósághű bányajárat-építő mehanikákat ad hozzá."
-  },
-  "project.settings.general.tagline.placeholder.4": {
-    "message": "pl. Javítja az alvilágportálok egymáshoz való kapcsolódását."
-  },
-  "project.settings.general.tagline.placeholder.5": {
-    "message": "pl. Hozzáadja a normál mobok erőteljes főellenségváltozatát, akikkel éjszaka találkozhatunk."
-  },
-  "project.settings.general.tagline.title": {
-    "message": "Címke sor"
-  },
-  "project.settings.general.url.title": {
-    "message": "Link"
-  },
   "project.settings.license.all-rights": {
     "message": "Minden jog fenntartva/Nincs licenc"
   },
@@ -4131,7 +4083,7 @@
     "message": "A licenc linkje"
   },
   "project.settings.license.url-description": {
-    "message": "Az internetes elérhetősége a teljes licenc tartalomnak. Ha nem adod meg az elérési utat, a licenced szövege lesz megjelenítve."
+    "message": "Az internetes elérhetősége a teljes licenc tartalomnak. Ha nem adod meg a hivatkozást, a licenced szövege lesz megjelenítve."
   },
   "project.settings.license.url-placeholder": {
     "message": "A licenc URL-címe"
@@ -4206,13 +4158,13 @@
     "message": "Hivatkozás a szervered áruházához vagy boltjához."
   },
   "project.settings.links.title": {
-    "message": "Elérési utak"
+    "message": "Hivatkozások"
   },
   "project.settings.links.updated": {
-    "message": "Az elérési utaid frissítve lettek."
+    "message": "A hivatkozások frissítve lettek."
   },
   "project.settings.links.updated-title": {
-    "message": "Elérési utak frissítve"
+    "message": "Hivatkozások frissítve"
   },
   "project.settings.links.url-placeholder": {
     "message": "Érvényes URL-t adj meg"
@@ -4805,9 +4757,6 @@
   "scopes.userRead.label": {
     "message": "Felhasználói adatok olvasása"
   },
-  "scopes.userReadEmail.description": {
-    "message": "Olvasd el az e-mailedet"
-  },
   "scopes.userReadEmail.label": {
     "message": "Felhasználói e-mail olvasása"
   },
@@ -4843,18 +4792,6 @@
   },
   "search.filter.game-version-shader-message": {
     "message": "A régebbi verziókhoz tartozó shader csomagok valószínűleg az újabb verziókon is működnek, csak kisebb problémákkal."
-  },
-  "search.filter.locked.server": {
-    "message": "A szerver által van megadva"
-  },
-  "search.filter.locked.server-game-version.title": {
-    "message": "A játékverziót az adott szerver biztosítja"
-  },
-  "search.filter.locked.server-loader.title": {
-    "message": "A betöltőt az adott szerver biztosítja"
-  },
-  "search.filter.locked.server.sync": {
-    "message": "Szinkronizálás a szerverrel"
   },
   "servers.manage.content.title": {
     "message": "Tartalom – {serverName} – Modrinth"
@@ -5273,21 +5210,6 @@
   "settings.authorizations.unofficial-disclosure": {
     "message": "Ez az alkalmazás semmilyen kapcsolatban nem áll a Modrinthtal, a neve ellenére."
   },
-  "settings.billing.charges.description": {
-    "message": "A Modrinth-számládra korábban leadott összes fiókod itt lesz felsorolva:"
-  },
-  "settings.billing.charges.product.medal-trial": {
-    "message": "Medal Server próbaverzió"
-  },
-  "settings.billing.charges.product.midas": {
-    "message": "Modrinth Plus"
-  },
-  "settings.billing.charges.product.pyro": {
-    "message": "Modrinth Hosting"
-  },
-  "settings.billing.charges.title": {
-    "message": "Korábbi költségek"
-  },
   "settings.billing.expires": {
     "message": "Lejár: {date}"
   },
@@ -5311,9 +5233,6 @@
   },
   "settings.billing.midas.benefits.title": {
     "message": "Előnyök"
-  },
-  "settings.billing.midas.save-per-year": {
-    "message": "Spórolj {amount}/évet éves számlázásra váltva!"
   },
   "settings.billing.midas.status.cancelled.line1": {
     "message": "Lemondtad az előfizetésedet."
@@ -5359,9 +5278,6 @@
   },
   "settings.billing.payment_method.action.add": {
     "message": "Fizetési lehetőség hozzáadása"
-  },
-  "settings.billing.payment_method.action.history": {
-    "message": "Korábbi költségeid megtekintése"
   },
   "settings.billing.payment_method.action.primary": {
     "message": "Elsődlegesé rakás"
@@ -5452,15 +5368,6 @@
   },
   "settings.billing.subscription.title": {
     "message": "Előfizetések"
-  },
-  "settings.billing.switch.switching-to-interval": {
-    "message": "Átváltás {interval, select, monthly {havontaira} yearly {éventeire} other {{interval}}}..."
-  },
-  "settings.billing.switch.to-interval": {
-    "message": "Átváltás {interval, select, monthly {havontaira} yearly {éventeire} other {{interval}}}"
-  },
-  "settings.billing.switch.tooltip.monthly-additional-per-year": {
-    "message": "A havi számlázás évente további {amount} költséggel jár"
   },
   "settings.billing.switches-to-billing-on": {
     "message": "{date} napon átáll {interval, select, monthly {havi} yearly {éves} other {{interval}}} számlázásra."
@@ -5578,6 +5485,9 @@
   },
   "shared-instance.invite.unavailable.title": {
     "message": "Ez a meghívó nem érhető el"
+  },
+  "thread.message.system": {
+    "message": "Modrinth"
   },
   "ui.latest-news-row.latest-news": {
     "message": "Legfrissebb hírek a Modrinthtól"

@@ -2,14 +2,12 @@
 import { DownloadIcon, FolderOpenIcon, LoaderCircleIcon, TrashIcon } from '@modrinth/assets'
 import { Button, defineMessages, injectNotificationManager, Toggle, useVIntl } from '@modrinth/ui'
 import { useMutation, useQueryClient } from '@tanstack/vue-query'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
-import {
-	exportDebugInfo,
-	exportingDebugInfo,
-} from '@/components/ui/download-manager/debug-info-export'
 import ConfirmModalWrapper from '@/components/ui/modal/ConfirmModalWrapper.vue'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
+import { injectDebugInfoExports } from '@/features/debug-info/context'
+import { troubleshootingMessages } from '@/features/debug-info/messages'
 import { purge_cache_types } from '@/helpers/cache.js'
 import { appSettingsKeys, get, set } from '@/helpers/settings.ts'
 import { showAppDbBackupsFolder } from '@/helpers/utils.js'
@@ -17,10 +15,13 @@ import { showAppDbBackupsFolder } from '@/helpers/utils.js'
 const { handleError } = injectNotificationManager()
 const { formatMessage } = useVIntl()
 const appSettings = useAppSettings()
+const debugInfoExports = injectDebugInfoExports()
+const exportingDebugInfo = computed(() => debugInfoExports.isExporting())
 const queryClient = useQueryClient()
 const clearCacheConfirmModal = ref<InstanceType<typeof ConfirmModalWrapper> | null>(null)
 
 const copyDetailsMutation = useMutation({
+	networkMode: 'always',
 	mutationKey: appSettingsKeys.update,
 	scope: { id: 'app-settings' },
 	mutationFn: async (enabled: boolean) => {
@@ -39,18 +40,10 @@ const copyDetailsMutation = useMutation({
 })
 
 const messages = defineMessages({
-	debugInfoTitle: {
-		id: 'app.settings.resource-management.debug-info.title',
-		defaultMessage: 'Debug info',
-	},
 	debugInfoDescription: {
 		id: 'app.settings.resource-management.debug-info.description',
 		defaultMessage:
 			'Export app logs and diagnostic data to a ZIP file to share when reporting a problem.',
-	},
-	exportDebugInfo: {
-		id: 'app.settings.resource-management.debug-info.export',
-		defaultMessage: 'Export debug info',
 	},
 	appCacheTitle: {
 		id: 'app.settings.resource-management.app-cache.title',
@@ -88,12 +81,12 @@ const messages = defineMessages({
 	},
 	alwaysShowCopyDetailsTitle: {
 		id: 'app.settings.resource-management.always-show-copy-details.title',
-		defaultMessage: 'Always show copy details',
+		defaultMessage: 'Always show inspect details',
 	},
 	alwaysShowCopyDetailsDescription: {
 		id: 'app.settings.resource-management.always-show-copy-details.description',
 		defaultMessage:
-			'Show the Copy details action while an install is queued or running. It is always available for failed or interrupted installs.',
+			'Show the Inspect details action while an install is queued or running. It is always available for failed or interrupted installs.',
 	},
 })
 
@@ -134,7 +127,9 @@ async function openDbBackupsFolder() {
 }
 
 async function handleExportDebugInfo() {
-	await exportDebugInfo(formatMessage(messages.exportDebugInfo)).catch(handleError)
+	await debugInfoExports
+		.exportDebugInfo(formatMessage(troubleshootingMessages.exportDebugInfo))
+		.catch(handleError)
 }
 </script>
 
@@ -175,7 +170,7 @@ async function handleExportDebugInfo() {
 		</div>
 		<div class="flex flex-col gap-2.5">
 			<h2 class="m-0 text-lg font-semibold text-contrast">
-				{{ formatMessage(messages.debugInfoTitle) }}
+				{{ formatMessage(troubleshootingMessages.debugInfoTitle) }}
 			</h2>
 			<Button
 				id="export-debug-info"
@@ -190,7 +185,7 @@ async function handleExportDebugInfo() {
 					aria-hidden="true"
 				/>
 				<DownloadIcon v-else aria-hidden="true" />
-				{{ formatMessage(messages.exportDebugInfo) }}
+				{{ formatMessage(troubleshootingMessages.exportDebugInfo) }}
 			</Button>
 			<p class="m-0 leading-tight text-secondary">
 				{{ formatMessage(messages.debugInfoDescription) }}

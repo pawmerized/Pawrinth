@@ -3,12 +3,17 @@ import { injectModrinthClient } from '@modrinth/ui'
 import { computed, proxyRefs, ref } from 'vue'
 
 import {
+	type ModerationQueueSelection,
+	parseModerationQueueSelection,
+} from '../../helpers/moderation-queue'
+import {
 	loadQueueState,
 	type PersistedModerationQueueState,
 	saveQueueState,
 } from './queue-storage.ts'
 
 export interface ModerationQueue {
+	selection?: ModerationQueueSelection
 	projectOrder: string[]
 	items: string[]
 	skipped: string[]
@@ -17,9 +22,13 @@ export interface ModerationQueue {
 	history: string[]
 	activeProjectId: string | null
 	lastUpdated: Date
+	skipProcessedIds?: boolean
+	/** Kept in memory only: it is never saved, and clearing it brings back the saved queue. */
+	temporary?: boolean
 }
 
 export type LockStatusResponse = Labrinth.Moderation.Internal.LockStatusResponse
+export type LocksStatusResponse = Labrinth.Moderation.Internal.LocksStatusResponse
 
 export interface ModerationQueueService {
 	currentQueue: ModerationQueue
@@ -32,16 +41,23 @@ export interface ModerationQueueService {
 	hasSkipped: boolean
 	progress: number
 
-	setQueue(projectIds: string[]): Promise<void>
+	setQueue(
+		projectIds: string[],
+		skipProcessedIds?: boolean,
+		selection?: ModerationQueueSelection,
+		temporary?: boolean,
+	): Promise<void>
 	completeProject(projectId: string): Promise<boolean>
 	deferProject(projectId: string): Promise<boolean>
 	excludeProject(projectId: string): Promise<boolean>
 	startSkippedReview(): Promise<void>
+	excludeProjects(ids: string[]): Promise<void>
 	getCurrentProjectId(): string | null
 	resetQueue(): Promise<void>
 	visitProject(projectId: string, back?: boolean): Promise<void>
 
 	checkLock(projectId: string, throwOnError?: boolean): Promise<LockStatusResponse>
+	checkLocks(throwOnError?: boolean): Promise<LocksStatusResponse>
 }
 
 const EMPTY_QUEUE: ModerationQueue = {
@@ -53,6 +69,7 @@ const EMPTY_QUEUE: ModerationQueue = {
 	history: [],
 	activeProjectId: null,
 	lastUpdated: new Date(),
+	skipProcessedIds: false,
 }
 
 function createEmptyQueue(): ModerationQueue {
@@ -78,6 +95,7 @@ function sanitizeQueue(raw: PersistedModerationQueueState['currentQueue']): Mode
 		: minimumTotal
 
 	return {
+		selection: parseModerationQueueSelection(raw.selection),
 		projectOrder: [
 			...new Set([
 				...(raw.projectOrder ?? raw.history ?? []),
@@ -94,6 +112,7 @@ function sanitizeQueue(raw: PersistedModerationQueueState['currentQueue']): Mode
 		history: (raw.history ?? []).filter((id): id is string => typeof id === 'string'),
 		activeProjectId: typeof raw.activeProjectId === 'string' ? raw.activeProjectId : null,
 		lastUpdated: Number.isNaN(lastUpdated.getTime()) ? new Date() : lastUpdated,
+		skipProcessedIds: raw.skipProcessedIds,
 	}
 }
 
@@ -105,6 +124,7 @@ function persistedPayload(
 		version: 1,
 		savedAt: new Date().toISOString(),
 		currentQueue: {
+			selection: parseModerationQueueSelection(queue.selection),
 			projectOrder: [...queue.projectOrder],
 			items: [...queue.items],
 			skipped: [...queue.skipped],
@@ -113,6 +133,7 @@ function persistedPayload(
 			history: [...queue.history],
 			activeProjectId: queue.activeProjectId,
 			lastUpdated: queue.lastUpdated.toISOString(),
+			skipProcessedIds: queue.skipProcessedIds,
 		},
 		isQueueMode,
 	}
@@ -132,6 +153,19 @@ function createModerationQueueState(client: AbstractModrinthClient = injectModri
 	})
 	let mutationChain = Promise.resolve()
 
+	async function restoreSavedQueue() {
+		try {
+			const persisted = await loadQueueState()
+			currentQueue.value = persisted?.currentQueue
+				? sanitizeQueue(persisted.currentQueue)
+				: createEmptyQueue()
+			isQueueMode.value = persisted?.isQueueMode ?? false
+		} catch {
+			currentQueue.value = createEmptyQueue()
+			isQueueMode.value = false
+		}
+	}
+
 	const ready = (async () => {
 		if (import.meta.server) {
 			hydrated.value = true
@@ -139,28 +173,21 @@ function createModerationQueueState(client: AbstractModrinthClient = injectModri
 		}
 
 		try {
-			const persisted = await loadQueueState()
-			if (persisted?.currentQueue) {
-				currentQueue.value = sanitizeQueue(persisted.currentQueue)
-				isQueueMode.value = persisted.isQueueMode
-			}
-		} catch {
-			currentQueue.value = createEmptyQueue()
-			isQueueMode.value = false
+			await restoreSavedQueue()
 		} finally {
 			hydrated.value = true
 		}
 	})()
 
 	async function persist(): Promise<void> {
-		if (import.meta.server) return
+		if (import.meta.server || currentQueue.value.temporary) return
 		await saveQueueState(persistedPayload(currentQueue.value, isQueueMode.value))
 	}
 
-	async function withMutation<T>(callback: () => T): Promise<T> {
+	async function withMutation<T>(callback: () => T | Promise<T>): Promise<T> {
 		const run = async () => {
 			await ready
-			const value = callback()
+			const value = await callback()
 			await persist()
 			return value
 		}
@@ -173,9 +200,15 @@ function createModerationQueueState(client: AbstractModrinthClient = injectModri
 		return result
 	}
 
-	function setQueueState(items: string[]) {
+	function setQueueState(
+		items: string[],
+		skipProcessedIds?: boolean,
+		selection?: ModerationQueueSelection,
+		temporary?: boolean,
+	) {
 		isQueueMode.value = true
 		currentQueue.value = {
+			selection: parseModerationQueueSelection(selection),
 			projectOrder: [...items],
 			items: [...items],
 			skipped: [],
@@ -184,12 +217,19 @@ function createModerationQueueState(client: AbstractModrinthClient = injectModri
 			history: [],
 			activeProjectId: null,
 			lastUpdated: new Date(),
+			skipProcessedIds: skipProcessedIds,
+			temporary: temporary || undefined,
 		}
 	}
 
-	async function setQueue(projectIds: string[]): Promise<void> {
+	async function setQueue(
+		projectIds: string[],
+		skipProcessedIds?: boolean,
+		selection?: ModerationQueueSelection,
+		temporary?: boolean,
+	): Promise<void> {
 		await withMutation(() => {
-			setQueueState(projectIds)
+			setQueueState(projectIds, skipProcessedIds, selection, temporary)
 		})
 	}
 
@@ -254,10 +294,22 @@ function createModerationQueueState(client: AbstractModrinthClient = injectModri
 		})
 	}
 
+	async function excludeProjects(ids: string[]) {
+		if (!ids.length) return
+		const excluded = new Set(ids)
+		await withMutation(() => {
+			currentQueue.value.items = currentQueue.value.items.filter((id) => !excluded.has(id))
+			currentQueue.value.lastUpdated = new Date()
+		})
+	}
+
 	async function startSkippedReview(): Promise<void> {
 		await withMutation(() => {
 			const skipped = new Set(currentQueue.value.skipped)
-			setQueueState(currentQueue.value.projectOrder.filter((id) => skipped.has(id)))
+			currentQueue.value.items = currentQueue.value.projectOrder.filter((id) => skipped.has(id))
+			currentQueue.value.skipped = []
+			currentQueue.value.activeProjectId = null
+			currentQueue.value.lastUpdated = new Date()
 		})
 	}
 
@@ -265,8 +317,13 @@ function createModerationQueueState(client: AbstractModrinthClient = injectModri
 		return currentQueue.value.items[0] || null
 	}
 
+	/** Clears the queue; clearing a temporary queue brings back the saved one instead. */
 	async function resetQueue(): Promise<void> {
-		await withMutation(() => {
+		await withMutation(async () => {
+			if (currentQueue.value.temporary) {
+				await restoreSavedQueue()
+				return
+			}
 			isQueueMode.value = false
 			currentQueue.value = createEmptyQueue()
 		})
@@ -285,6 +342,18 @@ function createModerationQueueState(client: AbstractModrinthClient = injectModri
 		}
 	}
 
+	async function checkLocks(throwOnError = false): Promise<LocksStatusResponse> {
+		await ready
+
+		try {
+			return await client.labrinth.moderation_internal.checkLocks()
+		} catch (error) {
+			console.error('Failed to check moderation locks:', error)
+			if (throwOnError) throw error
+			return {}
+		}
+	}
+
 	return proxyRefs({
 		currentQueue,
 		isQueueMode,
@@ -300,12 +369,14 @@ function createModerationQueueState(client: AbstractModrinthClient = injectModri
 		completeProject,
 		deferProject,
 		excludeProject,
+		excludeProjects,
 		startSkippedReview,
 		getCurrentProjectId,
 		resetQueue,
 		visitProject,
 
 		checkLock,
+		checkLocks,
 	}) as ModerationQueueService
 }
 

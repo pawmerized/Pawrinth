@@ -4,10 +4,12 @@ import {
 	ArrowDown10Icon,
 	ArrowDownWideNarrowIcon,
 	ClockArrowDownIcon,
+	FileSearchCornerIcon,
 	FoldVerticalIcon,
 	PauseIcon,
 	ScaleIcon,
 	SearchIcon,
+	ShieldCheckIcon,
 	SpinnerIcon,
 	TrashIcon,
 	UnfoldVerticalIcon,
@@ -74,6 +76,21 @@ const {
 	error: attributionError,
 	isPending: pending,
 } = useQuery(computed(() => projectQueryOptions.attribution(props.project.id, client)))
+
+const { data: attributionProjects, isSuccess: attributionProjectsSuccess } = useQuery(
+	computed(() => ({
+		queryKey: computed(() => [
+			'project-attribution-modrinth-projects',
+			attributionData.value?.flatMap((group) => group.files)?.map((file) => file.sha1),
+		]),
+		queryFn: () =>
+			client.labrinth.version_files_v3.getProjectsByHashes(
+				'sha1',
+				attributionData.value?.flatMap((group) => group.files)?.map((file) => file.sha1) ?? [],
+			),
+		enabled: !!attributionData.value && props.isModerator,
+	})),
+)
 
 const sortRejectedLabel = defineMessage({
 	id: 'project.settings.permissions.sort.rejected',
@@ -510,7 +527,11 @@ function dismissInfoBanner() {
 	>
 		<IntlFormatted :message-id="messages.infoBannerDescription">
 			<template #link="{ children }">
-				<nuxt-link class="text-link" to="/news/article/modpack-permissions/" target="_blank">
+				<nuxt-link
+					class="text-link hover:underline"
+					to="/news/article/modpack-permissions/"
+					target="_blank"
+				>
 					<component :is="() => children" />
 				</nuxt-link>
 			</template>
@@ -692,6 +713,11 @@ function dismissInfoBanner() {
 					:collapsed="getCardCollapsed(group)"
 					:project-id="project.id"
 					:group="group"
+					:group-modrinth-projects="
+						attributionProjectsSuccess
+							? group.files?.flatMap((file) => attributionProjects?.[file.sha1] ?? [])
+							: []
+					"
 					:members="members"
 					:is-moderator="isModerator"
 					:pixelated="pixelated"
@@ -704,7 +730,7 @@ function dismissInfoBanner() {
 				<EmptyState
 					v-if="filteredGroups.length === 0"
 					:heading="formatMessage(messages.noResults)"
-					type="no-search-result"
+					:icon="FileSearchCornerIcon"
 				/>
 			</TransitionGroup>
 		</div>
@@ -718,7 +744,7 @@ function dismissInfoBanner() {
 		<EmptyState
 			:heading="formatMessage(messages.emptyStateHeading)"
 			:description="formatMessage(messages.emptyStateDescription)"
-			type="done"
+			:icon="ShieldCheckIcon"
 		/>
 	</template>
 </template>

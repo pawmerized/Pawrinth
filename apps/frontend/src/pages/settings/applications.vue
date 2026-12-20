@@ -29,7 +29,8 @@
 				<div v-if="editingId" class="icon-submission">
 					<Avatar size="md" :src="icon" />
 					<FileButton
-						:max-size="524288"
+						:disabled="!globals?.max_oauth_client_icon_size"
+						:max-size="globals?.max_oauth_client_icon_size"
 						class="button-like"
 						:prompt="formatMessage(messages.uploadIcon)"
 						accept="image/png,image/jpeg,image/gif,image/webp"
@@ -160,7 +161,7 @@
 		<p class="mb-4 mt-2 leading-tight">
 			<IntlFormatted :message-id="messages.descriptionIntro">
 				<template #docs-link="{ children }">
-					<a class="text-link" href="https://docs.modrinth.com">
+					<a class="text-link hover:underline" href="https://docs.modrinth.com">
 						<component :is="() => normalizeChildren(children)" />
 					</a>
 				</template>
@@ -168,14 +169,8 @@
 		</p>
 		<template v-if="isLoading">
 			<div class="flex flex-col gap-3">
-				<div
-					v-for="i in 2"
-					:key="`application-skeleton-${i}`"
-					class="overflow-hidden rounded-2xl border border-solid border-surface-4 bg-surface-3"
-				>
-					<div
-						class="flex flex-wrap items-center gap-3 border-0 border-b border-solid border-surface-4 p-4"
-					>
+				<div v-for="i in 2" :key="`application-skeleton-${i}`" class="card-surface overflow-hidden">
+					<div class="flex flex-wrap items-center gap-3 border-0 border-b border-surface-4 p-4">
 						<div class="size-12 shrink-0 animate-pulse rounded-xl bg-surface-4" />
 						<div class="flex min-w-0 flex-1 flex-col gap-2">
 							<div class="h-4 w-36 animate-pulse rounded-lg bg-surface-4" />
@@ -203,18 +198,14 @@
 		</template>
 		<EmptyState
 			v-else-if="!usersApps?.length"
-			type="empty"
+			:icon="AppWindowIcon"
 			:heading="formatMessage(messages.emptyStateHeading)"
 			:description="formatMessage(messages.emptyStateDescription)"
 		/>
 		<div v-else class="flex flex-col gap-3">
-			<div
-				v-for="app in usersApps"
-				:key="app.id"
-				class="rounded-2xl border border-solid border-surface-4 bg-surface-3"
-			>
+			<div v-for="app in usersApps" :key="app.id" class="card-surface">
 				<div
-					class="flex flex-wrap items-start justify-between gap-3 border-0 border-b border-solid border-surface-4 p-4"
+					class="flex flex-wrap items-start justify-between gap-3 border-0 border-b border-surface-4 p-4"
 				>
 					<div class="flex min-w-0 flex-1 items-center gap-3">
 						<Avatar :src="app.icon_url" :raw-src="app.raw_icon_url" size="48px" no-shadow />
@@ -309,7 +300,9 @@
 	</div>
 </template>
 <script setup>
+import { getApiErrorMessage } from '@modrinth/api-client'
 import {
+	AppWindowIcon,
 	CheckIcon,
 	EditIcon,
 	PlusIcon,
@@ -340,6 +333,7 @@ import {
 	PageHeaderMetadataItem,
 	Textarea,
 	useFormatDateTime,
+	useGlobals,
 	useVIntl,
 } from '@modrinth/ui'
 import { useQuery } from '@tanstack/vue-query'
@@ -352,6 +346,9 @@ import {
 	toggleScope,
 	useScopes,
 } from '~/composables/auth/scopes.ts'
+import { ensurePrivileged, isReauthCancelled, runPrivileged } from '~/composables/reauth.ts'
+
+const { data: globals } = useGlobals()
 
 const client = injectModrinthClient()
 const { addNotification } = injectNotificationManager()
@@ -589,7 +586,8 @@ const {
 	enabled: computed(() => !!auth.value?.user?.id),
 })
 
-function openCreateApp() {
+async function openCreateApp() {
+	if (!(await ensurePrivileged())) return
 	name.value = null
 	icon.value = null
 	scopesVal.value = BigInt(0)
@@ -685,24 +683,28 @@ async function createApp() {
 	startLoading()
 	loading.value = true
 	try {
-		const createdAppInfo = await client.labrinth.oauth_internal.createApp({
-			name: name.value,
-			max_scopes: Number(scopesVal.value),
-			redirect_uris: redirectUris.value,
+		await runPrivileged(async () => {
+			const createdAppInfo = await client.labrinth.oauth_internal.createApp({
+				name: name.value,
+				max_scopes: Number(scopesVal.value),
+				redirect_uris: redirectUris.value,
+			})
+
+			createdApps.value.push(createdAppInfo)
+
+			setForm(null)
+			appModal.value.hide()
+
+			await refresh()
 		})
-
-		createdApps.value.push(createdAppInfo)
-
-		setForm(null)
-		appModal.value.hide()
-
-		await refresh()
 	} catch (err) {
-		addNotification({
-			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: err.data ? err.data.description : err,
-			type: 'error',
-		})
+		if (!isReauthCancelled(err)) {
+			addNotification({
+				title: formatMessage(commonMessages.errorNotificationTitle),
+				text: getApiErrorMessage(err),
+				type: 'error',
+			})
+		}
 	}
 	loading.value = false
 	stopLoading()
@@ -764,7 +766,7 @@ async function editApp() {
 	} catch (err) {
 		addNotification({
 			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: err.data ? err.data.description : err,
+			text: getApiErrorMessage(err),
 			type: 'error',
 		})
 	}
@@ -784,14 +786,14 @@ async function removeApp() {
 	} catch (err) {
 		addNotification({
 			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: err.data ? err.data.description : err,
+			text: getApiErrorMessage(err),
 			type: 'error',
 		})
 	}
 	stopLoading()
 }
 </script>
-<style lang="scss" scoped>
+<style scoped>
 .uri-input-list {
 	display: grid;
 	row-gap: 0.5rem;

@@ -3,7 +3,11 @@ import type { App, Directive } from 'vue'
 import { ref } from 'vue'
 
 export type TooltipPlacement = Placement
-export type TooltipProps = string | { text: string; delay?: number } | null | undefined
+export type TooltipProps =
+	| string
+	| { text: string; delay?: number; class?: string }
+	| null
+	| undefined
 export type TooltipDirective = Directive<HTMLElement, TooltipProps>
 export type TooltipContent = () => unknown
 
@@ -15,6 +19,7 @@ interface TooltipSource {
 	theme?: string
 	pinned?: boolean
 	panelClass?: string
+	interactive?: boolean
 }
 
 interface TooltipState {
@@ -24,6 +29,7 @@ interface TooltipState {
 	theme: string
 	content: TooltipContent | null
 	panelClass?: string
+	interactive?: boolean
 }
 
 declare module 'vue' {
@@ -42,15 +48,62 @@ export const activeTooltip = ref<TooltipState>({
 	theme: 'tooltip',
 	content: null,
 	panelClass: undefined,
+	interactive: false,
+})
+
+export const nestedTooltip = ref<{
+	reference: HTMLElement | null
+	text: string | null
+	placement: TooltipPlacement
+}>({
+	reference: null,
+	text: null,
+	placement: 'top',
 })
 
 const sources = new WeakMap<HTMLElement, TooltipSource>()
 let showTimer: ReturnType<typeof setTimeout> | undefined
 let hideTimer: ReturnType<typeof setTimeout> | undefined
+let nestedTimer: ReturnType<typeof setTimeout> | undefined
 let pending: HTMLElement | undefined
 let hovered: HTMLElement | undefined
 let focused: HTMLElement | undefined
+let panelHovered = false
+let panelEl: HTMLElement | undefined
 let lastOpen = 0
+
+function clearNested() {
+	clearTimeout(nestedTimer)
+	nestedTimer = undefined
+	nestedTooltip.value = { reference: null, text: null, placement: 'top' }
+}
+
+function isNested(el: HTMLElement) {
+	return !!panelEl && panelEl !== el && panelEl.contains(el)
+}
+
+function showNested(el: HTMLElement, immediate: boolean) {
+	const source = sources.get(el)
+	const text = source?.getText() ?? null
+	if (!text) {
+		return
+	}
+	clearTimeout(nestedTimer)
+	const reveal = () => {
+		nestedTooltip.value = { reference: el, text, placement: source?.placement ?? 'top' }
+	}
+	if (immediate || nestedTooltip.value.reference) {
+		reveal()
+		return
+	}
+	nestedTimer = setTimeout(reveal, source?.delay ?? SHOW_DELAY)
+}
+
+function hideNested(el: HTMLElement) {
+	if (nestedTooltip.value.reference === el || nestedTimer) {
+		clearNested()
+	}
+}
 
 function stopShow() {
 	clearTimeout(showTimer)
@@ -71,7 +124,11 @@ function clear() {
 		theme: 'tooltip',
 		content: null,
 		panelClass: undefined,
+		interactive: false,
 	}
+	panelHovered = false
+	panelEl = undefined
+	clearNested()
 }
 
 function hasTooltipContent(el: HTMLElement) {
@@ -90,6 +147,11 @@ function open(el: HTMLElement) {
 		}
 		return
 	}
+	if (activeTooltip.value.reference !== el) {
+		panelHovered = false
+		panelEl = undefined
+		clearNested()
+	}
 	activeTooltip.value = {
 		reference: el,
 		text,
@@ -97,6 +159,7 @@ function open(el: HTMLElement) {
 		theme: source?.theme ?? 'tooltip',
 		content,
 		panelClass: source?.panelClass,
+		interactive: !!source?.interactive,
 	}
 	lastOpen = Date.now()
 }
@@ -125,6 +188,9 @@ function hide(el: HTMLElement, immediate: boolean) {
 		show(true)
 		return
 	}
+	if (panelHovered && activeTooltip.value.reference === el) {
+		return
+	}
 	if (pending === el) {
 		stopShow()
 	}
@@ -138,7 +204,7 @@ function hide(el: HTMLElement, immediate: boolean) {
 	}
 	stopHide()
 	hideTimer = setTimeout(() => {
-		if ((focused ?? hovered) || sources.get(el)?.pinned) {
+		if ((focused ?? hovered) || panelHovered || sources.get(el)?.pinned) {
 			return
 		}
 		if (activeTooltip.value.reference !== el) {
@@ -171,6 +237,9 @@ export function unbindTooltipSource(el: HTMLElement) {
 	if (focused === el) {
 		focused = undefined
 	}
+	if (nestedTooltip.value.reference === el) {
+		clearNested()
+	}
 	if (activeTooltip.value.reference === el) {
 		stopHide()
 		clear()
@@ -189,11 +258,19 @@ export function tooltipEnter(el: HTMLElement) {
 	if (!hasTooltipContent(el)) {
 		return
 	}
+	if (isNested(el)) {
+		showNested(el, false)
+		return
+	}
 	hovered = el
 	show(false)
 }
 
 export function tooltipLeave(el: HTMLElement) {
+	if (isNested(el)) {
+		hideNested(el)
+		return
+	}
 	if (hovered === el) {
 		hovered = undefined
 	}
@@ -207,15 +284,52 @@ export function tooltipFocusIn(el: HTMLElement) {
 	if (!isFocusVisible(el) || !hasTooltipContent(el)) {
 		return
 	}
+	if (isNested(el)) {
+		showNested(el, true)
+		return
+	}
 	focused = el
 	show(true)
 }
 
 export function tooltipFocusOut(el: HTMLElement) {
+	if (isNested(el)) {
+		hideNested(el)
+		return
+	}
 	if (focused === el) {
 		focused = undefined
 	}
 	hide(el, true)
+}
+
+export function tooltipPanelEnter(event: MouseEvent) {
+	if (!activeTooltip.value.interactive) {
+		return
+	}
+	panelHovered = true
+	if (event.currentTarget instanceof HTMLElement) {
+		panelEl = event.currentTarget
+	}
+	stopHide()
+}
+
+export function tooltipPanelLeave() {
+	if (!panelHovered) {
+		return
+	}
+	panelHovered = false
+	const el = activeTooltip.value.reference
+	if (el) {
+		hide(el, false)
+	}
+}
+
+export function tooltipReferenceHidden(el: HTMLElement) {
+	if (activeTooltip.value.reference !== el || sources.get(el)?.pinned) {
+		return
+	}
+	dismissTooltip()
 }
 
 export function dismissTooltip() {
@@ -276,6 +390,7 @@ export function installTooltipDirective(app: App) {
 			placement: tooltipPlacement(modifiers),
 			getText: () => tooltipText(value),
 			delay: tooltipDelay(value),
+			panelClass: typeof value === 'string' ? undefined : value?.class,
 		})
 	}
 }

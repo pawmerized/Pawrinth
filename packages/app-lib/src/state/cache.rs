@@ -1,5 +1,7 @@
 use crate::ErrorKind;
-use crate::state::{EmbeddedContentMetadata, ProjectType};
+use crate::state::{
+    EmbeddedContentMetadata, ModLoader, ProjectType, SharedInstanceRole,
+};
 use crate::util::fetch::{FetchSemaphore, fetch_json};
 use anyhow::{Context, bail};
 use chrono::{DateTime, Utc};
@@ -45,6 +47,8 @@ pub enum CacheValueType {
     EmbeddedContentMetadata,
     /// Cached list of versions for a project (without changelogs for fast loading)
     ProjectVersions,
+    /// Shared instances the user can access, for showing uninstalled ones in the library
+    SharedInstanceLibrary,
 }
 
 impl CacheValueType {
@@ -74,6 +78,7 @@ impl CacheValueType {
                 "embedded_content_metadata"
             }
             CacheValueType::ProjectVersions => "project_versions",
+            CacheValueType::SharedInstanceLibrary => "shared_instance_library",
         }
     }
 
@@ -103,6 +108,7 @@ impl CacheValueType {
                 CacheValueType::EmbeddedContentMetadata
             }
             "project_versions" => CacheValueType::ProjectVersions,
+            "shared_instance_library" => CacheValueType::SharedInstanceLibrary,
             _ => CacheValueType::Project,
         }
     }
@@ -115,7 +121,8 @@ impl CacheValueType {
             // ModpackFiles never expire - version_id is immutable so hashes never change
             // TODO: There has to be a way to exclude this from the "Purge cache" stuff?
             CacheValueType::ModpackFiles
-            | CacheValueType::EmbeddedContentMetadata => {
+            | CacheValueType::EmbeddedContentMetadata
+            | CacheValueType::SharedInstanceLibrary => {
                 100 * 365 * 24 * 60 * 60 // 100 years (effectively never)
             }
             CacheValueType::SearchResults | CacheValueType::SearchResultsV3 => {
@@ -160,7 +167,8 @@ impl CacheValueType {
             | CacheValueType::SearchResultsV3
             | CacheValueType::ModpackFiles
             | CacheValueType::EmbeddedContentMetadata
-            | CacheValueType::ProjectVersions => None,
+            | CacheValueType::ProjectVersions
+            | CacheValueType::SharedInstanceLibrary => None,
         }
     }
 }
@@ -172,6 +180,8 @@ pub struct CachedModpackFiles {
     pub file_hashes: Vec<String>,
     #[serde(default)]
     pub project_ids: Vec<String>,
+    #[serde(default)]
+    pub paths: Vec<String>,
 }
 
 /// Cached list of versions for a project (without changelogs for fast loading)
@@ -179,6 +189,23 @@ pub struct CachedModpackFiles {
 pub struct CachedProjectVersions {
     pub project_id: String,
     pub versions: Vec<Version>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct CachedSharedInstanceLibrary {
+    pub user_id: String,
+    pub instances: Vec<CachedSharedInstanceSummary>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct CachedSharedInstanceSummary {
+    pub shared_instance_id: String,
+    pub role: SharedInstanceRole,
+    pub manager_id: Option<String>,
+    pub name: String,
+    pub icon_url: Option<String>,
+    pub game_version: String,
+    pub loader: ModLoader,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -227,6 +254,7 @@ pub enum CacheValue {
     EmbeddedContentMetadata(CachedEmbeddedContentMetadata),
     ProjectVersions(CachedProjectVersions),
     ProjectV3(ProjectV3),
+    SharedInstanceLibrary(CachedSharedInstanceLibrary),
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -417,18 +445,25 @@ pub struct KnownModrinthFile<'a> {
     pub version_id: &'a str,
 }
 
+/// Returns the file's modification time as signed nanoseconds since the Unix
+/// epoch, reinterpreted as `u64` so pre-1970 timestamps stay distinct from one
+/// another and cast back to the correct negative `i64`.
 pub(crate) fn file_modified_at_ns(
     metadata: &std::fs::Metadata,
 ) -> std::io::Result<u64> {
-    let elapsed = metadata
+    let signed_ns = match metadata
         .modified()?
         .duration_since(std::time::UNIX_EPOCH)
-        .map_err(std::io::Error::other)?;
+    {
+        Ok(since_epoch) => {
+            i64::try_from(since_epoch.as_nanos()).unwrap_or(i64::MAX)
+        }
+        Err(before_epoch) => i64::try_from(before_epoch.duration().as_nanos())
+            .map(|ns| -ns)
+            .unwrap_or(i64::MIN),
+    };
 
-    Ok(elapsed
-        .as_secs()
-        .saturating_mul(1_000_000_000)
-        .saturating_add(u64::from(elapsed.subsec_nanos())))
+    Ok(signed_ns as u64)
 }
 
 pub(crate) fn file_hash_cache_key(
@@ -740,6 +775,9 @@ impl CacheValue {
                 CacheValueType::EmbeddedContentMetadata
             }
             CacheValue::ProjectVersions(_) => CacheValueType::ProjectVersions,
+            CacheValue::SharedInstanceLibrary(_) => {
+                CacheValueType::SharedInstanceLibrary
+            }
         }
     }
 
@@ -787,6 +825,9 @@ impl CacheValue {
                 metadata.cache_key.clone()
             }
             CacheValue::ProjectVersions(pv) => pv.project_id.clone(),
+            CacheValue::SharedInstanceLibrary(library) => {
+                library.user_id.clone()
+            }
         }
     }
 
@@ -817,7 +858,8 @@ impl CacheValue {
             | CacheValue::SearchResultsV3(_)
             | CacheValue::ModpackFiles(_)
             | CacheValue::EmbeddedContentMetadata(_)
-            | CacheValue::ProjectVersions(_) => None,
+            | CacheValue::ProjectVersions(_)
+            | CacheValue::SharedInstanceLibrary(_) => None,
         }
     }
 
@@ -857,6 +899,9 @@ impl CacheValue {
                 serde_json::to_value(metadata)
             }
             CacheValue::ProjectVersions(pv) => serde_json::to_value(pv),
+            CacheValue::SharedInstanceLibrary(library) => {
+                serde_json::to_value(library)
+            }
         }
         .context("failed to serialize cache value")?;
 
@@ -917,6 +962,22 @@ macro_rules! impl_cache_methods {
                     {
                         let entry =
                             CachedEntry::get_many(CacheValueType::$variant, ids, cache_behaviour, pool, fetch_semaphore).await?;
+
+                        Ok(entry.into_iter().filter_map(|x| if let Some(CacheValue::$variant(value)) = x.data {
+                            Some(value)
+                        } else {
+                            None
+                        }).collect())
+                    }
+
+                    #[tracing::instrument(skip(pool))]
+                    pub async fn [<get_cached_ $variant:snake _many>](
+                        ids: &[&str],
+                        pool: &SqlitePool,
+                    ) -> crate::Result<Vec<$type>>
+                    {
+                        let entry =
+                            CachedEntry::get_cached_many(CacheValueType::$variant, ids, pool).await?;
 
                         Ok(entry.into_iter().filter_map(|x| if let Some(CacheValue::$variant(value)) = x.data {
                             Some(value)
@@ -1015,6 +1076,32 @@ impl CachedEntry {
         pool: &SqlitePool,
         fetch_semaphore: &FetchSemaphore,
     ) -> crate::Result<Vec<Self>> {
+        Self::get_many_inner(
+            type_,
+            keys,
+            cache_behaviour,
+            pool,
+            Some(fetch_semaphore),
+        )
+        .await
+    }
+
+    #[tracing::instrument(skip(pool))]
+    pub async fn get_cached_many(
+        type_: CacheValueType,
+        keys: &[&str],
+        pool: &SqlitePool,
+    ) -> crate::Result<Vec<Self>> {
+        Self::get_many_inner(type_, keys, None, pool, None).await
+    }
+
+    async fn get_many_inner(
+        type_: CacheValueType,
+        keys: &[&str],
+        cache_behaviour: Option<CacheBehaviour>,
+        pool: &SqlitePool,
+        fetch_semaphore: Option<&FetchSemaphore>,
+    ) -> crate::Result<Vec<Self>> {
         if keys.is_empty() {
             return Ok(Vec::new());
         }
@@ -1046,10 +1133,12 @@ impl CachedEntry {
                 r#"
                 SELECT id, data_type, json(data) as "data?: serde_json::Value", alias, expires
                 FROM cache
-                WHERE data_type = $1 AND (
-                    id IN (SELECT value FROM json_each($2))
-                    OR
-                    alias IN (SELECT value FROM json_each($3))
+                WHERE rowid IN (
+                    SELECT rowid FROM cache
+                    WHERE data_type = $1 AND id IN (SELECT value FROM json_each($2))
+                    UNION
+                    SELECT rowid FROM cache
+                    WHERE data_type = $1 AND alias IN (SELECT value FROM json_each($3))
                 )
                 "#,
                 type_str,
@@ -1113,7 +1202,9 @@ impl CachedEntry {
             }
         }
 
-        if !remaining_keys.is_empty() {
+        if let Some(fetch_semaphore) = fetch_semaphore
+            && !remaining_keys.is_empty()
+        {
             let res = Self::fetch_many(
                 type_,
                 remaining_keys.clone(),
@@ -1146,7 +1237,8 @@ impl CachedEntry {
             }
         }
 
-        if !expired_keys.is_empty()
+        if fetch_semaphore.is_some()
+            && !expired_keys.is_empty()
             && (cache_behaviour == CacheBehaviour::StaleWhileRevalidate
                 || cache_behaviour
                     == CacheBehaviour::StaleWhileRevalidateSkipOffline)
@@ -1769,8 +1861,12 @@ impl CachedEntry {
                                     Some(serde_json::json!({
                                         "algorithm": "sha1",
                                         "hashes": remaining_hashes.clone(),
-                                        "loaders": loaders_key.split('+').collect::<Vec<_>>(),
-                                        "game_versions": [game_version],
+                                        "loaders": loaders_key.split('+').filter(|loader| !loader.is_empty()).collect::<Vec<_>>(),
+                                        "game_versions": if game_version.is_empty() {
+                                            Vec::new()
+                                        } else {
+                                            vec![game_version.as_str()]
+                                        },
                                         "version_types": version_types
                                     })),
                                     Some("/v2/version_files/update_many"),
@@ -1842,6 +1938,7 @@ impl CachedEntry {
                                         game_version: game_version.clone(),
                                         loaders: loaders_key
                                             .split('+')
+                                            .filter(|loader| !loader.is_empty())
                                             .map(|x| x.to_string())
                                             .collect(),
                                         channel_policy: channel_policy_key
@@ -1929,6 +2026,7 @@ impl CachedEntry {
                 // Embedded content metadata is populated from local archives.
                 vec![]
             }
+            CacheValueType::SharedInstanceLibrary => vec![],
             CacheValueType::ProjectVersions => {
                 let mut values = vec![];
 
@@ -2098,6 +2196,13 @@ impl CachedEntry {
             CacheValueType::ProjectVersions => CacheValue::ProjectVersions(
                 parse(data, id, "project_versions")?,
             ),
+            CacheValueType::SharedInstanceLibrary => {
+                CacheValue::SharedInstanceLibrary(parse(
+                    data,
+                    id,
+                    "shared_instance_library",
+                )?)
+            }
         };
 
         Ok(value)
@@ -2129,7 +2234,7 @@ impl CachedEntry {
 
         sqlx::query!(
             "
-            INSERT INTO cache (id, data_type, alias, data, expires)
+            INSERT OR REPLACE INTO cache (id, data_type, alias, data, expires)
                 SELECT
                     json_extract(value, '$.id') AS id,
                     json_extract(value, '$.data_type') AS data_type,
@@ -2138,11 +2243,6 @@ impl CachedEntry {
                     json_extract(value, '$.expires') AS expires
                 FROM
                     json_each($1)
-                WHERE TRUE
-            ON CONFLICT (id, data_type) DO UPDATE SET
-                alias = excluded.alias,
-                data = excluded.data,
-                expires = excluded.expires
             ",
             items,
         )
@@ -2223,12 +2323,14 @@ impl CachedEntry {
         version_id: &str,
         file_hashes: Vec<String>,
         project_ids: Vec<String>,
+        paths: Vec<String>,
         pool: &SqlitePool,
     ) -> crate::Result<()> {
         let data = CachedModpackFiles {
             version_id: version_id.to_string(),
             file_hashes,
             project_ids,
+            paths,
         };
 
         let entry = CachedEntry {
@@ -2267,6 +2369,53 @@ impl CachedEntry {
         }
 
         Ok(None)
+    }
+
+    pub async fn cache_shared_instance_library(
+        user_id: &str,
+        instances: Vec<CachedSharedInstanceSummary>,
+        pool: &SqlitePool,
+    ) -> crate::Result<()> {
+        let entry = CachedEntry {
+            id: user_id.to_string(),
+            alias: None,
+            expires: Utc::now().timestamp()
+                + CacheValueType::SharedInstanceLibrary.expiry(),
+            type_: CacheValueType::SharedInstanceLibrary,
+            data: Some(CacheValue::SharedInstanceLibrary(
+                CachedSharedInstanceLibrary {
+                    user_id: user_id.to_string(),
+                    instances,
+                },
+            )),
+        };
+
+        Self::upsert_many(&[entry], pool).await
+    }
+
+    pub async fn get_shared_instance_library(
+        user_id: &str,
+        pool: &SqlitePool,
+        fetch_semaphore: &FetchSemaphore,
+    ) -> crate::Result<Vec<CachedSharedInstanceSummary>> {
+        let entry = Self::get(
+            CacheValueType::SharedInstanceLibrary,
+            user_id,
+            None,
+            pool,
+            fetch_semaphore,
+        )
+        .await?;
+
+        if let Some(CachedEntry {
+            data: Some(CacheValue::SharedInstanceLibrary(library)),
+            ..
+        }) = entry
+        {
+            return Ok(library.instances);
+        }
+
+        Ok(Vec::new())
     }
 
     /// Get versions for a project (without changelogs for fast loading)

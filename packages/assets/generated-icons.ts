@@ -8,6 +8,7 @@ export type IconComponent = FunctionalComponent<SVGAttributes>
 import _AffiliateIcon from './icons/affiliate.svg?component'
 import _AlignLeftIcon from './icons/align-left.svg?component'
 import _AnvilIcon from './icons/anvil.svg?component'
+import _AppWindowIcon from './icons/app-window.svg?component'
 import _ArchiveIcon from './icons/archive.svg?component'
 import _ArrowBigRightDashIcon from './icons/arrow-big-right-dash.svg?component'
 import _ArrowBigUpIcon from './icons/arrow-big-up.svg?component'
@@ -20,12 +21,15 @@ import _ArrowDownWideNarrowIcon from './icons/arrow-down-wide-narrow.svg?compone
 import _ArrowDownZAIcon from './icons/arrow-down-z-a.svg?component'
 import _ArrowLeftIcon from './icons/arrow-left.svg?component'
 import _ArrowLeftRightIcon from './icons/arrow-left-right.svg?component'
+import _ArrowRightToLineIcon from './icons/arrow-right-to-line.svg?component'
 import _ArrowUpIcon from './icons/arrow-up.svg?component'
 import _ArrowUpDownIcon from './icons/arrow-up-down.svg?component'
 import _ArrowUpFromLineIcon from './icons/arrow-up-from-line.svg?component'
+import _ArrowUpNarrowWideIcon from './icons/arrow-up-narrow-wide.svg?component'
 import _ArrowUpRightIcon from './icons/arrow-up-right.svg?component'
 import _ArrowUpZAIcon from './icons/arrow-up-z-a.svg?component'
 import _AsteriskIcon from './icons/asterisk.svg?component'
+import _AtSignIcon from './icons/at-sign.svg?component'
 import _BadgeCheckIcon from './icons/badge-check.svg?component'
 import _BadgeDollarSignIcon from './icons/badge-dollar-sign.svg?component'
 import _AlphaBadge from './icons/badges/alpha.svg?component'
@@ -72,6 +76,7 @@ import _BugIcon from './icons/bug.svg?component'
 import _CalendarIcon from './icons/calendar.svg?component'
 import _CalendarArrowDownIcon from './icons/calendar-arrow-down.svg?component'
 import _CalendarClockIcon from './icons/calendar-clock.svg?component'
+import _CameraIcon from './icons/camera.svg?component'
 import _CardIcon from './icons/card.svg?component'
 import _ChartIcon from './icons/chart.svg?component'
 import _ChartAreaIcon from './icons/chart-area.svg?component'
@@ -84,6 +89,8 @@ import _ChevronDownIcon from './icons/chevron-down.svg?component'
 import _ChevronLeftIcon from './icons/chevron-left.svg?component'
 import _ChevronRightIcon from './icons/chevron-right.svg?component'
 import _ChevronUpIcon from './icons/chevron-up.svg?component'
+import _ChevronsDownUpIcon from './icons/chevrons-down-up.svg?component'
+import _ChevronsUpDownIcon from './icons/chevrons-up-down.svg?component'
 import _CircleIcon from './icons/circle.svg?component'
 import _CircleAlertIcon from './icons/circle-alert.svg?component'
 import _CircleArrowRightIcon from './icons/circle-arrow-right.svg?component'
@@ -96,11 +103,14 @@ import _CircuitBoardIcon from './icons/circuit-board.svg?component'
 import _ClearIcon from './icons/clear.svg?component'
 import _ClientIcon from './icons/client.svg?component'
 import _ClipboardCopyIcon from './icons/clipboard-copy.svg?component'
+import _ClipboardListIcon from './icons/clipboard-list.svg?component'
 import _ClockIcon from './icons/clock.svg?component'
 import _ClockArrowDownIcon from './icons/clock-arrow-down.svg?component'
 import _ClockArrowUpIcon from './icons/clock-arrow-up.svg?component'
 import _CloudIcon from './icons/cloud.svg?component'
+import _CloudAlertIcon from './icons/cloud-alert.svg?component'
 import _CodeIcon from './icons/code.svg?component'
+import _CodeXmlIcon from './icons/code-xml.svg?component'
 import _CoffeeIcon from './icons/coffee.svg?component'
 import _CogIcon from './icons/cog.svg?component'
 import _CoinsIcon from './icons/coins.svg?component'
@@ -133,8 +143,11 @@ import _FileIcon from './icons/file.svg?component'
 import _FileArchiveIcon from './icons/file-archive.svg?component'
 import _FileCodeIcon from './icons/file-code.svg?component'
 import _FileCogIcon from './icons/file-cog.svg?component'
+import _FileExclamationPointIcon from './icons/file-exclamation-point.svg?component'
 import _FileImageIcon from './icons/file-image.svg?component'
 import _FilePlusIcon from './icons/file-plus.svg?component'
+import _FileQuestionMarkIcon from './icons/file-question-mark.svg?component'
+import _FileScanIcon from './icons/file-scan.svg?component'
 import _FileSearchCornerIcon from './icons/file-search-corner.svg?component'
 import _FileTextIcon from './icons/file-text.svg?component'
 import _FilterIcon from './icons/filter.svg?component'
@@ -146,9 +159,12 @@ import _FolderCogIcon from './icons/folder-cog.svg?component'
 import _FolderOpenIcon from './icons/folder-open.svg?component'
 import _FolderSearchIcon from './icons/folder-search.svg?component'
 import _FolderUpIcon from './icons/folder-up.svg?component'
+import _FootprintsIcon from './icons/footprints.svg?component'
+import _FunnelPlusIcon from './icons/funnel-plus.svg?component'
 import _GameIcon from './icons/game.svg?component'
 import _GapIcon from './icons/gap.svg?component'
 import _GaugeIcon from './icons/gauge.svg?component'
+import _GavelIcon from './icons/gavel.svg?component'
 import _GenericListIcon from './icons/generic-list.svg?component'
 import _GiftIcon from './icons/gift.svg?component'
 import _GitCommitHorizontalIcon from './icons/git-commit-horizontal.svg?component'
@@ -160,6 +176,7 @@ import _GridIcon from './icons/grid.svg?component'
 import _GripVerticalIcon from './icons/grip-vertical.svg?component'
 import _HamburgerIcon from './icons/hamburger.svg?component'
 import _HammerIcon from './icons/hammer.svg?component'
+import _HandCoinsIcon from './icons/hand-coins.svg?component'
 import _HandHelpingIcon from './icons/hand-helping.svg?component'
 import _HashIcon from './icons/hash.svg?component'
 import _Heading1Icon from './icons/heading-1.svg?component'
@@ -171,7 +188,9 @@ import _HeartMinusIcon from './icons/heart-minus.svg?component'
 import _HighlighterIcon from './icons/highlighter.svg?component'
 import _HistoryIcon from './icons/history.svg?component'
 import _HomeIcon from './icons/home.svg?component'
+import _HourglassIcon from './icons/hourglass.svg?component'
 import _ImageIcon from './icons/image.svg?component'
+import _ImageOffIcon from './icons/image-off.svg?component'
 import _ImagesIcon from './icons/images.svg?component'
 import _ImportIcon from './icons/import.svg?component'
 import _InProgressIcon from './icons/in-progress.svg?component'
@@ -199,6 +218,7 @@ import _ListEndIcon from './icons/list-end.svg?component'
 import _ListFilterIcon from './icons/list-filter.svg?component'
 import _ListOrderedIcon from './icons/list-ordered.svg?component'
 import _ListPlusIcon from './icons/list-plus.svg?component'
+import _ListTreeIcon from './icons/list-tree.svg?component'
 import _LoaderIcon from './icons/loader.svg?component'
 import _LoaderCircleIcon from './icons/loader-circle.svg?component'
 import _LoaderSpinnerIcon from './icons/loader-spinner.svg?component'
@@ -232,6 +252,7 @@ import _MoveUpRightIcon from './icons/move-up-right.svg?component'
 import _NewspaperIcon from './icons/newspaper.svg?component'
 import _NoSignalIcon from './icons/no-signal.svg?component'
 import _NotepadTextIcon from './icons/notepad-text.svg?component'
+import _OctagonAlertIcon from './icons/octagon-alert.svg?component'
 import _OmorphiaIcon from './icons/omorphia.svg?component'
 import _OnlineIndicatorIcon from './icons/online-indicator.svg?component'
 import _OrganizationIcon from './icons/organization.svg?component'
@@ -251,6 +272,7 @@ import _PanelRightOpenIcon from './icons/panel-right-open.svg?component'
 import _PanelTopIcon from './icons/panel-top.svg?component'
 import _PanelTopCloseIcon from './icons/panel-top-close.svg?component'
 import _PanelTopOpenIcon from './icons/panel-top-open.svg?component'
+import _PartyPopperIcon from './icons/party-popper.svg?component'
 import _PauseIcon from './icons/pause.svg?component'
 import _PencilIcon from './icons/pencil.svg?component'
 import _PickaxeIcon from './icons/pickaxe.svg?component'
@@ -263,6 +285,7 @@ import _PowerOffIcon from './icons/power-off.svg?component'
 import _RadioButtonIcon from './icons/radio-button.svg?component'
 import _RadioButtonCheckedIcon from './icons/radio-button-checked.svg?component'
 import _RadioTowerIcon from './icons/radio-tower.svg?component'
+import _ReceiptIcon from './icons/receipt.svg?component'
 import _ReceiptTextIcon from './icons/receipt-text.svg?component'
 import _RedoIcon from './icons/redo.svg?component'
 import _RefreshCwIcon from './icons/refresh-cw.svg?component'
@@ -273,13 +296,17 @@ import _RightArrowIcon from './icons/right-arrow.svg?component'
 import _RocketIcon from './icons/rocket.svg?component'
 import _RotateClockwiseIcon from './icons/rotate-clockwise.svg?component'
 import _RotateCounterClockwiseIcon from './icons/rotate-counter-clockwise.svg?component'
+import _RouteOffIcon from './icons/route-off.svg?component'
 import _RssIcon from './icons/rss.svg?component'
 import _SaveIcon from './icons/save.svg?component'
 import _ScaleIcon from './icons/scale.svg?component'
 import _ScanEyeIcon from './icons/scan-eye.svg?component'
+import _ScanSearchIcon from './icons/scan-search.svg?component'
 import _SearchIcon from './icons/search.svg?component'
+import _SearchXIcon from './icons/search-x.svg?component'
 import _SendIcon from './icons/send.svg?component'
 import _ServerIcon from './icons/server.svg?component'
+import _ServerCrashIcon from './icons/server-crash.svg?component'
 import _ServerPlusIcon from './icons/server-plus.svg?component'
 import _ServerSearchIcon from './icons/server-search.svg?component'
 import _ServerStackIcon from './icons/server-stack.svg?component'
@@ -289,12 +316,14 @@ import _ShareIcon from './icons/share.svg?component'
 import _ShieldIcon from './icons/shield.svg?component'
 import _ShieldAlertIcon from './icons/shield-alert.svg?component'
 import _ShieldCheckIcon from './icons/shield-check.svg?component'
+import _ShieldOffIcon from './icons/shield-off.svg?component'
 import _ShirtIcon from './icons/shirt.svg?component'
 import _ShredderIcon from './icons/shredder.svg?component'
 import _SignalIcon from './icons/signal.svg?component'
 import _SignatureIcon from './icons/signature.svg?component'
 import _SkullIcon from './icons/skull.svg?component'
 import _SlashIcon from './icons/slash.svg?component'
+import _SlidersVerticalIcon from './icons/sliders-vertical.svg?component'
 import _SmartphoneIcon from './icons/smartphone.svg?component'
 import _SortAscIcon from './icons/sort-asc.svg?component'
 import _SortDescIcon from './icons/sort-desc.svg?component'
@@ -302,7 +331,9 @@ import _SparklesIcon from './icons/sparkles.svg?component'
 import _SpinnerIcon from './icons/spinner.svg?component'
 import _SplitIcon from './icons/split.svg?component'
 import _SquareIcon from './icons/square.svg?component'
+import _SquareArrowOutUpRightIcon from './icons/square-arrow-out-up-right.svg?component'
 import _SquarePlusIcon from './icons/square-plus.svg?component'
+import _SquareTextIcon from './icons/square-text.svg?component'
 import _StarIcon from './icons/star.svg?component'
 import _StickyNotePlusIcon from './icons/sticky-note-plus.svg?component'
 import _StopCircleIcon from './icons/stop-circle.svg?component'
@@ -450,7 +481,9 @@ import _TerminalSquareIcon from './icons/terminal-square.svg?component'
 import _TestIcon from './icons/test.svg?component'
 import _TextCursorInputIcon from './icons/text-cursor-input.svg?component'
 import _TextQuoteIcon from './icons/text-quote.svg?component'
+import _TextSearchIcon from './icons/text-search.svg?component'
 import _TimerIcon from './icons/timer.svg?component'
+import _TimerOffIcon from './icons/timer-off.svg?component'
 import _ToggleLeftIcon from './icons/toggle-left.svg?component'
 import _ToggleRightIcon from './icons/toggle-right.svg?component'
 import _TransferIcon from './icons/transfer.svg?component'
@@ -473,13 +506,18 @@ import _UploadIcon from './icons/upload.svg?component'
 import _UserIcon from './icons/user.svg?component'
 import _UserCogIcon from './icons/user-cog.svg?component'
 import _UserKeyIcon from './icons/user-key.svg?component'
+import _UserLockIcon from './icons/user-lock.svg?component'
+import _UserMinusIcon from './icons/user-minus.svg?component'
+import _UserPenIcon from './icons/user-pen.svg?component'
 import _UserPlusIcon from './icons/user-plus.svg?component'
 import _UserRoundIcon from './icons/user-round.svg?component'
+import _UserRoundXIcon from './icons/user-round-x.svg?component'
 import _UserSearchIcon from './icons/user-search.svg?component'
 import _UserXIcon from './icons/user-x.svg?component'
 import _UsersIcon from './icons/users.svg?component'
 import _VersionIcon from './icons/version.svg?component'
 import _VideoIcon from './icons/video.svg?component'
+import _VirusIcon from './icons/virus.svg?component'
 import _Volume2Icon from './icons/volume-2.svg?component'
 import _VolumeXIcon from './icons/volume-x.svg?component'
 import _WikiIcon from './icons/wiki.svg?component'
@@ -495,6 +533,7 @@ import _ZoomOutIcon from './icons/zoom-out.svg?component'
 export const AffiliateIcon = _AffiliateIcon
 export const AlignLeftIcon = _AlignLeftIcon
 export const AnvilIcon = _AnvilIcon
+export const AppWindowIcon = _AppWindowIcon
 export const ArchiveIcon = _ArchiveIcon
 export const ArrowBigRightDashIcon = _ArrowBigRightDashIcon
 export const ArrowBigUpIcon = _ArrowBigUpIcon
@@ -507,12 +546,15 @@ export const ArrowDownWideNarrowIcon = _ArrowDownWideNarrowIcon
 export const ArrowDownZAIcon = _ArrowDownZAIcon
 export const ArrowLeftIcon = _ArrowLeftIcon
 export const ArrowLeftRightIcon = _ArrowLeftRightIcon
+export const ArrowRightToLineIcon = _ArrowRightToLineIcon
 export const ArrowUpIcon = _ArrowUpIcon
 export const ArrowUpDownIcon = _ArrowUpDownIcon
 export const ArrowUpFromLineIcon = _ArrowUpFromLineIcon
+export const ArrowUpNarrowWideIcon = _ArrowUpNarrowWideIcon
 export const ArrowUpRightIcon = _ArrowUpRightIcon
 export const ArrowUpZAIcon = _ArrowUpZAIcon
 export const AsteriskIcon = _AsteriskIcon
+export const AtSignIcon = _AtSignIcon
 export const BadgeCheckIcon = _BadgeCheckIcon
 export const BadgeDollarSignIcon = _BadgeDollarSignIcon
 export const AlphaBadge = _AlphaBadge
@@ -559,6 +601,7 @@ export const BugIcon = _BugIcon
 export const CalendarIcon = _CalendarIcon
 export const CalendarArrowDownIcon = _CalendarArrowDownIcon
 export const CalendarClockIcon = _CalendarClockIcon
+export const CameraIcon = _CameraIcon
 export const CardIcon = _CardIcon
 export const ChartIcon = _ChartIcon
 export const ChartAreaIcon = _ChartAreaIcon
@@ -571,6 +614,8 @@ export const ChevronDownIcon = _ChevronDownIcon
 export const ChevronLeftIcon = _ChevronLeftIcon
 export const ChevronRightIcon = _ChevronRightIcon
 export const ChevronUpIcon = _ChevronUpIcon
+export const ChevronsDownUpIcon = _ChevronsDownUpIcon
+export const ChevronsUpDownIcon = _ChevronsUpDownIcon
 export const CircleIcon = _CircleIcon
 export const CircleAlertIcon = _CircleAlertIcon
 export const CircleArrowRightIcon = _CircleArrowRightIcon
@@ -583,11 +628,14 @@ export const CircuitBoardIcon = _CircuitBoardIcon
 export const ClearIcon = _ClearIcon
 export const ClientIcon = _ClientIcon
 export const ClipboardCopyIcon = _ClipboardCopyIcon
+export const ClipboardListIcon = _ClipboardListIcon
 export const ClockIcon = _ClockIcon
 export const ClockArrowDownIcon = _ClockArrowDownIcon
 export const ClockArrowUpIcon = _ClockArrowUpIcon
 export const CloudIcon = _CloudIcon
+export const CloudAlertIcon = _CloudAlertIcon
 export const CodeIcon = _CodeIcon
+export const CodeXmlIcon = _CodeXmlIcon
 export const CoffeeIcon = _CoffeeIcon
 export const CogIcon = _CogIcon
 export const CoinsIcon = _CoinsIcon
@@ -620,8 +668,11 @@ export const FileIcon = _FileIcon
 export const FileArchiveIcon = _FileArchiveIcon
 export const FileCodeIcon = _FileCodeIcon
 export const FileCogIcon = _FileCogIcon
+export const FileExclamationPointIcon = _FileExclamationPointIcon
 export const FileImageIcon = _FileImageIcon
 export const FilePlusIcon = _FilePlusIcon
+export const FileQuestionMarkIcon = _FileQuestionMarkIcon
+export const FileScanIcon = _FileScanIcon
 export const FileSearchCornerIcon = _FileSearchCornerIcon
 export const FileTextIcon = _FileTextIcon
 export const FilterIcon = _FilterIcon
@@ -633,9 +684,12 @@ export const FolderCogIcon = _FolderCogIcon
 export const FolderOpenIcon = _FolderOpenIcon
 export const FolderSearchIcon = _FolderSearchIcon
 export const FolderUpIcon = _FolderUpIcon
+export const FootprintsIcon = _FootprintsIcon
+export const FunnelPlusIcon = _FunnelPlusIcon
 export const GameIcon = _GameIcon
 export const GapIcon = _GapIcon
 export const GaugeIcon = _GaugeIcon
+export const GavelIcon = _GavelIcon
 export const GenericListIcon = _GenericListIcon
 export const GiftIcon = _GiftIcon
 export const GitCommitHorizontalIcon = _GitCommitHorizontalIcon
@@ -647,6 +701,7 @@ export const GridIcon = _GridIcon
 export const GripVerticalIcon = _GripVerticalIcon
 export const HamburgerIcon = _HamburgerIcon
 export const HammerIcon = _HammerIcon
+export const HandCoinsIcon = _HandCoinsIcon
 export const HandHelpingIcon = _HandHelpingIcon
 export const HashIcon = _HashIcon
 export const Heading1Icon = _Heading1Icon
@@ -658,7 +713,9 @@ export const HeartMinusIcon = _HeartMinusIcon
 export const HighlighterIcon = _HighlighterIcon
 export const HistoryIcon = _HistoryIcon
 export const HomeIcon = _HomeIcon
+export const HourglassIcon = _HourglassIcon
 export const ImageIcon = _ImageIcon
+export const ImageOffIcon = _ImageOffIcon
 export const ImagesIcon = _ImagesIcon
 export const ImportIcon = _ImportIcon
 export const InProgressIcon = _InProgressIcon
@@ -686,6 +743,7 @@ export const ListEndIcon = _ListEndIcon
 export const ListFilterIcon = _ListFilterIcon
 export const ListOrderedIcon = _ListOrderedIcon
 export const ListPlusIcon = _ListPlusIcon
+export const ListTreeIcon = _ListTreeIcon
 export const LoaderIcon = _LoaderIcon
 export const LoaderCircleIcon = _LoaderCircleIcon
 export const LoaderSpinnerIcon = _LoaderSpinnerIcon
@@ -719,6 +777,7 @@ export const MoveUpRightIcon = _MoveUpRightIcon
 export const NewspaperIcon = _NewspaperIcon
 export const NoSignalIcon = _NoSignalIcon
 export const NotepadTextIcon = _NotepadTextIcon
+export const OctagonAlertIcon = _OctagonAlertIcon
 export const OmorphiaIcon = _OmorphiaIcon
 export const OnlineIndicatorIcon = _OnlineIndicatorIcon
 export const OrganizationIcon = _OrganizationIcon
@@ -738,6 +797,7 @@ export const PanelRightOpenIcon = _PanelRightOpenIcon
 export const PanelTopIcon = _PanelTopIcon
 export const PanelTopCloseIcon = _PanelTopCloseIcon
 export const PanelTopOpenIcon = _PanelTopOpenIcon
+export const PartyPopperIcon = _PartyPopperIcon
 export const PauseIcon = _PauseIcon
 export const PencilIcon = _PencilIcon
 export const PickaxeIcon = _PickaxeIcon
@@ -750,6 +810,7 @@ export const PowerOffIcon = _PowerOffIcon
 export const RadioButtonIcon = _RadioButtonIcon
 export const RadioButtonCheckedIcon = _RadioButtonCheckedIcon
 export const RadioTowerIcon = _RadioTowerIcon
+export const ReceiptIcon = _ReceiptIcon
 export const ReceiptTextIcon = _ReceiptTextIcon
 export const RedoIcon = _RedoIcon
 export const RefreshCwIcon = _RefreshCwIcon
@@ -760,13 +821,17 @@ export const RightArrowIcon = _RightArrowIcon
 export const RocketIcon = _RocketIcon
 export const RotateClockwiseIcon = _RotateClockwiseIcon
 export const RotateCounterClockwiseIcon = _RotateCounterClockwiseIcon
+export const RouteOffIcon = _RouteOffIcon
 export const RssIcon = _RssIcon
 export const SaveIcon = _SaveIcon
 export const ScaleIcon = _ScaleIcon
 export const ScanEyeIcon = _ScanEyeIcon
+export const ScanSearchIcon = _ScanSearchIcon
 export const SearchIcon = _SearchIcon
+export const SearchXIcon = _SearchXIcon
 export const SendIcon = _SendIcon
 export const ServerIcon = _ServerIcon
+export const ServerCrashIcon = _ServerCrashIcon
 export const ServerPlusIcon = _ServerPlusIcon
 export const ServerSearchIcon = _ServerSearchIcon
 export const ServerStackIcon = _ServerStackIcon
@@ -776,12 +841,14 @@ export const ShareIcon = _ShareIcon
 export const ShieldIcon = _ShieldIcon
 export const ShieldAlertIcon = _ShieldAlertIcon
 export const ShieldCheckIcon = _ShieldCheckIcon
+export const ShieldOffIcon = _ShieldOffIcon
 export const ShirtIcon = _ShirtIcon
 export const ShredderIcon = _ShredderIcon
 export const SignalIcon = _SignalIcon
 export const SignatureIcon = _SignatureIcon
 export const SkullIcon = _SkullIcon
 export const SlashIcon = _SlashIcon
+export const SlidersVerticalIcon = _SlidersVerticalIcon
 export const SmartphoneIcon = _SmartphoneIcon
 export const SortAscIcon = _SortAscIcon
 export const SortDescIcon = _SortDescIcon
@@ -789,7 +856,9 @@ export const SparklesIcon = _SparklesIcon
 export const SpinnerIcon = _SpinnerIcon
 export const SplitIcon = _SplitIcon
 export const SquareIcon = _SquareIcon
+export const SquareArrowOutUpRightIcon = _SquareArrowOutUpRightIcon
 export const SquarePlusIcon = _SquarePlusIcon
+export const SquareTextIcon = _SquareTextIcon
 export const StarIcon = _StarIcon
 export const StickyNotePlusIcon = _StickyNotePlusIcon
 export const StopCircleIcon = _StopCircleIcon
@@ -937,7 +1006,9 @@ export const TerminalSquareIcon = _TerminalSquareIcon
 export const TestIcon = _TestIcon
 export const TextCursorInputIcon = _TextCursorInputIcon
 export const TextQuoteIcon = _TextQuoteIcon
+export const TextSearchIcon = _TextSearchIcon
 export const TimerIcon = _TimerIcon
+export const TimerOffIcon = _TimerOffIcon
 export const ToggleLeftIcon = _ToggleLeftIcon
 export const ToggleRightIcon = _ToggleRightIcon
 export const TransferIcon = _TransferIcon
@@ -960,13 +1031,18 @@ export const UploadIcon = _UploadIcon
 export const UserIcon = _UserIcon
 export const UserCogIcon = _UserCogIcon
 export const UserKeyIcon = _UserKeyIcon
+export const UserLockIcon = _UserLockIcon
+export const UserMinusIcon = _UserMinusIcon
+export const UserPenIcon = _UserPenIcon
 export const UserPlusIcon = _UserPlusIcon
 export const UserRoundIcon = _UserRoundIcon
+export const UserRoundXIcon = _UserRoundXIcon
 export const UserSearchIcon = _UserSearchIcon
 export const UserXIcon = _UserXIcon
 export const UsersIcon = _UsersIcon
 export const VersionIcon = _VersionIcon
 export const VideoIcon = _VideoIcon
+export const VirusIcon = _VirusIcon
 export const Volume2Icon = _Volume2Icon
 export const VolumeXIcon = _VolumeXIcon
 export const WikiIcon = _WikiIcon

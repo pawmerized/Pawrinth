@@ -16,6 +16,8 @@ pub struct UserPreferences {
     pub sidebars: SidebarPreferences,
     #[component(nested)]
     pub social: SocialPreferences,
+    #[component(nested)]
+    pub dismissals: DismissalPreferences,
 }
 
 impl UserPreferences {
@@ -151,6 +153,14 @@ pub struct SocialPreferences {
     pub friend_privacy: FriendPrivacy,
     pub shared_instances_privacy: InvitePrivacy,
     pub hosting_access_privacy: InvitePrivacy,
+    pub activity_privacy: ActivityPrivacy,
+}
+
+#[derive(
+    Debug, Serialize, Deserialize, ToSchema, Default, PartialEq, Component,
+)]
+pub struct DismissalPreferences {
+    pub discord_role_banner: bool,
 }
 
 #[derive(
@@ -162,6 +172,16 @@ pub enum FriendPrivacy {
     Mutual,
     #[default]
     Everyone,
+}
+
+#[derive(
+    Debug, Serialize, Deserialize, ToSchema, Default, Clone, PartialEq,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivityPrivacy {
+    None,
+    #[default]
+    Friends,
 }
 
 #[derive(

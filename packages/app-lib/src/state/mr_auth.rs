@@ -1,3 +1,4 @@
+use crate::analytics::{self, AppEventType};
 use crate::state::{CacheBehaviour, CachedEntry};
 use crate::util::fetch::{FetchSemaphore, fetch_advanced};
 use chrono::{DateTime, Duration, TimeZone, Utc};
@@ -52,6 +53,13 @@ impl ModrinthCredentials {
                 } else {
                     Self::remove(&creds.user_id, exec).await?;
 
+                    analytics::add_event(
+                        "Generic",
+                        AppEventType::ModrinthSignOut {
+                            is_refresh_failed: true,
+                        },
+                    );
+
                     Ok(None)
                 }
             } else {
@@ -85,6 +93,14 @@ impl ModrinthCredentials {
             user_id: x.id,
             active: x.active == 1,
         }))
+    }
+
+    pub async fn get_active_user_id(
+        exec: impl sqlx::Executor<'_, Database = sqlx::Sqlite>,
+    ) -> crate::Result<Option<String>> {
+        Ok(Self::get_active(exec)
+            .await?
+            .map(|credentials| credentials.user_id))
     }
 
     pub async fn get_all(

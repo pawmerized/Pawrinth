@@ -16,7 +16,7 @@ export default defineConfig({
 				github: 'https://github.com/modrinth/code',
 				discord: 'https://discord.modrinth.com',
 				'x.com': 'https://x.com/modrinth',
-				mastodon: 'https://floss.social/@modrinth',
+				mastodon: 'https://mastodon.social/@modrinth',
 				threads: 'https://threads.net/@modrinth',
 			},
 			logo: {
@@ -25,8 +25,8 @@ export default defineConfig({
 				replacesTitle: true,
 			},
 			customCss: [
-				'@modrinth/assets/styles/variables.scss',
-				'@modrinth/assets/styles/inter.scss',
+				'@modrinth/assets/styles/variables.css',
+				'@modrinth/assets/styles/inter.css',
 				'./src/styles/modrinth.css',
 			],
 			plugins: [

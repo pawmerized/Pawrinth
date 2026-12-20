@@ -8,27 +8,6 @@ import {
 	useInstanceFilterSync,
 } from './instance-filter-sync'
 import { readInstanceTarget } from './instance-target'
-import { preferStableVersion } from './version-choice'
-
-describe('preferring a version', () => {
-	const beta = { id: 'beta', version_type: 'beta' }
-	const alpha = { id: 'alpha', version_type: 'alpha' }
-	const newest = { id: 'newest', version_type: 'release' }
-	const older = { id: 'older', version_type: 'release' }
-
-	it('takes a stable release over a newer beta or alpha', () => {
-		expect(preferStableVersion([alpha, beta, newest, older])?.id).toBe('newest')
-	})
-
-	it('falls back to a beta, then an alpha, only when it has to', () => {
-		expect(preferStableVersion([alpha, beta])?.id).toBe('beta')
-		expect(preferStableVersion([alpha])?.id).toBe('alpha')
-	})
-
-	it('has nothing to offer from an empty list', () => {
-		expect(preferStableVersion([])).toBeUndefined()
-	})
-})
 
 describe('reading what an instance runs', () => {
 	it.each(['fabric', 'forge', 'neoforge', 'quilt'])('recognizes %s', (loader) => {

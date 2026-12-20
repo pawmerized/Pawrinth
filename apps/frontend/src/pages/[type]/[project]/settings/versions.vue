@@ -120,7 +120,7 @@
 							tone: 'red',
 							hoverFilled: true,
 							action: () =>
-								auth.user ? reportVersion(version.id) : navigateTo(getSignInRouteObj(route)),
+								auth.user ? reportVersion(version.id) : promptAuth(getSignInRouteObj(route)),
 							shown: !currentMember,
 						},
 						{ type: 'divider', shown: !!currentMember || flags.developerMode },
@@ -296,7 +296,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { Labrinth } from '@modrinth/api-client'
+import { getApiErrorMessage, type Labrinth } from '@modrinth/api-client'
 import {
 	BoxIcon,
 	ClipboardCopyIcon,
@@ -334,6 +334,7 @@ import EditVersionMenu from '~/components/ui/create-project-version/EditVersionM
 import ProjectIssueCard from '~/components/ui/project-issue-card/index.vue'
 import ValidationMessage from '~/components/ValidationMessage.vue'
 import { getSignInRouteObj } from '~/composables/auth.ts'
+import { promptAuth } from '~/composables/auth-modal.ts'
 import { useProjectNagMessages } from '~/composables/project-nag-validation'
 import { reportVersion } from '~/utils/report-helpers.ts'
 
@@ -439,7 +440,7 @@ async function deleteVersion() {
 	} catch (err: any) {
 		addNotification({
 			title: formatMessage(commonMessages.errorNotificationTitle),
-			text: err.data ? err.data.description : err,
+			text: getApiErrorMessage(err),
 			type: 'error',
 		})
 	}

@@ -1,6 +1,6 @@
 use self::payments::*;
 use self::update_subscriptions::*;
-use crate::auth::get_user_from_headers;
+use crate::auth::{UserWithScopes, get_user_from_headers};
 use crate::database::models::charge_item::DBCharge;
 use crate::database::models::ids::DBUserSubscriptionId;
 use crate::database::models::notification_item::NotificationBuilder;
@@ -21,10 +21,16 @@ use crate::models::pats::Scopes;
 use crate::models::users::Badges;
 use crate::queue::session::AuthQueue;
 use crate::routes::ApiError;
+use crate::util::MinecraftMeta;
 use crate::util::anrok;
 use crate::util::error::ApiContext as _;
 use crate::util::error::Context as _;
+use crate::util::guards::{is_configured_secret, secret_matches};
+use crate::util::http::HTTP_CLIENT;
+use crate::util::stripe::StripeContext as _;
+use ::stripe_webhook::{EventObject, Webhook, WebhookError};
 use actix_web::{HttpRequest, HttpResponse, delete, get, patch, post, web};
+use anyhow::anyhow;
 use ariadne::ids::base62_impl::{parse_base62, to_base62};
 use chrono::{Duration, Utc};
 use rust_decimal::Decimal;
@@ -32,12 +38,17 @@ use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::str::FromStr;
-use stripe::{
-    CreateRefund, CreateSetupIntent, CreateSetupIntentAutomaticPaymentMethods,
+use stripe_core::charge::RetrieveCharge;
+use stripe_core::payment_intent::RetrievePaymentIntent;
+use stripe_core::refund::CreateRefund;
+use stripe_core::setup_intent::{
+    CreateSetupIntent, CreateSetupIntentAutomaticPaymentMethods,
     CreateSetupIntentAutomaticPaymentMethodsAllowRedirects,
-    CustomerPaymentMethodRetrieval, EventObject, EventType, PaymentIntentId,
-    PaymentMethodId, SetupIntent, Webhook, WebhookError,
 };
+use stripe_payment::payment_method::{
+    DetachPaymentMethod, RetrievePaymentMethod,
+};
+use stripe_shared::{CustomerId, PaymentIntentId, PaymentMethod, RefundId};
 use tracing::{error, warn};
 use xredis::RedisPool;
 
@@ -78,7 +89,7 @@ pub async fn products(
         &**pool, &redis,
     )
     .await
-    .wrap_internal_err("fetching query product with prices from Redis")?;
+    .internal_context("fetching query product with prices from Redis")?;
 
     let products = products
         .into_iter()
@@ -129,7 +140,7 @@ pub async fn subscriptions(
     session_queue: web::Data<AuthQueue>,
     query: web::Query<SubscriptionsQuery>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, scopes } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -137,16 +148,15 @@ pub async fn subscriptions(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let db_subscriptions =
         user_subscription_item::DBUserSubscription::get_all_user(
             if let Some(user_id) = query.user_id {
-                if user.role.is_admin() {
+                if scopes.contains(Scopes::ADMIN_READ) {
                     user_id.into()
                 } else {
-                    return Err(ApiError::Request(eyre::eyre!(
+                    return Err(ApiError::Request(anyhow!(
                         "You cannot see the subscriptions of other users!",
                     )));
                 }
@@ -156,14 +166,14 @@ pub async fn subscriptions(
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching user subscriptions from database")?;
+        .internal_context("fetching user subscriptions from database")?;
 
     let mut subscriptions = Vec::with_capacity(db_subscriptions.len());
     for subscription in db_subscriptions {
         let next_charge_tax_amount =
             DBCharge::get_open_subscription(subscription.id, &**pool)
                 .await
-                .wrap_internal_err("fetching charge from database")?
+                .internal_context("fetching charge from database")?
                 .map(|charge| charge.tax_amount);
 
         subscriptions.push(UserSubscriptionWithNextChargeTaxAmount {
@@ -209,7 +219,7 @@ pub async fn refund_charge(
     stripe_client: web::Data<stripe::Client>,
     anrok_client: web::Data<anrok::Client>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, scopes } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -217,24 +227,23 @@ pub async fn refund_charge(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let (id,) = info.into_inner();
 
-    if !user.role.is_admin() {
-        return Err(ApiError::Auth(eyre::eyre!(
+    if !scopes.contains(Scopes::ADMIN_WRITE) {
+        return Err(ApiError::Auth(anyhow!(
             "You do not have permission to refund a subscription!",
         )));
     }
 
     if let Some(charge) = DBCharge::get(id.into(), &**pool)
         .await
-        .wrap_internal_err("fetching charge from database")?
+        .internal_context("fetching charge from database")?
     {
         let refunds = DBCharge::get_children(id.into(), &**pool)
             .await
-            .wrap_internal_err("fetching charges from database")?;
+            .internal_context("fetching charges from database")?;
         let refunds = -refunds
             .into_iter()
             .filter_map(|x| match x.status {
@@ -256,13 +265,13 @@ pub async fn refund_charge(
         };
 
         if charge.status != ChargeStatus::Succeeded {
-            return Err(ApiError::Request(eyre::eyre!(
+            return Err(ApiError::Request(anyhow!(
                 "This charge cannot be refunded!",
             )));
         }
 
         if (refundable - refund_amount) < 0 {
-            return Err(ApiError::Request(eyre::eyre!(
+            return Err(ApiError::Request(anyhow!(
                 "You cannot refund more than the amount of the charge!",
             )));
         }
@@ -272,10 +281,9 @@ pub async fn refund_charge(
         } else {
             match charge.payment_platform {
                 PaymentPlatform::Stripe => {
-                    if let Some(payment_platform_id) =
-                        charge.payment_platform_id.and_then(|x| {
-                            stripe::PaymentIntentId::from_str(&x).ok()
-                        })
+                    if let Some(payment_platform_id) = charge
+                        .payment_platform_id
+                        .and_then(|x| PaymentIntentId::from_str(&x).ok())
                     {
                         let mut metadata = HashMap::new();
 
@@ -288,13 +296,13 @@ pub async fn refund_charge(
                             to_base62(charge.id.0 as u64),
                         );
 
-                        let pi = stripe::PaymentIntent::retrieve(
-                            &stripe_client,
-                            &payment_platform_id,
-                            &["payment_method"],
+                        let pi = RetrievePaymentIntent::new(
+                            payment_platform_id.clone(),
                         )
+                        .expand(["payment_method".to_owned()])
+                        .send(&**stripe_client)
                         .await
-                        .wrap_failed_dependency_err(
+                        .stripe_context(
                             "communicating with payment provider",
                         )?;
 
@@ -303,7 +311,7 @@ pub async fn refund_charge(
                             .and_then(|x| x.into_object())
                             .and_then(|x| x.billing_details.address)
                         else {
-                            return Err(ApiError::Request(eyre::eyre!(
+                            return Err(ApiError::Request(anyhow!(
                                 "Couldn't retrieve billing address for payment method!"
                                     .to_owned(),
                             )));
@@ -314,10 +322,10 @@ pub async fn refund_charge(
                             &**pool,
                         )
                         .await
-                        .wrap_api_err(
+                        .api_context(
                             "executing `product_info_by_product_price_id`",
                         )?
-                        .wrap_request_err_with(|| {
+                        .request_context_with(|| {
                             "could not find product tax info for price ID!"
                                 .to_owned()
                         })?
@@ -336,28 +344,22 @@ pub async fn refund_charge(
                             .zip(charge.tax_transaction_version)
                             .zip(charge.tax_platform_accounting_time)
                         else {
-                            return Err(ApiError::Request(eyre::eyre!(
+                            return Err(ApiError::Request(anyhow!(
                                 "Charge is missing full tax information. Please wait for the original charge to be synchronized with the tax processor."
                                     .to_owned(),
                             )));
                         };
 
-                        let refund = stripe::Refund::create(
-                            &stripe_client,
-                            CreateRefund {
-                                amount: Some(refund_amount),
-                                metadata: Some(metadata),
-                                payment_intent: Some(payment_platform_id),
-
-                                expand: &["balance_transaction"],
-
-                                ..Default::default()
-                            },
-                        )
-                        .await
-                        .wrap_failed_dependency_err(
-                            "communicating with payment provider",
-                        )?;
+                        let refund = CreateRefund::new()
+                            .amount(refund_amount)
+                            .metadata(metadata)
+                            .payment_intent(payment_platform_id.as_str())
+                            .expand(["balance_transaction".to_owned()])
+                            .send(&**stripe_client)
+                            .await
+                            .stripe_context(
+                                "communicating with payment provider",
+                            )?;
 
                         let anrok_txn_result = anrok_client.negate_or_create_partial_negation(
                             original_tax_platform_id,
@@ -386,13 +388,13 @@ pub async fn refund_charge(
                             Some(anrok_txn_result),
                         )
                     } else {
-                        return Err(ApiError::Request(eyre::eyre!(
+                        return Err(ApiError::Request(anyhow!(
                             "Charge does not have attached payment id!",
                         )));
                     }
                 }
                 PaymentPlatform::None => {
-                    return Err(ApiError::Request(eyre::eyre!(
+                    return Err(ApiError::Request(anyhow!(
                         "This charge was not processed via a payment platform."
                             .to_owned(),
                     )));
@@ -403,11 +405,11 @@ pub async fn refund_charge(
         let mut transaction = pool
             .begin()
             .await
-            .wrap_internal_err("starting database transaction")?;
+            .internal_context("starting database transaction")?;
 
         let charge_id = generate_charge_id(&mut transaction)
             .await
-            .wrap_internal_err("generating charge ID")?;
+            .internal_context("generating charge ID")?;
         DBCharge {
             id: charge_id,
             user_id: charge.user_id,
@@ -437,7 +439,7 @@ pub async fn refund_charge(
         }
         .upsert(&mut transaction)
         .await
-        .wrap_internal_err("generating charge ID")?;
+        .internal_context("generating charge ID")?;
 
         if body.0.unprovision.unwrap_or(false)
             && let Some(subscription_id) = charge.subscription_id
@@ -445,7 +447,7 @@ pub async fn refund_charge(
             let open_charge =
                 DBCharge::get_open_subscription(subscription_id, &**pool)
                     .await
-                    .wrap_internal_err("fetching charge from database")?;
+                    .internal_context("fetching charge from database")?;
             if let Some(mut open_charge) = open_charge {
                 open_charge.status = ChargeStatus::Cancelled;
                 open_charge.due = Utc::now();
@@ -453,27 +455,27 @@ pub async fn refund_charge(
                 open_charge
                     .upsert(&mut transaction)
                     .await
-                    .wrap_internal_err("cancelling subscription charge")?;
+                    .internal_context("cancelling subscription charge")?;
             }
         }
 
         transaction
             .commit()
             .await
-            .wrap_internal_err("committing database transaction")?;
+            .internal_context("committing database transaction")?;
 
         if let Some(Err(error)) = anrok_result {
             if let anrok::AnrokError::Conflict(m) = &error
                 && m.contains("transactionExpectedVersionMismatch")
             {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "This refund has been processed on Stripe's end, but not on the tax processor's end. The tax transaction has been modified externally since its creation. \
                     This is likely caused by a change in nexus for the customer's jurisdiction, which lead to a new tax amount paid by the seller being calculated on the transaction. \
                     Manual intervention is required to verify the tax transaction on the platform's end and update the refund's tax transaction record."
                         .to_owned(),
                 )));
             } else {
-                return Err(ApiError::Request(eyre::eyre!(format!(
+                return Err(ApiError::Request(anyhow!(format!(
                     "This refund has been processed on Stripe's end, but not on the tax processor's end. An unexpected error occurred, preventing the refund transaction from being processed \
                     on the tax platform's end. Error: {error}"
                 ))));
@@ -500,7 +502,7 @@ pub async fn reprocess_charge_tax(
     anrok_client: web::Data<anrok::Client>,
     stripe_client: web::Data<stripe::Client>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, scopes } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -508,13 +510,12 @@ pub async fn reprocess_charge_tax(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let (id,) = info.into_inner();
 
-    if !user.role.is_admin() {
-        return Err(ApiError::Auth(eyre::eyre!(
+    if !scopes.contains(Scopes::ADMIN_WRITE) {
+        return Err(ApiError::Auth(anyhow!(
             "You do not have permission to reprocess a tax transaction!",
         )));
     }
@@ -522,58 +523,54 @@ pub async fn reprocess_charge_tax(
     let mut txn = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     let charge_refund = charge_item::DBCharge::get(id.into(), &mut txn)
         .await
-        .wrap_internal_err("fetching charge from database")?
-        .wrap_not_found_err_with(|| "resource not found")?;
+        .internal_context("fetching charge from database")?
+        .not_found_context_with(|| "resource not found")?;
 
     let Some(parent_charge_id) = charge_refund.parent_charge_id else {
-        return Err(ApiError::Request(eyre::eyre!(
+        return Err(ApiError::Request(anyhow!(
             "This charge does not have a parent!",
         )));
     };
 
     match charge_refund.tax_platform_id {
         Some(_) => {
-            return Err(ApiError::Request(eyre::eyre!(
+            return Err(ApiError::Request(anyhow!(
                 "Refund charge already has a tax transaction ID!",
             )));
         }
         None => {
             let charge = charge_item::DBCharge::get(parent_charge_id, &mut txn)
                 .await
-                .wrap_internal_err("fetching charge from database")?
-                .wrap_not_found_err_with(|| "resource not found")?;
+                .internal_context("fetching charge from database")?
+                .not_found_context_with(|| "resource not found")?;
 
             let payment_platform_id = charge
                 .payment_platform_id
-                .wrap_internal_err_with(
+                .internal_context_with(
                     || "parent charge is missing a payment platform ID",
                 )?
-                .parse::<stripe::PaymentIntentId>()
-                .map_err(|err| eyre::eyre!(err))
-                .wrap_internal_err(
+                .parse::<PaymentIntentId>()
+                .map_err(|err| anyhow!(err))
+                .internal_context(
                     "parent charge has an invalid payment platform ID.",
                 )?;
 
-            let pi = stripe::PaymentIntent::retrieve(
-                &stripe_client,
-                &payment_platform_id,
-                &["payment_method"],
-            )
-            .await
-            .wrap_failed_dependency_err(
-                "communicating with payment provider",
-            )?;
+            let pi = RetrievePaymentIntent::new(payment_platform_id)
+                .expand(["payment_method".to_owned()])
+                .send(&**stripe_client)
+                .await
+                .stripe_context("communicating with payment provider")?;
 
             let Some(billing_address) = pi
                 .payment_method
                 .and_then(|x| x.into_object())
                 .and_then(|x| x.billing_details.address)
             else {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "Missing billing address for payment method.".to_owned(),
                 )));
             };
@@ -581,10 +578,10 @@ pub async fn reprocess_charge_tax(
             let tax_id =
                 product_info_by_product_price_id(charge.price_id, &mut txn)
                     .await
-                    .wrap_api_err(
+                    .api_context(
                         "executing `product_info_by_product_price_id`",
                     )?
-                    .wrap_request_err_with(|| {
+                    .request_context_with(|| {
                         "could not find product tax info for price ID!"
                             .to_owned()
                     })?
@@ -600,19 +597,19 @@ pub async fn reprocess_charge_tax(
                 .zip(charge.tax_transaction_version)
                 .zip(charge.tax_platform_accounting_time)
             else {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "Charge is missing full tax information. Please wait for the original charge to be synchronized with the tax processor."
                         .to_owned(),
                 )));
             };
             let refund_id =
-                charge_refund.payment_platform_id.wrap_internal_err_with(
+                charge_refund.payment_platform_id.internal_context_with(
                     || "refund charge is missing a payment platform ID!",
                 )?;
 
-            let refund_id = stripe::RefundId::from_str(&refund_id)
-                .map_err(|err| eyre::eyre!(err))
-                .wrap_internal_err("invalid refund ID!")?;
+            let refund_id = RefundId::from_str(&refund_id)
+                .map_err(|err| anyhow!(err))
+                .internal_context("invalid refund ID!")?;
 
             let anrok_txn_result = anrok_client
                 .negate_or_create_partial_negation(
@@ -649,7 +646,7 @@ pub async fn reprocess_charge_tax(
                 .await;
 
             if let Err(error) = anrok_txn_result {
-                return Err(ApiError::Request(eyre::eyre!(format!(
+                return Err(ApiError::Request(anyhow!(format!(
                     "There was an error processing the tax transaction: {error}. Please make sure the version has been incremented in case of an external modification."
                 ))));
             }
@@ -658,7 +655,7 @@ pub async fn reprocess_charge_tax(
 
     txn.commit()
         .await
-        .wrap_internal_err("committing database transaction")?;
+        .internal_context("committing database transaction")?;
 
     Ok(HttpResponse::NoContent().finish())
 }
@@ -687,7 +684,7 @@ struct ResubscribePreview {
     pub currency_code: String,
     pub interval: Option<PriceDuration>,
     pub due: chrono::DateTime<Utc>,
-    pub payment_method: stripe::PaymentMethod,
+    pub payment_method: PaymentMethod,
 }
 
 /// Recalculates the tax amount of a charge being resubscribed to, as the tax amount
@@ -702,7 +699,7 @@ async fn refresh_charge_tax(
     let quote =
         quote_charge_tax(pool, redis, stripe_client, anrok_client, charge)
             .await
-            .wrap_api_err("calculating tax amount for resubscription")?;
+            .api_context("calculating tax amount for resubscription")?;
 
     charge.tax_amount = quote.tax_amount;
     charge.tax_last_updated = Some(Utc::now());
@@ -733,7 +730,7 @@ pub async fn edit_subscription(
     stripe_client: web::Data<stripe::Client>,
     anrok_client: web::Data<anrok::Client>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, scopes } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -741,8 +738,7 @@ pub async fn edit_subscription(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum PaymentRequirement {
@@ -763,8 +759,8 @@ pub async fn edit_subscription(
             &mut *txn,
         )
         .await
-        .wrap_internal_err("fetching product from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching product from database")?
+        .request_context_with(|| {
             "could not link new product price to product.".to_owned()
         })?;
         let current_product = product_item::DBProduct::get(
@@ -772,8 +768,8 @@ pub async fn edit_subscription(
             &mut *txn,
         )
         .await
-        .wrap_internal_err("fetching product from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching product from database")?
+        .request_context_with(|| {
             "could not link current product price to product.".to_owned()
         })?;
 
@@ -826,7 +822,7 @@ pub async fn edit_subscription(
         let current_amount = match &current_price.prices {
             Price::OneTime { price } => *price,
             Price::Recurring { intervals } => {
-                *intervals.get(&duration).wrap_request_err_with(|| {
+                *intervals.get(&duration).request_context_with(|| {
                     "could not find a valid price for the user's duration"
                         .to_owned()
                 })?
@@ -836,7 +832,7 @@ pub async fn edit_subscription(
         let amount = match &new_product_price.prices {
             Price::OneTime { price } => *price,
             Price::Recurring { intervals } => {
-                *intervals.get(&duration).wrap_request_err_with(|| {
+                *intervals.get(&duration).request_context_with(|| {
                     "could not find a valid price for the user's duration"
                         .to_owned()
                 })?
@@ -848,7 +844,7 @@ pub async fn edit_subscription(
         let proration = (Decimal::from(amount - current_amount) * complete)
             .floor()
             .to_i32()
-            .wrap_request_err_with(|| {
+            .request_context_with(|| {
                 "could not convert proration to i32".to_owned()
             })?;
 
@@ -871,25 +867,27 @@ pub async fn edit_subscription(
     let subscription =
         user_subscription_item::DBUserSubscription::get(id.into(), &**pool)
             .await
-            .wrap_internal_err("fetching user subscription from database")?
-            .wrap_not_found_err_with(|| "resource not found")?;
+            .internal_context("fetching user subscription from database")?
+            .not_found_context_with(|| "resource not found")?;
 
-    if subscription.user_id != user.id.into() && !user.role.is_admin() {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+    if subscription.user_id != user.id.into()
+        && !scopes.contains(Scopes::ADMIN_WRITE)
+    {
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     }
 
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     let mut open_charge = charge_item::DBCharge::get_open_subscription(
         subscription.id,
         &mut transaction,
     )
     .await
-    .wrap_internal_err("fetching charge from database")?
-    .wrap_request_err_with(|| {
+    .internal_context("fetching charge from database")?
+    .request_context_with(|| {
         "could not find open charge for this subscription".to_string()
     })?;
 
@@ -898,8 +896,8 @@ pub async fn edit_subscription(
         &mut transaction,
     )
     .await
-    .wrap_internal_err("fetching product price from database")?
-    .wrap_request_err_with(|| {
+    .internal_context("fetching product price from database")?
+    .request_context_with(|| {
         "could not find current product price".to_string()
     })?;
 
@@ -974,17 +972,17 @@ pub async fn edit_subscription(
                     &mut transaction,
                 )
                 .await
-                .wrap_internal_err("fetching product prices from database")?
+                .internal_context("fetching product prices from database")?
                 .into_iter()
                 .find(|x| x.currency_code == current_price.currency_code)
-                .wrap_request_err_with(|| {
+                .request_context_with(|| {
                     "could not find a valid price for your currency code!"
                         .to_owned()
                 })?;
 
             // The price is the same! The request likely asked to edit the product to what it already is.
             if new_product_price.id == current_price.id {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "You cannot use the existing product when modifying a subscription! Modifications to only the billing interval aren't yet supported."
                         .to_owned(),
                 )));
@@ -996,11 +994,8 @@ pub async fn edit_subscription(
                 pub required_payment_is_proration: bool,
             }
 
-            let currency = stripe::Currency::from_str(
-                &current_price.currency_code.to_lowercase(),
-            )
-            .map_err(|err| eyre::eyre!(err))
-            .wrap_request_err("invalid currency code".to_string())?;
+            let currency = parse_currency(&current_price.currency_code)
+                .request_context("invalid currency code".to_string())?;
 
             // The next charge is an expiring charge, so we are promoting the subscription to a paid product.
             // Instead of doing a proration (since the product is likely free) we either:
@@ -1011,8 +1006,8 @@ pub async fn edit_subscription(
             //
             // ..depending on the special cases defined in `promotion_payment_requirement`.
             if open_charge.status == ChargeStatus::Expiring {
-                let new_region = region.wrap_request_err_with(|| "you need to specify a region when promoting an expiring charge.".to_owned())?;
-                let new_interval = interval.wrap_request_err_with(|| "you need to specify an interval when promoting an expiring charge.".to_owned())?;
+                let new_region = region.request_context_with(|| "you need to specify a region when promoting an expiring charge.".to_owned())?;
+                let new_interval = interval.request_context_with(|| "you need to specify an interval when promoting an expiring charge.".to_owned())?;
 
                 let req = promotion_payment_requirement(
                     &mut transaction,
@@ -1020,7 +1015,7 @@ pub async fn edit_subscription(
                     &new_product_price,
                 )
                 .await
-                .wrap_api_err("executing `promotion_payment_requirement`")?;
+                .api_context("executing `promotion_payment_requirement`")?;
 
                 if dry {
                     // Note: we aren't committing the transaction here and it will be aborted.
@@ -1034,7 +1029,7 @@ pub async fn edit_subscription(
 
                 let payment_request_type =
                     PaymentRequestType::from_stripe_id(payment_method)
-                        .wrap_request_err_with(|| {
+                        .request_context_with(|| {
                             "invalid payment method ID".to_owned()
                         })?;
 
@@ -1061,14 +1056,14 @@ pub async fn edit_subscription(
                         },
                     )
                     .await
-                    .wrap_api_err("creating subscription charge")?;
+                    .api_context("creating subscription charge")?;
 
                     Some(results)
                 } else {
                     /*
                     open_charge.status = ChargeStatus::Open;
                     open_charge.payment_platform = PaymentPlatform::Stripe;
-                    open_charge.amount = new_product_price.prices.get_interval(new_interval).wrap_request_err_with(|| "could not find a valid price for the user's duration".to_owned())?;
+                    open_charge.amount = new_product_price.prices.get_interval(new_interval).request_context_with(|| "could not find a valid price for the user's duration".to_owned())?;
                     open_charge.currency_code = new_product_price.currency_code;
                     open_charge.subscription_interval = Some(new_interval);
                     open_charge.price_id = new_product_price.id;
@@ -1087,7 +1082,7 @@ pub async fn edit_subscription(
                     &current_price,
                     &new_product_price,
                 )
-                .wrap_api_err("executing `proration_amount`")?;
+                .api_context("executing `proration_amount`")?;
 
                 if dry {
                     // Note: we aren't committing the transaction here and it will be aborted.
@@ -1152,7 +1147,7 @@ pub async fn edit_subscription(
                             },
                         )
                         .await
-                        .wrap_api_err("creating subscription charge")?;
+                        .api_context("creating subscription charge")?;
 
                         Some(results)
                     }
@@ -1166,7 +1161,7 @@ pub async fn edit_subscription(
             interval,
             ..
         } if region.is_some() || interval.is_some() => {
-            return Err(ApiError::Request(eyre::eyre!(
+            return Err(ApiError::Request(anyhow!(
                 "It is not currently possible to only modify the region or interval of a subscription".to_owned(),
             )));
         }
@@ -1175,13 +1170,13 @@ pub async fn edit_subscription(
             payment_method: None,
             ..
         } => {
-            return Err(ApiError::Request(eyre::eyre!(
+            return Err(ApiError::Request(anyhow!(
                 "A known payment method is required at this point to calculate tax information".to_owned(),
             )));
         }
 
         _ => {
-            return Err(ApiError::Request(eyre::eyre!(
+            return Err(ApiError::Request(anyhow!(
                 "Unexpected combination of fields in subscription PATCH request. Please either only specify `cancelled`, or specify `product` \
                 alongside optionally specifying a `region` and `interval`. In some cases, you may be required to provide `region` and `interval`.".to_owned(),
             )));
@@ -1209,11 +1204,11 @@ pub async fn edit_subscription(
         open_charge
             .upsert(&mut transaction)
             .await
-            .wrap_internal_err("committing database transaction")?;
+            .internal_context("committing database transaction")?;
         transaction
             .commit()
             .await
-            .wrap_internal_err("committing database transaction")?;
+            .internal_context("committing database transaction")?;
     }
 
     if let Some(PaymentBootstrapResults {
@@ -1249,7 +1244,7 @@ pub async fn user_customer(
     session_queue: web::Data<AuthQueue>,
     stripe_client: web::Data<stripe::Client>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, .. } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -1257,8 +1252,7 @@ pub async fn user_customer(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let customer_id = get_or_create_customer(
         user.id,
@@ -1269,13 +1263,8 @@ pub async fn user_customer(
         &redis,
     )
     .await
-    .wrap_api_err("fetching or creating Stripe customer")?;
-    let customer =
-        stripe::Customer::retrieve(&stripe_client, &customer_id, &[])
-            .await
-            .wrap_failed_dependency_err(
-                "communicating with payment provider",
-            )?;
+    .api_context("fetching or creating Stripe customer")?;
+    let customer = retrieve_customer(&stripe_client, &customer_id, &[]).await?;
 
     Ok(HttpResponse::Ok().json(customer))
 }
@@ -1300,7 +1289,7 @@ pub async fn charges(
     session_queue: web::Data<AuthQueue>,
     query: web::Query<ChargesQuery>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, scopes } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -1308,16 +1297,15 @@ pub async fn charges(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let charges =
         crate::database::models::charge_item::DBCharge::get_from_user(
             if let Some(user_id) = query.user_id {
-                if user.role.is_admin() {
+                if scopes.contains(Scopes::ADMIN_READ) {
                     user_id.into()
                 } else {
-                    return Err(ApiError::Request(eyre::eyre!(
+                    return Err(ApiError::Request(anyhow!(
                         "You cannot see the subscriptions of other users!",
                     )));
                 }
@@ -1327,7 +1315,7 @@ pub async fn charges(
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching user charges from database")?;
+        .internal_context("fetching user charges from database")?;
 
     Ok(HttpResponse::Ok().json(
         charges
@@ -1346,7 +1334,11 @@ pub async fn charges(
                 subscription_interval: x.subscription_interval,
                 platform: x.payment_platform,
                 parent_charge_id: x.parent_charge_id.map(|x| x.into()),
-                net: if user.role.is_admin() { x.net } else { None },
+                net: if scopes.contains(Scopes::ADMIN_READ) {
+                    x.net
+                } else {
+                    None
+                },
             })
             .collect::<Vec<_>>(),
     ))
@@ -1366,7 +1358,7 @@ pub async fn add_payment_method_flow(
     session_queue: web::Data<AuthQueue>,
     stripe_client: web::Data<stripe::Client>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, .. } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -1374,8 +1366,7 @@ pub async fn add_payment_method_flow(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let customer = get_or_create_customer(
         user.id,
@@ -1386,22 +1377,19 @@ pub async fn add_payment_method_flow(
         &redis,
     )
     .await
-    .wrap_api_err("fetching or creating Stripe customer")?;
+    .api_context("fetching or creating Stripe customer")?;
 
-    let intent = SetupIntent::create(
-        &stripe_client,
-        CreateSetupIntent {
-            customer: Some(customer),
-            automatic_payment_methods: Some(CreateSetupIntentAutomaticPaymentMethods {
-                allow_redirects: Some(
-                    CreateSetupIntentAutomaticPaymentMethodsAllowRedirects::Never,
-                ),
-                enabled: true,
-            }),
-            ..Default::default()
-        },
-    )
-    .await.wrap_failed_dependency_err("communicating with payment provider")?;
+    let mut automatic_payment_methods =
+        CreateSetupIntentAutomaticPaymentMethods::new(true);
+    automatic_payment_methods.allow_redirects =
+        Some(CreateSetupIntentAutomaticPaymentMethodsAllowRedirects::Never);
+
+    let intent = CreateSetupIntent::new()
+        .customer(customer.as_str())
+        .automatic_payment_methods(automatic_payment_methods)
+        .send(&**stripe_client)
+        .await
+        .stripe_context("communicating with payment provider")?;
 
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "client_secret": intent.client_secret
@@ -1428,7 +1416,7 @@ pub async fn edit_payment_method(
     session_queue: web::Data<AuthQueue>,
     stripe_client: web::Data<stripe::Client>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, scopes } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -1436,13 +1424,12 @@ pub async fn edit_payment_method(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let (id,) = info.into_inner();
 
-    let Ok(payment_method_id) = PaymentMethodId::from_str(&id) else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+    let Some(payment_method_id) = parse_payment_method_id(&id) else {
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     let customer = get_or_create_customer(
@@ -1454,18 +1441,18 @@ pub async fn edit_payment_method(
         &redis,
     )
     .await
-    .wrap_api_err("fetching or creating Stripe customer")?;
+    .api_context("fetching or creating Stripe customer")?;
 
-    let payment_method = stripe::PaymentMethod::retrieve(
-        &stripe_client,
-        &payment_method_id,
-        &[],
-    )
-    .await
-    .wrap_failed_dependency_err("communicating with payment provider")?;
+    let payment_method = RetrievePaymentMethod::new(payment_method_id)
+        .send(&**stripe_client)
+        .await
+        .stripe_context("communicating with payment provider")?;
 
-    if payment_method.customer.is_some_and(|x| x.id() == customer)
-        || user.role.is_admin()
+    if payment_method
+        .customer
+        .as_ref()
+        .is_some_and(|x| *x.id() == customer)
+        || scopes.contains(Scopes::ADMIN_WRITE)
     {
         set_default_payment_method(
             &stripe_client,
@@ -1476,7 +1463,7 @@ pub async fn edit_payment_method(
 
         Ok(HttpResponse::NoContent().finish())
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -1495,7 +1482,7 @@ pub async fn remove_payment_method(
     session_queue: web::Data<AuthQueue>,
     stripe_client: web::Data<stripe::Client>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, scopes } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -1503,13 +1490,12 @@ pub async fn remove_payment_method(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let (id,) = info.into_inner();
 
-    let Ok(payment_method_id) = PaymentMethodId::from_str(&id) else {
-        return Err(ApiError::NotFound(eyre::eyre!("resource not found")));
+    let Some(payment_method_id) = parse_payment_method_id(&id) else {
+        return Err(ApiError::NotFound(anyhow!("resource not found")));
     };
 
     let customer = get_or_create_customer(
@@ -1521,15 +1507,12 @@ pub async fn remove_payment_method(
         &redis,
     )
     .await
-    .wrap_api_err("fetching or creating Stripe customer")?;
+    .api_context("fetching or creating Stripe customer")?;
 
-    let payment_method = stripe::PaymentMethod::retrieve(
-        &stripe_client,
-        &payment_method_id,
-        &[],
-    )
-    .await
-    .wrap_failed_dependency_err("communicating with payment provider")?;
+    let payment_method = RetrievePaymentMethod::new(payment_method_id.clone())
+        .send(&**stripe_client)
+        .await
+        .stripe_context("communicating with payment provider")?;
 
     let user_subscriptions =
         user_subscription_item::DBUserSubscription::get_all_user(
@@ -1537,28 +1520,24 @@ pub async fn remove_payment_method(
             &**pool,
         )
         .await
-        .wrap_internal_err("fetching user subscriptions from database")?;
+        .internal_context("fetching user subscriptions from database")?;
 
     if user_subscriptions
         .iter()
         .any(|x| x.status != SubscriptionStatus::Unprovisioned)
     {
         let customer =
-            stripe::Customer::retrieve(&stripe_client, &customer, &[])
-                .await
-                .wrap_failed_dependency_err(
-                    "communicating with payment provider",
-                )?;
+            retrieve_customer(&stripe_client, &customer, &[]).await?;
 
         if customer
             .invoice_settings
             .and_then(|x| {
                 x.default_payment_method
-                    .map(|x| x.id() == payment_method_id)
+                    .map(|x| *x.id() == payment_method_id)
             })
             .unwrap_or(false)
         {
-            return Err(ApiError::Request(eyre::eyre!(
+            return Err(ApiError::Request(anyhow!(
                 "You may not remove the default payment method if you have active subscriptions!",
             )));
         }
@@ -1567,16 +1546,15 @@ pub async fn remove_payment_method(
     if payment_method
         .customer
         .as_ref()
-        .is_some_and(|x| x.id() == customer)
-        || user.role.is_admin()
+        .is_some_and(|x| *x.id() == customer)
+        || scopes.contains(Scopes::ADMIN_WRITE)
     {
-        stripe::PaymentMethod::detach(&stripe_client, &payment_method_id)
+        DetachPaymentMethod::new(payment_method_id.clone())
+            .send(&**stripe_client)
             .await
-            .wrap_failed_dependency_err(
-                "communicating with payment provider",
-            )?;
+            .stripe_context("communicating with payment provider")?;
 
-        if let Some(owner_id) = payment_method.customer.map(|x| x.id())
+        if let Some(owner_id) = payment_method.customer.map(|x| x.into_id())
             && let Err(err) = promote_default_payment_method(
                 &stripe_client,
                 &owner_id,
@@ -1594,7 +1572,7 @@ pub async fn remove_payment_method(
 
         Ok(HttpResponse::NoContent().finish())
     } else {
-        Err(ApiError::NotFound(eyre::eyre!("resource not found")))
+        Err(ApiError::NotFound(anyhow!("resource not found")))
     }
 }
 
@@ -1615,7 +1593,7 @@ pub async fn payment_methods(
     session_queue: web::Data<AuthQueue>,
     stripe_client: web::Data<stripe::Client>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, .. } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -1623,26 +1601,17 @@ pub async fn payment_methods(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     if let Some(customer_id) = user
         .stripe_customer_id
         .as_ref()
-        .and_then(|x| stripe::CustomerId::from_str(x).ok())
+        .and_then(|x| CustomerId::from_str(x).ok())
     {
-        let methods = stripe::Customer::retrieve_payment_methods(
-            &stripe_client,
-            &customer_id,
-            CustomerPaymentMethodRetrieval {
-                limit: Some(100),
-                ..Default::default()
-            },
-        )
-        .await
-        .wrap_failed_dependency_err("communicating with payment provider")?;
+        let methods =
+            list_payment_methods(&stripe_client, &customer_id, 100).await?;
 
-        Ok(HttpResponse::Ok().json(methods.data))
+        Ok(HttpResponse::Ok().json(methods))
     } else {
         Ok(HttpResponse::NoContent().finish())
     }
@@ -1676,15 +1645,13 @@ pub async fn active_servers(
     pool: web::Data<PgPool>,
     query: web::Query<ActiveServersQuery>,
 ) -> Result<HttpResponse, ApiError> {
-    let master_key = &ENV.PYRO_API_KEY;
-
     if req
         .head()
         .headers()
         .get("X-Master-Key")
-        .is_none_or(|it| it.as_bytes() != master_key.as_bytes())
+        .is_none_or(|it| !secret_matches(it.as_bytes(), &ENV.PYRO_API_KEY))
     {
-        return Err(ApiError::Auth(eyre::eyre!("Invalid master key",)));
+        return Err(ApiError::Auth(anyhow!("Invalid master key",)));
     }
 
     let servers = user_subscription_item::DBUserSubscription::get_all_servers(
@@ -1692,7 +1659,7 @@ pub async fn active_servers(
         &**pool,
     )
     .await
-    .wrap_internal_err("fetching user subscriptions from database")?;
+    .internal_context("fetching user subscriptions from database")?;
 
     let server_ids = servers
         .into_iter()
@@ -1725,7 +1692,7 @@ pub enum PaymentRequestType {
 impl PaymentRequestType {
     pub fn from_stripe_id(id: String) -> Option<Self> {
         let prefix = id.split_at(id.split_once('_')?.0.len() + 1).0;
-        if stripe::PaymentMethodId::is_valid_prefix(prefix) {
+        if PAYMENT_METHOD_ID_PREFIXES.contains(&prefix) {
             Some(Self::PaymentMethod { id })
         } else if prefix == "ctoken_" {
             Some(Self::ConfirmationToken { token: id })
@@ -1770,8 +1737,7 @@ pub struct PaymentRequest {
     #[serde(flatten)]
     pub type_: PaymentRequestType,
     pub charge: ChargeRequestType,
-    #[schema(value_type = String)]
-    pub existing_payment_intent: Option<stripe::PaymentIntentId>,
+    pub existing_payment_intent: Option<String>,
     pub metadata: Option<PaymentRequestMetadata>,
 }
 
@@ -1791,7 +1757,7 @@ pub async fn initiate_payment(
     anrok_client: web::Data<anrok::Client>,
     payment_request: web::Json<PaymentRequest>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, .. } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -1799,10 +1765,17 @@ pub async fn initiate_payment(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
     let payment_request = payment_request.into_inner();
+
+    let existing_payment_intent = payment_request
+        .existing_payment_intent
+        .map(|id| {
+            parse_stripe_id::<PaymentIntentId>(&id, &["pi_"])
+                .request_context("invalid existing payment intent id")
+        })
+        .transpose()?;
 
     let results = create_or_update_payment_intent(
         &pool,
@@ -1811,16 +1784,17 @@ pub async fn initiate_payment(
         &anrok_client,
         PaymentBootstrapOptions {
             user: &user,
-            payment_intent: payment_request.existing_payment_intent,
+            payment_intent: existing_payment_intent,
             payment_session: PaymentSession::Interactive {
                 payment_request_type: payment_request.type_,
             },
             attached_charge: AttachedCharge::from_charge_request_type(
                 &**pool,
+                &user,
                 payment_request.charge,
             )
             .await
-            .wrap_api_err(
+            .api_context(
                 "executing `AttachedCharge::from_charge_request_type`",
             )?,
             currency: CurrencyMode::Infer,
@@ -1828,7 +1802,7 @@ pub async fn initiate_payment(
         },
     )
     .await
-    .wrap_api_err("executing `AttachedCharge::from_charge_request_type`")?;
+    .api_context("executing `AttachedCharge::from_charge_request_type`")?;
 
     match results.new_payment_intent {
         Some(payment_intent) => {
@@ -1864,12 +1838,19 @@ pub async fn stripe_webhook(
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
     stripe_client: web::Data<stripe::Client>,
+    minecraft_meta: web::Data<MinecraftMeta>,
 ) -> Result<HttpResponse, ApiError> {
     let stripe_signature = req
         .headers()
         .get("Stripe-Signature")
         .and_then(|x| x.to_str().ok())
         .unwrap_or_default();
+
+    if !is_configured_secret(&ENV.STRIPE_WEBHOOK_SECRET) {
+        return Err(ApiError::Internal(anyhow!(
+            "`STRIPE_WEBHOOK_SECRET` must be set"
+        )));
+    }
 
     let result = Webhook::construct_event(
         &payload,
@@ -1915,7 +1896,7 @@ pub async fn stripe_webhook(
                         user_id, pool, redis,
                     )
                     .await
-                    .wrap_internal_err("fetching user from database")?
+                    .internal_context("fetching user from database")?
                 else {
                     break 'metadata;
                 };
@@ -1957,14 +1938,14 @@ pub async fn stripe_webhook(
                             charge_id, pool,
                         )
                         .await
-                        .wrap_internal_err("fetching charge from database")?
+                        .internal_context("fetching charge from database")?
                     {
                         let Some(price) = product_item::DBProductPrice::get(
                             charge.price_id,
                             pool,
                         )
                         .await
-                        .wrap_internal_err(
+                        .internal_context(
                             "fetching product price from database",
                         )?
                         else {
@@ -1976,7 +1957,7 @@ pub async fn stripe_webhook(
                             pool,
                         )
                         .await
-                        .wrap_internal_err("fetching product from database")?
+                        .internal_context("fetching product from database")?
                         else {
                             break 'metadata;
                         };
@@ -1987,7 +1968,7 @@ pub async fn stripe_webhook(
                             Some(payment_intent_id.to_string());
                         charge.tax_amount = tax_amount;
                         charge.tax_platform_id = None;
-                        charge.upsert(transaction).await.wrap_internal_err(
+                        charge.upsert(transaction).await.internal_context(
                             "updating payment intent charge",
                         )?;
 
@@ -1997,7 +1978,7 @@ pub async fn stripe_webhook(
                                 subscription_id,
                                 pool,
                             )
-                            .await.wrap_internal_err("fetching user subscription from database")?;
+                            .await.internal_context("fetching user subscription from database")?;
 
                             let Some(mut subscription) = maybe_subscription
                             else {
@@ -2017,18 +1998,16 @@ pub async fn stripe_webhook(
                                     subscription.price_id = charge.price_id;
                                 }
                                 ChargeType::Refund => {
-                                    return Err(ApiError::Internal(
-                                        eyre::eyre!(
-                                            "invalid charge type `Refund` for payment intent",
-                                        ),
-                                    ));
+                                    return Err(ApiError::Internal(anyhow!(
+                                        "invalid charge type `Refund` for payment intent",
+                                    )));
                                 }
                             }
 
                             subscription
                                 .upsert(transaction)
                                 .await
-                                .wrap_internal_err("upserting subscription")?;
+                                .internal_context("upserting subscription")?;
 
                             (
                                 charge,
@@ -2056,7 +2035,7 @@ pub async fn stripe_webhook(
                         let Some(price) =
                             product_item::DBProductPrice::get(price_id, pool)
                                 .await
-                                .wrap_internal_err(
+                                .internal_context(
                                     "fetching product price from database",
                                 )?
                         else {
@@ -2068,7 +2047,7 @@ pub async fn stripe_webhook(
                             pool,
                         )
                         .await
-                        .wrap_internal_err("fetching product from database")?;
+                        .internal_context("fetching product from database")?;
 
                         let Some(product) = maybe_product else {
                             break 'metadata;
@@ -2094,7 +2073,7 @@ pub async fn stripe_webhook(
                                     break 'metadata;
                                 };
 
-                                    let subscription = if let Some(mut subscription) = user_subscription_item::DBUserSubscription::get(subscription_id, pool).await.wrap_internal_err("fetching user subscription from database")? {
+                                    let subscription = if let Some(mut subscription) = user_subscription_item::DBUserSubscription::get(subscription_id, pool).await.internal_context("fetching user subscription from database")? {
                                     subscription.status = SubscriptionStatus::Unprovisioned;
                                     subscription.price_id = price_id;
                                     subscription.interval = interval;
@@ -2116,7 +2095,7 @@ pub async fn stripe_webhook(
                                         subscription
                                             .upsert(&mut *transaction)
                                             .await
-                                            .wrap_internal_err(
+                                            .internal_context(
                                                 "upserting subscription",
                                             )?;
                                     }
@@ -2162,7 +2141,7 @@ pub async fn stripe_webhook(
                             charge
                                 .upsert(&mut *transaction)
                                 .await
-                                .wrap_internal_err("upserting charge")?;
+                                .internal_context("upserting charge")?;
                         }
 
                         (charge, price, product, subscription, new_region)
@@ -2180,14 +2159,17 @@ pub async fn stripe_webhook(
                 });
             }
 
-            Err(ApiError::Internal(eyre::eyre!(
+            Err(ApiError::Internal(anyhow!(
                 "payment intent is missing required metadata",
             )))
         }
 
         // Labrinth always attaches `modrinth_*` metadata when creating a payment
         // intent, so one without any was created elsewhere on the Stripe account.
-        if let EventObject::PaymentIntent(payment_intent) = &event.data.object
+        if let EventObject::PaymentIntentSucceeded(payment_intent)
+        | EventObject::PaymentIntentProcessing(payment_intent)
+        | EventObject::PaymentIntentPaymentFailed(payment_intent) =
+            &event.data.object
             && !payment_intent
                 .metadata
                 .keys()
@@ -2201,68 +2183,59 @@ pub async fn stripe_webhook(
             return Ok(HttpResponse::Ok().finish());
         }
 
-        match event.type_ {
-            EventType::PaymentIntentSucceeded => {
-                if let EventObject::PaymentIntent(payment_intent) =
-                    event.data.object
-                {
-                    let mut transaction = pool
-                        .begin()
-                        .await
-                        .wrap_internal_err("starting database transaction")?;
-
-                    let mut metadata = get_payment_intent_metadata(
-                        payment_intent.id,
-                        payment_intent.amount,
-                        payment_intent.currency.to_string().to_uppercase(),
-                        payment_intent.metadata,
-                        &pool,
-                        &redis,
-                        ChargeStatus::Succeeded,
-                        &mut transaction,
-                    )
+        match event.data.object {
+            EventObject::PaymentIntentSucceeded(payment_intent) => {
+                let mut transaction = pool
+                    .begin()
                     .await
-                    .wrap_api_err("fetching payment intent metadata")?;
+                    .internal_context("starting database transaction")?;
 
-                    if let Some(latest_charge) = payment_intent.latest_charge {
-                        let charge = stripe::Charge::retrieve(
-                            &stripe_client,
-                            &latest_charge.id(),
-                            &["balance_transaction"],
-                        )
+                let mut metadata = get_payment_intent_metadata(
+                    payment_intent.id,
+                    payment_intent.amount,
+                    payment_intent.currency.to_string().to_uppercase(),
+                    payment_intent.metadata,
+                    &pool,
+                    &redis,
+                    ChargeStatus::Succeeded,
+                    &mut transaction,
+                )
+                .await
+                .api_context("fetching payment intent metadata")?;
+
+                if let Some(latest_charge) = payment_intent.latest_charge {
+                    let charge = RetrieveCharge::new(latest_charge.into_id())
+                        .expand(["balance_transaction".to_owned()])
+                        .send(&**stripe_client)
                         .await
-                        .wrap_failed_dependency_err(
+                        .stripe_context(
                             "communicating with payment provider",
                         )?;
 
-                        if let Some(balance_transaction) = charge
-                            .balance_transaction
-                            .and_then(|x| x.into_object())
-                        {
-                            metadata.charge_item.net =
-                                Some(balance_transaction.net);
-                            metadata
-                                .charge_item
-                                .upsert(&mut transaction)
-                                .await
-                                .wrap_internal_err("upserting charge")?;
-                        }
+                    if let Some(balance_transaction) =
+                        charge.balance_transaction.and_then(|x| x.into_object())
+                    {
+                        metadata.charge_item.net =
+                            Some(balance_transaction.net);
+                        metadata
+                            .charge_item
+                            .upsert(&mut transaction)
+                            .await
+                            .internal_context("upserting charge")?;
+                    }
+                }
+
+                // Provision subscription
+                match metadata.product_item.metadata {
+                    // A payment shouldn't be processed for Medal subscriptions.
+                    ProductMetadata::Medal { .. } => {
+                        warn!("A payment processed for a free subscription");
                     }
 
-                    // Provision subscription
-                    match metadata.product_item.metadata {
-                        // A payment shouldn't be processed for Medal subscriptions.
-                        ProductMetadata::Medal { .. } => {
-                            warn!(
-                                "A payment processed for a free subscription"
-                            );
-                        }
+                    ProductMetadata::Midas => {
+                        let badges = metadata.user_item.badges | Badges::MIDAS;
 
-                        ProductMetadata::Midas => {
-                            let badges =
-                                metadata.user_item.badges | Badges::MIDAS;
-
-                            sqlx::query!(
+                        sqlx::query!(
                                 "
                                 UPDATE users
                                 SET badges = $1
@@ -2274,20 +2247,20 @@ pub async fn stripe_webhook(
                             )
                             .execute(&mut transaction)
                             .await
-                            .wrap_internal_err("querying database for `get_payment_intent_metadata`")?;
-                        }
-                        ProductMetadata::Pyro {
-                            ram,
-                            cpu,
-                            swap,
-                            storage,
-                        } => {
-                            if let Some(ref mut subscription) =
-                                metadata.user_subscription_item
-                            {
-                                let client = reqwest::Client::new();
+                            .internal_context("querying database for `get_payment_intent_metadata`")?;
+                    }
+                    ProductMetadata::Pyro {
+                        ram,
+                        cpu,
+                        swap,
+                        storage,
+                    } => {
+                        if let Some(ref mut subscription) =
+                            metadata.user_subscription_item
+                        {
+                            let client = HTTP_CLIENT.clone();
 
-                                if let Some(
+                            if let Some(
                                     subscription_metadata @ (
                                         SubscriptionMetadata::Pyro { id, region: _ }
                                         | SubscriptionMetadata::Medal { id }
@@ -2300,7 +2273,7 @@ pub async fn stripe_webhook(
                                             let region = metadata.new_region.clone();
 
                                             if region.is_none() {
-                                                return Err(ApiError::Internal(eyre::eyre!(
+                                                return Err(ApiError::Internal(anyhow!(
                                                     "We attempted to promote a subscription with type=medal, which requires specifying \
                                                     a new region to move the server to. However, no new region was present in the payment \
                                                     intent metadata.".to_owned()
@@ -2338,8 +2311,8 @@ pub async fn stripe_webhook(
                                         ))
                                         .header("X-Master-Key", &ENV.PYRO_API_KEY)
                                         .send()
-                                        .await.wrap_internal_err("sending HTTP request")?
-                                        .error_for_status().wrap_internal_err("sending HTTP request")?;
+                                        .await.internal_context("sending HTTP request")?
+                                        .error_for_status().internal_context("sending HTTP request")?;
 
                                     client
                                         .post(format!(
@@ -2353,8 +2326,8 @@ pub async fn stripe_webhook(
                                         )
                                         .json(&body)
                                         .send()
-                                        .await.wrap_internal_err("deserializing HTTP response")?
-                                        .error_for_status().wrap_internal_err("deserializing HTTP response")?;
+                                        .await.internal_context("deserializing HTTP response")?
+                                        .error_for_status().internal_context("deserializing HTTP response")?;
 
                                     // As the subscription has been promoted, this is now a Pyro subscription.
                                     // Ensure the metadata is properly updated.
@@ -2377,19 +2350,16 @@ pub async fn stripe_webhook(
                                             )
                                         } else {
                                             // Create a server with the latest version of Minecraft
-                                            let minecraft_versions = crate::database::models::legacy_loader_fields::MinecraftGameVersion::list(
-                                                Some("release"),
-                                                None,
-                                                &**pool,
-                                                &redis,
-                                            ).await.wrap_internal_err("fetching minecraft versions from database")?;
+                                            let minecraft_versions = minecraft_meta
+                                                .minecraft_versions()
+                                                .await;
 
                                             (
                                                 None,
                                                 None,
                                                 serde_json::json!({
                                                     "loader": "Vanilla",
-                                                    "game_version": minecraft_versions.first().map(|x| x.version.clone()),
+                                                    "game_version": minecraft_versions.iter().find(|x| x.version_type == minecraft_meta_model::upstream::mojang::VersionType::Release).map(|x| x.name.0.clone()),
                                                     "loader_version": ""
                                                 }),
                                             )
@@ -2433,10 +2403,10 @@ pub async fn stripe_webhook(
                                             })
                                         }))
                                         .send()
-                                        .await.wrap_internal_err("sending HTTP request")?
-                                        .error_for_status().wrap_internal_err("sending HTTP request")?
+                                        .await.internal_context("sending HTTP request")?
+                                        .error_for_status().internal_context("sending HTTP request")?
                                         .json::<PyroServerResponse>()
-                                        .await.wrap_internal_err("deserializing HTTP response")?;
+                                        .await.internal_context("deserializing HTTP response")?;
 
                                     if let Some(ref mut subscription) =
                                         metadata.user_subscription_item
@@ -2448,246 +2418,213 @@ pub async fn stripe_webhook(
                                             });
                                     }
                                 }
-                            }
                         }
                     }
+                }
 
-                    if let Some(mut subscription) =
-                        metadata.user_subscription_item
-                    {
-                        let open_charge = DBCharge::get_open_subscription(
-                            subscription.id,
-                            &mut transaction,
-                        )
-                        .await
-                        .wrap_internal_err("fetching charge from database")?;
+                if let Some(mut subscription) = metadata.user_subscription_item
+                {
+                    let open_charge = DBCharge::get_open_subscription(
+                        subscription.id,
+                        &mut transaction,
+                    )
+                    .await
+                    .internal_context("fetching charge from database")?;
 
-                        let new_price = match metadata.product_price_item.prices {
+                    let new_price = match metadata.product_price_item.prices {
                             Price::OneTime { price } => price,
                             Price::Recurring { intervals } => {
-                                *intervals.get(&subscription.interval).wrap_internal_err_with(|| "could not find a valid price for the user's country"
+                                *intervals.get(&subscription.interval).internal_context_with(|| "could not find a valid price for the user's country"
                                             .to_string())?
                             }
                         };
 
-                        // If the next open charge is actually an expiring charge,
-                        // this means the subscription was promoted from a temporary
-                        // free subscription to a paid subscription.
-                        //
-                        // In this case, we need to modify this expiring charge to be the
-                        // next charge of the subscription, turn it into a normal open charge.
-                        //
-                        // Otherwise, if there *is* an open charge, the subscription was upgraded
-                        // and the just-processed payment was the proration charge. In this case,
-                        // the existing open charge must be updated to reflect the new product's price.
-                        // The subscription interval was updated above.
-                        //
-                        // If there are no open charges, the just-processed payment was a recurring
-                        // or initial subscription charge, and we need to create the next charge.
-                        if let Some(mut charge) = open_charge {
-                            if charge.status == ChargeStatus::Expiring {
-                                charge.status = ChargeStatus::Open;
-                                charge.due = Utc::now()
-                                    + subscription.interval.duration();
-                                charge.payment_platform =
-                                    PaymentPlatform::Stripe;
-                                charge.last_attempt = None;
-                                charge.subscription_interval =
-                                    Some(subscription.interval);
-                                charge.amount = new_price as i64;
-                                charge.price_id =
-                                    metadata.product_price_item.id;
-                                charge.tax_last_updated = None;
-                            } else {
-                                // Note: do not update the due date
-                                charge.subscription_interval =
-                                    Some(subscription.interval);
-                                charge.price_id =
-                                    metadata.product_price_item.id;
-                                charge.amount = new_price as i64;
-                            }
-                            charge
-                                .upsert(&mut transaction)
-                                .await
-                                .wrap_internal_err("upserting charge")?;
-                        } else if metadata.charge_item.status
-                            != ChargeStatus::Cancelled
-                        {
-                            let charge_id =
-                                generate_charge_id(&mut transaction)
-                                    .await
-                                    .wrap_internal_err(
-                                        "generating charge ID",
-                                    )?;
-                            DBCharge {
-                                id: charge_id,
-                                user_id: metadata.user_item.id,
-                                price_id: metadata.product_price_item.id,
-                                amount: new_price as i64,
-                                tax_amount: metadata.next_tax_amount,
-                                currency_code: metadata
-                                    .product_price_item
-                                    .currency_code,
-                                status: ChargeStatus::Open,
-                                due: if subscription.status
-                                    == SubscriptionStatus::Unprovisioned
-                                {
-                                    Utc::now()
-                                        + subscription.interval.duration()
-                                } else {
-                                    metadata.charge_item.due
-                                        + subscription.interval.duration()
-                                },
-                                last_attempt: None,
-                                type_: ChargeType::Subscription,
-                                subscription_id: Some(subscription.id),
-                                subscription_interval: Some(
-                                    subscription.interval,
-                                ),
-                                payment_platform: PaymentPlatform::Stripe,
-                                payment_platform_id: None,
-                                parent_charge_id: None,
-                                net: None,
-                                tax_platform_id: None,
-                                tax_last_updated: Some(Utc::now()),
-                                tax_drift_loss: Some(0),
-                                tax_transaction_version: None,
-                                tax_platform_accounting_time: None,
-                            }
-                            .upsert(&mut transaction)
-                            .await
-                            .wrap_internal_err(
-                                "upserting subscription charge",
-                            )?;
-                        };
-
-                        subscription.status = SubscriptionStatus::Provisioned;
-                        subscription
-                            .upsert(&mut transaction)
-                            .await
-                            .wrap_internal_err(
-                                "updating subscription in database",
-                            )?;
-                    }
-
-                    transaction
-                        .commit()
-                        .await
-                        .wrap_internal_err("committing database transaction")?;
-                    crate::database::models::user_item::DBUser::clear_caches(
-                        &[(metadata.user_item.id, None)],
-                        &redis,
-                    )
-                    .await
-                    .wrap_internal_err("clearing cached data from Redis")?;
-                }
-            }
-            EventType::PaymentIntentProcessing => {
-                if let EventObject::PaymentIntent(payment_intent) =
-                    event.data.object
-                {
-                    let mut transaction = pool
-                        .begin()
-                        .await
-                        .wrap_internal_err("starting database transaction")?;
-                    get_payment_intent_metadata(
-                        payment_intent.id,
-                        payment_intent.amount,
-                        payment_intent.currency.to_string().to_uppercase(),
-                        payment_intent.metadata,
-                        &pool,
-                        &redis,
-                        ChargeStatus::Processing,
-                        &mut transaction,
-                    )
-                    .await
-                    .wrap_api_err("fetching payment intent metadata")?;
-                    transaction
-                        .commit()
-                        .await
-                        .wrap_internal_err("committing database transaction")?;
-                }
-            }
-            EventType::PaymentIntentPaymentFailed => {
-                if let EventObject::PaymentIntent(payment_intent) =
-                    event.data.object
-                {
-                    let mut transaction = pool
-                        .begin()
-                        .await
-                        .wrap_internal_err("starting database transaction")?;
-
-                    let metadata = get_payment_intent_metadata(
-                        payment_intent.id,
-                        payment_intent.amount,
-                        payment_intent.currency.to_string().to_uppercase(),
-                        payment_intent.metadata,
-                        &pool,
-                        &redis,
-                        ChargeStatus::Failed,
-                        &mut transaction,
-                    )
-                    .await
-                    .wrap_api_err("fetching payment intent metadata")?;
-
-                    if metadata.user_item.email.is_some() {
-                        let money = rusty_money::Money::from_minor(
-                            metadata.charge_item.amount as i64,
-                            rusty_money::iso::find(
-                                &metadata.charge_item.currency_code,
-                            )
-                            .unwrap_or(rusty_money::iso::USD),
-                        );
-
-                        NotificationBuilder {
-                            body: NotificationBody::PaymentFailed {
-                                amount: money.to_string(),
-                                service: if metadata
-                                    .product_item
-                                    .metadata
-                                    .is_midas()
-                                {
-                                    "Modrinth+"
-                                } else if metadata
-                                    .product_item
-                                    .metadata
-                                    .is_pyro()
-                                {
-                                    "Modrinth Hosting"
-                                } else {
-                                    "a Modrinth product"
-                                }
-                                .to_owned(),
-                            },
+                    // If the next open charge is actually an expiring charge,
+                    // this means the subscription was promoted from a temporary
+                    // free subscription to a paid subscription.
+                    //
+                    // In this case, we need to modify this expiring charge to be the
+                    // next charge of the subscription, turn it into a normal open charge.
+                    //
+                    // Otherwise, if there *is* an open charge, the subscription was upgraded
+                    // and the just-processed payment was the proration charge. In this case,
+                    // the existing open charge must be updated to reflect the new product's price.
+                    // The subscription interval was updated above.
+                    //
+                    // If there are no open charges, the just-processed payment was a recurring
+                    // or initial subscription charge, and we need to create the next charge.
+                    if let Some(mut charge) = open_charge {
+                        if charge.status == ChargeStatus::Expiring {
+                            charge.status = ChargeStatus::Open;
+                            charge.due =
+                                Utc::now() + subscription.interval.duration();
+                            charge.payment_platform = PaymentPlatform::Stripe;
+                            charge.last_attempt = None;
+                            charge.subscription_interval =
+                                Some(subscription.interval);
+                            charge.amount = new_price as i64;
+                            charge.price_id = metadata.product_price_item.id;
+                            charge.tax_last_updated = None;
+                        } else {
+                            // Note: do not update the due date
+                            charge.subscription_interval =
+                                Some(subscription.interval);
+                            charge.price_id = metadata.product_price_item.id;
+                            charge.amount = new_price as i64;
                         }
-                        .insert(metadata.user_item.id, &mut transaction, &redis)
+                        charge
+                            .upsert(&mut transaction)
+                            .await
+                            .internal_context("upserting charge")?;
+                    } else if metadata.charge_item.status
+                        != ChargeStatus::Cancelled
+                    {
+                        let charge_id = generate_charge_id(&mut transaction)
+                            .await
+                            .internal_context("generating charge ID")?;
+                        DBCharge {
+                            id: charge_id,
+                            user_id: metadata.user_item.id,
+                            price_id: metadata.product_price_item.id,
+                            amount: new_price as i64,
+                            tax_amount: metadata.next_tax_amount,
+                            currency_code: metadata
+                                .product_price_item
+                                .currency_code,
+                            status: ChargeStatus::Open,
+                            due: if subscription.status
+                                == SubscriptionStatus::Unprovisioned
+                            {
+                                Utc::now() + subscription.interval.duration()
+                            } else {
+                                metadata.charge_item.due
+                                    + subscription.interval.duration()
+                            },
+                            last_attempt: None,
+                            type_: ChargeType::Subscription,
+                            subscription_id: Some(subscription.id),
+                            subscription_interval: Some(subscription.interval),
+                            payment_platform: PaymentPlatform::Stripe,
+                            payment_platform_id: None,
+                            parent_charge_id: None,
+                            net: None,
+                            tax_platform_id: None,
+                            tax_last_updated: Some(Utc::now()),
+                            tax_drift_loss: Some(0),
+                            tax_transaction_version: None,
+                            tax_platform_accounting_time: None,
+                        }
+                        .upsert(&mut transaction)
                         .await
-                        .wrap_internal_err(
-                            "inserting payment failure notification",
-                        )?;
-                    }
+                        .internal_context("upserting subscription charge")?;
+                    };
 
-                    transaction
-                        .commit()
+                    subscription.status = SubscriptionStatus::Provisioned;
+                    subscription
+                        .upsert(&mut transaction)
                         .await
-                        .wrap_internal_err("committing database transaction")?;
+                        .internal_context(
+                            "updating subscription in database",
+                        )?;
                 }
-            }
-            EventType::PaymentMethodAttached => {
-                if let EventObject::PaymentMethod(payment_method) =
-                    event.data.object
-                    && let Some(customer_id) =
-                        payment_method.customer.map(|x| x.id())
-                {
-                    let customer = stripe::Customer::retrieve(
-                        &stripe_client,
-                        &customer_id,
-                        &[],
-                    )
+
+                transaction
+                    .commit()
                     .await
-                    .wrap_failed_dependency_err(
-                        "communicating with payment provider",
+                    .internal_context("committing database transaction")?;
+                crate::database::models::user_item::DBUser::clear_caches(
+                    &[(metadata.user_item.id, None)],
+                    &redis,
+                )
+                .await
+                .internal_context("clearing cached data from Redis")?;
+            }
+            EventObject::PaymentIntentProcessing(payment_intent) => {
+                let mut transaction = pool
+                    .begin()
+                    .await
+                    .internal_context("starting database transaction")?;
+                get_payment_intent_metadata(
+                    payment_intent.id,
+                    payment_intent.amount,
+                    payment_intent.currency.to_string().to_uppercase(),
+                    payment_intent.metadata,
+                    &pool,
+                    &redis,
+                    ChargeStatus::Processing,
+                    &mut transaction,
+                )
+                .await
+                .api_context("fetching payment intent metadata")?;
+                transaction
+                    .commit()
+                    .await
+                    .internal_context("committing database transaction")?;
+            }
+            EventObject::PaymentIntentPaymentFailed(payment_intent) => {
+                let mut transaction = pool
+                    .begin()
+                    .await
+                    .internal_context("starting database transaction")?;
+
+                let metadata = get_payment_intent_metadata(
+                    payment_intent.id,
+                    payment_intent.amount,
+                    payment_intent.currency.to_string().to_uppercase(),
+                    payment_intent.metadata,
+                    &pool,
+                    &redis,
+                    ChargeStatus::Failed,
+                    &mut transaction,
+                )
+                .await
+                .api_context("fetching payment intent metadata")?;
+
+                if metadata.user_item.email.is_some() {
+                    let money = rusty_money::Money::from_minor(
+                        metadata.charge_item.amount as i64,
+                        rusty_money::iso::find(
+                            &metadata.charge_item.currency_code,
+                        )
+                        .unwrap_or(rusty_money::iso::USD),
+                    );
+
+                    NotificationBuilder {
+                        body: NotificationBody::PaymentFailed {
+                            amount: money.to_string(),
+                            service: if metadata
+                                .product_item
+                                .metadata
+                                .is_midas()
+                            {
+                                "Modrinth+"
+                            } else if metadata.product_item.metadata.is_pyro() {
+                                "Modrinth Hosting"
+                            } else {
+                                "a Modrinth product"
+                            }
+                            .to_owned(),
+                        },
+                    }
+                    .insert(metadata.user_item.id, &mut transaction, &redis)
+                    .await
+                    .internal_context(
+                        "inserting payment failure notification",
                     )?;
+                }
+
+                transaction
+                    .commit()
+                    .await
+                    .internal_context("committing database transaction")?;
+            }
+            EventObject::PaymentMethodAttached(payment_method) => {
+                if let Some(customer_id) =
+                    payment_method.customer.map(|x| x.into_id())
+                {
+                    let customer =
+                        retrieve_customer(&stripe_client, &customer_id, &[])
+                            .await?;
 
                     if customer
                         .invoice_settings
@@ -2706,10 +2643,10 @@ pub async fn stripe_webhook(
         }
     } else if let Err(WebhookError::BadParse(err)) = result {
         return Err(ApiError::Internal(
-            eyre::Report::new(err).wrap_err("parsing webhook event"),
+            anyhow!(err).context("parsing webhook event"),
         ));
     } else {
-        return Err(ApiError::Request(eyre::eyre!(
+        return Err(ApiError::Request(anyhow!(
             "Webhook signature validation failed!",
         )));
     }
@@ -2736,7 +2673,7 @@ async fn apply_credit_many(
         &mut *transaction,
     )
     .await
-    .wrap_internal_err("fetching user subscriptions from database")?;
+    .internal_context("fetching user subscriptions from database")?;
 
     let provisioned_count = subs
         .iter()
@@ -2765,8 +2702,8 @@ async fn apply_credit_many(
             &mut *transaction,
         )
         .await
-        .wrap_internal_err("fetching charge from database")?
-        .wrap_request_err_with(|| {
+        .internal_context("fetching charge from database")?
+        .request_context_with(|| {
             format!(
                 "could not find open charge for subscription `{}`",
                 to_base62(subscription.id.0 as u64)
@@ -2779,7 +2716,7 @@ async fn apply_credit_many(
         open_charge
             .upsert(&mut *transaction)
             .await
-            .wrap_internal_err("updating next due in database")?;
+            .internal_context("updating next due in database")?;
 
         credit_sub_ids.push(subscription.id);
         credit_user_ids.push(subscription.user_id);
@@ -2800,7 +2737,7 @@ async fn apply_credit_many(
             }
             .insert(subscription.user_id, &mut *transaction, redis)
             .await
-            .wrap_internal_err(
+            .internal_context(
                 "inserting database records for `apply_credit_many`",
             )?;
         }
@@ -2816,8 +2753,8 @@ async fn apply_credit_many(
         &credit_next_dues,
     )
     .await
-    .map_err(|err| eyre::eyre!(err))
-    .wrap_internal_err("inserting subscription credits into database")?;
+    .map_err(|err| anyhow!(err))
+    .internal_context("inserting subscription credits into database")?;
 
     Ok(())
 }
@@ -2860,7 +2797,7 @@ pub async fn credit(
     archon_client: web::Data<crate::util::archon::ArchonClient>,
     body: web::Json<CreditRequest>,
 ) -> Result<HttpResponse, ApiError> {
-    let user = get_user_from_headers(
+    let UserWithScopes { user, scopes } = get_user_from_headers(
         &req,
         &**pool,
         &redis,
@@ -2868,11 +2805,10 @@ pub async fn credit(
         Scopes::SESSION_ACCESS,
     )
     .await
-    .wrap_auth_err("authenticating API request")?
-    .1;
+    .auth_context("authenticating API request")?;
 
-    if !user.role.is_admin() {
-        return Err(ApiError::Auth(eyre::eyre!(
+    if !scopes.contains(Scopes::ADMIN_WRITE) {
+        return Err(ApiError::Auth(anyhow!(
             "You do not have permission to credit subscriptions!",
         )));
     }
@@ -2885,19 +2821,19 @@ pub async fn credit(
     } = body.into_inner();
 
     if days <= 0 {
-        return Err(ApiError::Request(eyre::eyre!(
+        return Err(ApiError::Request(anyhow!(
             "Days must be greater than zero",
         )));
     }
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("starting database transaction")?;
+        .internal_context("starting database transaction")?;
 
     match target {
         CreditTarget::Subscriptions { subscription_ids } => {
             if subscription_ids.is_empty() {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "You must specify at least one subscription id",
                 )));
             }
@@ -2911,11 +2847,11 @@ pub async fn credit(
                 message,
             )
             .await
-            .wrap_api_err("crediting user subscriptions")?;
+            .api_context("crediting user subscriptions")?;
         }
         CreditTarget::Nodes { nodes } => {
             if nodes.is_empty() {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "You must specify at least one node hostname",
                 )));
             }
@@ -2924,7 +2860,7 @@ pub async fn credit(
                 let ids = archon_client
                     .get_servers_by_hostname(&hostname)
                     .await
-                    .wrap_internal_err(
+                    .internal_context(
                         "fetching servers by hostname from Archon",
                     )?;
                 server_ids.extend(ids.into_iter().map(|id| id.to_string()));
@@ -2934,9 +2870,9 @@ pub async fn credit(
                 &server_ids,
                 &mut transaction,
             )
-            .await.wrap_internal_err("fetching user subscriptions from database")?;
+            .await.internal_context("fetching user subscriptions from database")?;
             if subs.is_empty() {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "No subscriptions found for provided nodes",
                 )));
             }
@@ -2950,20 +2886,20 @@ pub async fn credit(
                 message,
             )
             .await
-            .wrap_api_err("crediting server subscriptions")?;
+            .api_context("crediting server subscriptions")?;
         }
         CreditTarget::Region { region } => {
             let servers = archon_client
                 .get_active_servers_by_region(&region)
                 .await
-                .wrap_internal_err("fetching servers from database")?;
+                .internal_context("fetching servers from database")?;
             let subs = user_subscription_item::DBUserSubscription::get_many_by_server_ids(
                 &servers.into_iter().map(|id| id.to_string()).collect::<Vec<String>>(),
                 &mut transaction,
             )
-            .await.wrap_internal_err("fetching user subscriptions from database")?;
+            .await.internal_context("fetching user subscriptions from database")?;
             if subs.is_empty() {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "No subscriptions found for provided region",
                 )));
             }
@@ -2977,14 +2913,14 @@ pub async fn credit(
                 message,
             )
             .await
-            .wrap_api_err("crediting region subscriptions")?;
+            .api_context("crediting region subscriptions")?;
         }
     }
 
     transaction
         .commit()
         .await
-        .wrap_internal_err("committing database transaction")?;
+        .internal_context("committing database transaction")?;
 
     Ok(HttpResponse::NoContent().finish())
 }

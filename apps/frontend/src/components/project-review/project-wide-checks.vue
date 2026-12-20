@@ -2,7 +2,7 @@
 	<div
 		v-if="visibleTargets.length"
 		ref="actionsElement"
-		class="relative flex min-h-0 min-w-0 shrink-0 flex-col border-0 border-b border-solid border-divider"
+		class="relative flex min-h-0 min-w-0 shrink-0 flex-col border-0 border-b border-divider"
 		:style="{
 			height: `${actionsHeight ?? 218}px`,
 			maxHeight: 'max(80px, calc(100% - 300px))',
@@ -100,6 +100,7 @@ const selectedTarget = ref<ActionTarget | undefined>(reviewPanels.misc[0]?.key)
 const shortcuts = injectReviewShortcuts()
 const { registerRoute } = injectReviewContext()
 for (const { key: target } of reviewPanels.misc) {
+	if (target === 'tech-review') continue
 	if (target !== 're-review-misc') {
 		useReviewShortcut(
 			target,
@@ -117,7 +118,7 @@ for (const { key: target } of reviewPanels.misc) {
 	)
 }
 const visiblePanels = computed(() =>
-	reviewPanels.misc.filter(({ key }) => resolve({ kind: 'panel', key })),
+	reviewPanels.misc.filter(({ key }) => key !== 'tech-review' && resolve({ kind: 'panel', key })),
 )
 const visibleTargets = computed(() => visiblePanels.value.map(({ key }) => key))
 const tabs = computed(() => visiblePanels.value.map(({ key, label }) => ({ value: key, label })))

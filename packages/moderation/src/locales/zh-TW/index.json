@@ -35,6 +35,12 @@
   "nags.add-links.title": {
     "defaultMessage": "新增外部連結"
   },
+  "nags.add-summary.description": {
+    "defaultMessage": "新增一段簡短摘要，介紹你的專案的吸引人之處。"
+  },
+  "nags.add-summary.title": {
+    "defaultMessage": "新增摘要"
+  },
   "nags.adjacent-headers.description": {
     "defaultMessage": "同層級的標題不應彼此相鄰。"
   },
@@ -200,6 +206,9 @@
   "nags.link-validation.unverifiable": {
     "defaultMessage": "無法驗證你的「{linkField, select, issues {問題追蹤器} source {原始碼} wiki {Wiki} discord {Discord 邀請} site {網站} store {商店} license {授權條款} description {描述} patreon {Patreon} bmac {Buy Me a Coffee} paypal {PayPal} github {GitHub Sponsors} kofi {Ko-fi} other {贊助}}」連結。請確認連結目標是否已上線且可存取。"
   },
+  "nags.link-validation.unverifiable-issue-tracker": {
+    "defaultMessage": "無法驗證你的問題追蹤器連結。請確認連結目標可正常存取，且使用者能夠建立問題。"
+  },
   "nags.link-validation.unverifiable.title": {
     "defaultMessage": "檢查連結是否可用"
   },
@@ -235,6 +244,12 @@
   },
   "nags.moderator-feedback.title": {
     "defaultMessage": "檢查回饋"
+  },
+  "nags.modpack-version-not-public.description": {
+    "defaultMessage": "選擇的模組包版本無法公開使用。請選擇所有玩家都能存取的版本。"
+  },
+  "nags.modpack-version-not-public.title": {
+    "defaultMessage": "選擇公開的模組包版本"
   },
   "nags.multiple-resolution-tags.description": {
     "defaultMessage": "你選擇了 {count, plural, other {# 個解析度標籤}}（{tags}）。資源包通常應該只有與其主要解析度相符的標籤。"
@@ -429,7 +444,7 @@
     "defaultMessage": "編輯圖庫圖片"
   },
   "project-review.issue-location.permissions": {
-    "defaultMessage": "檢視權限"
+    "defaultMessage": "檢查授權"
   },
   "project-review.issue-location.versions": {
     "defaultMessage": "管理版本"
@@ -444,7 +459,7 @@
     "defaultMessage": "新增揭露資訊"
   },
   "project-review.issue-target.mark-addressed": {
-    "defaultMessage": "標記為已解決"
+    "defaultMessage": "標記為已提及"
   },
   "project-review.issue-target.modify-description": {
     "defaultMessage": "變更描述"
@@ -474,7 +489,7 @@
     "defaultMessage": "變更伺服器語言"
   },
   "project-review.issue-target.modify-slug": {
-    "defaultMessage": "變更網址Slug"
+    "defaultMessage": "變更網址 Slug"
   },
   "project-review.issue-target.modify-summary": {
     "defaultMessage": "變更摘要"

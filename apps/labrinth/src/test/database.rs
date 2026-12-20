@@ -30,12 +30,12 @@ pub const USER_USER_ID_PARSED: i64 = 3;
 pub const FRIEND_USER_ID_PARSED: i64 = 4;
 pub const ENEMY_USER_ID_PARSED: i64 = 5;
 
-// These are full-scoped PATs- as if the user was logged in (including illegal scopes).
-pub const ADMIN_USER_PAT: Option<&str> = Some("mrp_patadmin");
-pub const MOD_USER_PAT: Option<&str> = Some("mrp_patmoderator");
-pub const USER_USER_PAT: Option<&str> = Some("mrp_patuser");
-pub const FRIEND_USER_PAT: Option<&str> = Some("mrp_patfriend");
-pub const ENEMY_USER_PAT: Option<&str> = Some("mrp_patenemy");
+// These are session tokens, as if the user was logged in. Privileged actions only accept sessions.
+pub const ADMIN_USER_PAT: Option<&str> = Some(super::db::session::ADMIN);
+pub const MOD_USER_PAT: Option<&str> = Some(super::db::session::MODERATOR);
+pub const USER_USER_PAT: Option<&str> = Some(super::db::session::USER);
+pub const FRIEND_USER_PAT: Option<&str> = Some(super::db::session::FRIEND);
+pub const ENEMY_USER_PAT: Option<&str> = Some(super::db::session::ENEMY);
 
 const TEMPLATE_DATABASE_NAME: &str = "labrinth_tests_template";
 
@@ -45,6 +45,7 @@ pub struct TemporaryDatabase {
     pub ro_pool: ReadOnlyPgPool,
     pub redis_pool: RedisPool,
     pub database_name: String,
+    pub database_url: Url,
     pub search_backend: Arc<dyn SearchBackend>,
 }
 
@@ -87,6 +88,9 @@ impl TemporaryDatabase {
 
         // Performs migrations
         MIGRATOR.run(&*pool).await.expect("Migrations failed");
+        super::db::add_minecraft_meta_dummy_data(&pool)
+            .await
+            .expect("Minecraft metadata fixture initialization failed");
 
         println!("Migrations complete");
 
@@ -100,6 +104,7 @@ impl TemporaryDatabase {
             pool,
             ro_pool,
             database_name: temp_database_name,
+            database_url: temporary_url,
             redis_pool,
             search_backend: Arc::from(search_backend),
         }
@@ -190,12 +195,18 @@ impl TemporaryDatabase {
                 MIGRATOR.run(&*pool).await.expect("Migrations failed");
 
                 if !dummy_data_exists {
+                    super::db::add_minecraft_meta_dummy_data(&pool)
+                        .await
+                        .expect(
+                            "Minecraft metadata fixture initialization failed",
+                        );
                     // Add dummy data
                     let name = generate_random_name("test_template_");
                     let db = TemporaryDatabase {
                         pool: pool.clone(),
                         ro_pool: ReadOnlyPgPool::from(pool.clone()),
                         database_name: TEMPLATE_DATABASE_NAME.to_string(),
+                        database_url: template_url,
                         redis_pool: crate::database::redis::from_env(
                             name.clone(),
                         )

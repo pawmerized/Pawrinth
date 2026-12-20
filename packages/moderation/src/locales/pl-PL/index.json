@@ -35,6 +35,12 @@
   "nags.add-links.title": {
     "defaultMessage": "Dodaj zewnętrzne linki"
   },
+  "nags.add-summary.description": {
+    "defaultMessage": "Dodaj krótkie podsumowanie, które zwięźle opisze Twój projekt."
+  },
+  "nags.add-summary.title": {
+    "defaultMessage": "Dodaj podsumowanie"
+  },
   "nags.adjacent-headers.description": {
     "defaultMessage": "Nagłówki tego samego poziomu nie powinny znajdować się bezpośrednio obok siebie."
   },
@@ -111,7 +117,7 @@
     "defaultMessage": "Odwiedź stronę galerii"
   },
   "nags.gpl-license-source-required.description": {
-    "defaultMessage": "Licencja twojego projektu ({type}) wymaga opublikowania kodu źródłowego. Podaj link do kodu źródłowego, dodaj pliki źródłowe lub zmień licencję."
+    "defaultMessage": "Licencja twojego projektu „{type}” wymaga opublikowania kodu źródłowego. Podaj link do kodu źródłowego, dodaj pliki źródłowe lub zmień licencję."
   },
   "nags.gpl-license-source-required.title": {
     "defaultMessage": "Udostępnij kod źródłowy"
@@ -200,6 +206,9 @@
   "nags.link-validation.unverifiable": {
     "defaultMessage": "Nie udało się zweryfikować Twojego linku {linkField, select, issues {do śledzenia problemów} source {do kodu źródłowego} wiki {do strony wiki} discord {do Discorda} site {do strony internetowej} store {do sklepu} license {do licencji} description {do opisu} patreon {Patreon} bmac {Buy Me a Coffee} paypal {PayPal} github {GitHub} kofi {Ko-fi} other {do dotacji}}. Sprawdź, czy jest dostępny."
   },
+  "nags.link-validation.unverifiable-issue-tracker": {
+    "defaultMessage": "Nie udało się zweryfikować linku do śledzenia problemów. Sprawdź, czy jest dostępny i czy użytkownicy mogą zgłaszać na nim problemy."
+  },
   "nags.link-validation.unverifiable.title": {
     "defaultMessage": "Sprawdź dostępność linku"
   },
@@ -235,6 +244,12 @@
   },
   "nags.moderator-feedback.title": {
     "defaultMessage": "Przejrzyj informacje zwrotne"
+  },
+  "nags.modpack-version-not-public.description": {
+    "defaultMessage": "Wybrana wersja paczki modów nie jest dostępna publicznie. Wybierz wersję, do której wszyscy gracze mają dostęp."
+  },
+  "nags.modpack-version-not-public.title": {
+    "defaultMessage": "Wybierz publicznie dostępną wersję paczki modów"
   },
   "nags.multiple-resolution-tags.description": {
     "defaultMessage": "Wybrano {count, plural, one {# tag rozdzielczości} few {# tagi rozdzielczości} many {# tagów rozdzielczości} other {# tagu rozdzielczości}} ({tags}). Paczki zasobów powinny zazwyczaj mieć tylko tag odpowiadający głównej rozdzielczości."
@@ -422,14 +437,29 @@
   "nags.visit-links-settings.title": {
     "defaultMessage": "Odwiedź ustawienia linków"
   },
+  "project-review.issue-location.disclosures": {
+    "defaultMessage": "Edytuj informacje"
+  },
   "project-review.issue-location.gallery": {
     "defaultMessage": "Edytuj zdjęcia galerii"
+  },
+  "project-review.issue-location.permissions": {
+    "defaultMessage": "Przegląd uprawnień"
   },
   "project-review.issue-location.versions": {
     "defaultMessage": "Zarządzaj wersjami"
   },
+  "project-review.issue-target.acknowledge": {
+    "defaultMessage": "Przyjmij do wiadomości"
+  },
   "project-review.issue-target.add-gallery-images": {
     "defaultMessage": "Dodaj obrazy do galerii"
+  },
+  "project-review.issue-target.add-project-disclosures": {
+    "defaultMessage": "Dodaj informacje"
+  },
+  "project-review.issue-target.mark-addressed": {
+    "defaultMessage": "Oznacz jako adresowane"
   },
   "project-review.issue-target.modify-description": {
     "defaultMessage": "Zmień opis"
@@ -443,6 +473,30 @@
   "project-review.issue-target.modify-license": {
     "defaultMessage": "Zmień licencję"
   },
+  "project-review.issue-target.modify-links": {
+    "defaultMessage": "Zmiana linków"
+  },
+  "project-review.issue-target.modify-project-disclosure": {
+    "defaultMessage": "Zmiana informacji"
+  },
+  "project-review.issue-target.modify-project-disclosure-note": {
+    "defaultMessage": "Zmień notatkę informacyjną"
+  },
+  "project-review.issue-target.modify-server-address": {
+    "defaultMessage": "Zmień adres serwera"
+  },
+  "project-review.issue-target.modify-server-languages": {
+    "defaultMessage": "Zmień języki serwera"
+  },
+  "project-review.issue-target.modify-slug": {
+    "defaultMessage": "Zmień adres URL"
+  },
+  "project-review.issue-target.modify-summary": {
+    "defaultMessage": "Podsumowanie zmian"
+  },
+  "project-review.issue-target.modify-team-member-role": {
+    "defaultMessage": "Zmień role członka zespołu"
+  },
   "project-review.issue-target.modify-title": {
     "defaultMessage": "Zmień tytuł"
   },
@@ -451,6 +505,9 @@
   },
   "project-review.issue-target.remove-icon": {
     "defaultMessage": "Usuń ikonę"
+  },
+  "project-review.issue-target.remove-project-disclosures": {
+    "defaultMessage": "Usuń informację"
   },
   "project-review.issue-target.remove-tags": {
     "defaultMessage": "Usuń tagi"

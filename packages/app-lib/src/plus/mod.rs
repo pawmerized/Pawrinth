@@ -37,6 +37,6 @@ mod rollback_tests;
 #[cfg(test)]
 pub(crate) mod testing;
 
-/// Playtime and server-play analytics are Modrinth's own product data, so a fork
+/// Playtime, server-play and app analytics are Modrinth's own product data, so a fork
 /// doesn't submit them.
 pub(crate) const REPORT_USAGE_TO_MODRINTH: bool = false;

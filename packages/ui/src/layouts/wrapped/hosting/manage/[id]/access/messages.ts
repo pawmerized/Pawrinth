@@ -13,10 +13,6 @@ export const accessMessages = defineMessages({
 		id: 'servers.access-page.activity-log-title',
 		defaultMessage: 'Activity log',
 	},
-	addFilter: {
-		id: 'servers.access-page.activity-log-filter.add',
-		defaultMessage: 'Add filter',
-	},
 	clearFilters: {
 		id: 'servers.access-page.activity-log-filter.clear',
 		defaultMessage: 'Clear filters',
@@ -52,14 +48,6 @@ export const accessMessages = defineMessages({
 	actionTypeFilterSearch: {
 		id: 'servers.access-page.activity-log-filter.action-types-search',
 		defaultMessage: 'Search actions...',
-	},
-	allRoles: {
-		id: 'servers.access-page.role-filter.all',
-		defaultMessage: 'All',
-	},
-	selectedRoleFilter: {
-		id: 'servers.access-page.role-filter.selected',
-		defaultMessage: 'Role: {role}',
 	},
 	ownerRole: {
 		id: 'servers.access-page.role.owner',
@@ -216,6 +204,22 @@ export const actionLogActionMessages = defineMessages({
 		id: 'servers.access-page.activity-log-filter.action.addon-deleted',
 		defaultMessage: 'Deleted content',
 	},
+	addon_server_enabled: {
+		id: 'servers.access-page.activity-log-filter.action.addon-server-enabled',
+		defaultMessage: 'Changed server content enablement',
+	},
+	addon_player_enabled: {
+		id: 'servers.access-page.activity-log-filter.action.addon-player-enabled',
+		defaultMessage: 'Changed player content enablement',
+	},
+	addon_side_toggle_locked: {
+		id: 'servers.access-page.activity-log-filter.action.addon-side-toggle-locked',
+		defaultMessage: 'Changed content side toggle lock',
+	},
+	world_data_reset: {
+		id: 'servers.access-page.activity-log-filter.action.world-data-reset',
+		defaultMessage: 'Reset world data',
+	},
 	addon_updated: {
 		id: 'servers.access-page.activity-log-filter.action.addon-updated',
 		defaultMessage: 'Updated content',
@@ -251,6 +255,10 @@ export const actionLogActionMessages = defineMessages({
 	server_killed: {
 		id: 'servers.access-page.activity-log-filter.action.server-killed',
 		defaultMessage: 'Killed server',
+	},
+	server_crash_restarted: {
+		id: 'servers.access-page.activity-log-filter.action.server-crash-restarted',
+		defaultMessage: 'Server automatically restarted after a crash',
 	},
 	port_allocation_added: {
 		id: 'servers.access-page.activity-log-filter.action.port-allocation-added',

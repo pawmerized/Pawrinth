@@ -3,10 +3,10 @@ import { ExternalIcon, loaderIconMap, PlugIcon, UndoIcon } from '@modrinth/asset
 import {
 	Admonition,
 	Button,
-	Chips,
 	defineMessages,
 	injectNotificationManager,
 	Input,
+	SegmentedControl,
 	Toggle,
 	useVIntl,
 } from '@modrinth/ui'
@@ -473,7 +473,7 @@ onMounted(async () => {
 
 			<div>
 				<h3 class="m-0 text-lg font-semibold text-contrast">{{ formatMessage(messages.mode) }}</h3>
-				<Chips
+				<SegmentedControl
 					:model-value="mode"
 					class="mt-2"
 					:items="[...MODES]"
@@ -481,7 +481,7 @@ onMounted(async () => {
 						(item: string) =>
 							formatMessage(item === 'custom' ? messages.modeCustom : messages.modeDefault)
 					"
-					:never-empty="true"
+					:aria-label="formatMessage(messages.mode)"
 					data-discord-mode
 					@update:model-value="setMode"
 				/>

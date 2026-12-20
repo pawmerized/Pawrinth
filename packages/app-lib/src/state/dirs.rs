@@ -1,9 +1,8 @@
 //! Theseus directory information
 pub(crate) mod move_app_directory;
-use crate::event::emit::{emit_loading, init_loading};
+use crate::ErrorKind;
 use crate::state::{Settings, State};
 use crate::util::fetch::IoSemaphore;
-use crate::{ErrorKind, LoadingBarType};
 use anyhow::Context;
 use std::path::PathBuf;
 use tokio::fs;
@@ -11,6 +10,7 @@ use tokio::fs;
 pub const CACHES_FOLDER_NAME: &str = "caches";
 pub const LAUNCHER_LOGS_FOLDER_NAME: &str = "launcher_logs";
 pub const INSTANCES_FOLDER_NAME: &str = "profiles";
+pub const INSTANCE_DATA_FOLDER_NAME: &str = "instance-data";
 pub const METADATA_FOLDER_NAME: &str = "meta";
 pub const SYNCED_OPTIONS_FOLDER_NAME: &str = "synced-options";
 pub const STORE_FOLDER_NAME: &str = "store";
@@ -171,6 +171,22 @@ impl DirectoryInfo {
         self.config_dir.join(INSTANCES_FOLDER_NAME)
     }
 
+    /// Get the directory for files that are used to launch the game, such as JARs. This
+    /// must not be modifiable by sandboxed instances.
+    #[inline]
+    pub fn launcher_files_dir(&self) -> PathBuf {
+        self.metadata_dir().join("launcher-files")
+    }
+
+    /// Get the persistent directory shared by sandboxed instances.
+    ///
+    /// This must not be used by the launcher, since anything in it can be tampered
+    /// with by the game.
+    #[inline]
+    pub fn instance_data_dir(&self) -> PathBuf {
+        self.config_dir.join(INSTANCE_DATA_FOLDER_NAME)
+    }
+
     #[inline]
     pub fn synced_options_dir(&self) -> PathBuf {
         self.config_dir.join(SYNCED_OPTIONS_FOLDER_NAME)
@@ -281,22 +297,12 @@ impl DirectoryInfo {
         if let Some(previous) = &previous
             && moving
         {
-            let loading = init_loading(
-                LoadingBarType::DirectoryMove {
-                    old: previous.to_string_lossy().into_owned(),
-                    new: destination.to_string_lossy().into_owned(),
-                },
-                100.0,
-                "Moving launcher directory",
-            )
-            .await?;
             move_app_directory::move_app_directory(
                 previous,
                 &destination,
                 pool,
             )
             .await?;
-            emit_loading(&loading, 100.0, None)?;
         }
         if !moving {
             move_app_directory::resume_completed_move(&destination, pool)

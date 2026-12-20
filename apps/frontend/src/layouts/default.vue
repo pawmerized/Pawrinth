@@ -27,13 +27,13 @@
 			>
 				<div>
 					<div
-						class="animation-ring-3 flex items-center justify-center rounded-full border-4 border-solid border-brand bg-brand-highlight opacity-40"
+						class="animation-ring-3 flex items-center justify-center rounded-full border-4 border-brand bg-brand-highlight opacity-40"
 					></div>
 					<div
-						class="animation-ring-2 flex items-center justify-center rounded-full border-4 border-solid border-brand bg-brand-highlight opacity-60"
+						class="animation-ring-2 flex items-center justify-center rounded-full border-4 border-brand bg-brand-highlight opacity-60"
 					></div>
 					<div
-						class="animation-ring-1 flex items-center justify-center rounded-full border-4 border-solid border-brand bg-brand-highlight text-9xl font-extrabold text-contrast"
+						class="animation-ring-1 flex items-center justify-center rounded-full border-4 border-brand bg-brand-highlight text-9xl font-extrabold text-contrast"
 					>
 						?
 					</div>
@@ -382,14 +382,6 @@
 							tone: 'orange',
 						},
 						{
-							id: 'tech-review',
-							label: formatMessage(messages.techReview),
-							icon: ShieldAlertIcon,
-							type: 'link',
-							to: '/moderation/technical-review',
-							tone: 'orange',
-						},
-						{
 							id: 'review-reports',
 							label: formatMessage(messages.reports),
 							icon: ReportIcon,
@@ -419,6 +411,22 @@
 							icon: SettingsIcon,
 							type: 'link',
 							to: '/moderation/technical-review/rules',
+							tone: 'orange',
+						},
+						{
+							id: 'flag-rules',
+							label: 'Flag rules',
+							icon: TagCategoryFlagIcon,
+							type: 'link',
+							to: '/moderation/project-flag',
+							tone: 'orange',
+						},
+						{
+							id: 'copyright-archives',
+							label: 'Copyright archives',
+							icon: FileSearchCornerIcon,
+							type: 'link',
+							to: '/moderation/copyright-archives',
 							tone: 'orange',
 						},
 						{ type: 'divider' },
@@ -544,6 +552,7 @@
 					<PlusIcon aria-hidden="true" />
 					{{ formatMessage(messages.publish) }}
 				</TeleportOverflowMenu>
+				<ThemeCycleButton v-if="flags.showHeaderThemeCycle" />
 				<TeleportOverflowMenu
 					v-if="auth.user"
 					type="quiet"
@@ -589,10 +598,10 @@
 							<UserRoleIcon :role="account.role" />
 						</template>
 					</TeleportOverflowMenu>
-					<ButtonLink v-else type="colored" color="brand" :to="signInRouteObj">
+					<Button v-else type="colored" color="brand" @click="openSignIn">
 						<LogInIcon aria-hidden="true" />
 						{{ formatMessage(commonMessages.signInButton) }}
-					</ButtonLink>
+					</Button>
 					<ButtonLink
 						v-tooltip="formatMessage(commonMessages.settingsLabel)"
 						to="/settings"
@@ -645,15 +654,15 @@
 							<div>{{ formatMessage(commonMessages.visitYourProfile) }}</div>
 						</div>
 					</ButtonLink>
-					<ButtonLink
+					<Button
 						v-else
 						type="colored"
 						color="brand"
-						:to="signInRouteObj"
 						class="!h-auto !whitespace-normal"
+						@click="openSignIn"
 					>
 						<LogInIcon aria-hidden="true" /> {{ formatMessage(commonMessages.signInButton) }}
-					</ButtonLink>
+					</Button>
 				</div>
 				<div class="links">
 					<template v-if="auth.user">
@@ -846,12 +855,13 @@ import {
 	ServerSearchIcon,
 	ServerStackIcon,
 	SettingsIcon,
-	ShieldAlertIcon,
 	SunIcon,
+	TagCategoryFlagIcon,
 	ToggleRightIcon,
 	TransferIcon,
 	UserIcon,
 	UserSearchIcon,
+	UserXIcon,
 	XIcon,
 } from '@modrinth/assets'
 import {
@@ -893,13 +903,16 @@ import CollectionCreateModal from '~/components/ui/create/CollectionCreateModal.
 import OrganizationCreateModal from '~/components/ui/create/OrganizationCreateModal.vue'
 import ProjectCreateModal from '~/components/ui/create/ProjectCreateModal.vue'
 import ModrinthFooter from '~/components/ui/ModrinthFooter.vue'
+import ThemeCycleButton from '~/components/ui/ThemeCycleButton.vue'
 import {
+	browseSignedOut,
 	forgetStoredAccount,
 	switchToSignedOut,
 	switchToStoredAccount,
 	useStoredAccounts,
 } from '~/composables/accounts.ts'
 import { getSignInRouteObj } from '~/composables/auth.ts'
+import { promptAuth } from '~/composables/auth-modal.ts'
 import { logout } from '~/composables/user.js'
 import {
 	errors as generatedStateErrors,
@@ -926,8 +939,13 @@ const config = useRuntimeConfig()
 const route = useNativeRoute()
 const router = useNativeRouter()
 const signInRouteObj = computed(() => getSignInRouteObj(route))
+
+function openSignIn() {
+	void promptAuth(signInRouteObj.value)
+}
+
 const storedAccounts = useStoredAccounts()
-const link = config.public.siteUrl + route.path.replace(/\/+$/, '')
+const canonicalUrl = computed(() => config.public.siteUrl + route.path.replace(/\/+$/, ''))
 const client = injectModrinthClient()
 const pageContext = injectPageContext()
 const hostingIntercomActive = computed(() => route.path.startsWith('/hosting') && !!auth.value.user)
@@ -1075,10 +1093,6 @@ const messages = defineMessages({
 		id: 'layout.action.review-projects',
 		defaultMessage: 'Project review',
 	},
-	techReview: {
-		id: 'layout.action.tech-review',
-		defaultMessage: 'Tech review',
-	},
 	reports: {
 		id: 'layout.action.reports',
 		defaultMessage: 'Review reports',
@@ -1151,10 +1165,6 @@ const messages = defineMessages({
 		id: 'layout.nav.my-servers',
 		defaultMessage: 'My servers',
 	},
-	switchAccount: {
-		id: 'layout.nav.switch-account',
-		defaultMessage: 'Switch account',
-	},
 	addAccount: {
 		id: 'layout.nav.add-account',
 		defaultMessage: 'Add account',
@@ -1162,6 +1172,10 @@ const messages = defineMessages({
 	removeAccount: {
 		id: 'layout.nav.remove-account',
 		defaultMessage: 'Remove account',
+	},
+	useSignedOut: {
+		id: 'layout.nav.use-signed-out',
+		defaultMessage: 'Use signed out',
 	},
 	accountSwitchFailed: {
 		id: 'layout.nav.switch-account-failed',
@@ -1181,8 +1195,9 @@ useFavicon()
 useHead({
 	link: [
 		{
+			key: 'canonical',
 			rel: 'canonical',
-			href: link,
+			href: canonicalUrl,
 		},
 	],
 })
@@ -1209,7 +1224,7 @@ useSeoMeta({
 		}),
 	ogType: 'website',
 	ogImage: 'https://cdn.modrinth.com/modrinth-new.png',
-	ogUrl: link,
+	ogUrl: canonicalUrl,
 
 	// Twitter
 	twitterCard: 'summary',
@@ -1272,14 +1287,22 @@ const accountSwitcherOptions = computed(() => [
 		},
 	})),
 	{
+		id: 'use-signed-out',
+		label: formatMessage(messages.useSignedOut),
+		icon: UserXIcon,
+		selected: !auth.value.user,
+		action: () => browseSignedOut(),
+	},
+	{
 		type: 'divider',
 	},
 	{
 		id: 'add-account',
 		label: formatMessage(messages.addAccount),
 		icon: PlusIcon,
-		type: 'link',
-		to: signInRouteObj.value,
+		action: () => {
+			openSignIn()
+		},
 	},
 ])
 
@@ -1417,7 +1440,7 @@ const userMenuOptions = computed(() => {
 		},
 		{
 			id: 'switch-account',
-			label: formatMessage(messages.switchAccount),
+			label: formatMessage(commonMessages.switchAccountButton),
 			icon: ArrowLeftRightIcon,
 			type: 'submenu',
 			options: accountSwitcherOptions.value,
@@ -1572,9 +1595,9 @@ function changeTheme() {
 }
 </script>
 
-<style lang="scss">
-@import '~/assets/styles/global.scss';
-// @import '@modrinth/assets';
+<style>
+@import '~/assets/styles/global.css';
+/* @import '@modrinth/assets'; */
 
 .layout {
 	min-height: 100vh;
@@ -1619,7 +1642,7 @@ function changeTheme() {
 		padding-bottom: var(--size-rounded-card);
 		left: 0;
 		background-color: var(--color-raised-bg);
-		z-index: 11; // 20 = modals, 10 = svg icons
+		z-index: 11; /* 20 = modals, 10 = svg icons */
 		transform: translateY(calc(100% + env(safe-area-inset-bottom)));
 		transition: transform 0.4s cubic-bezier(0.54, 0.84, 0.42, 1);
 		border-radius: var(--size-rounded-card) var(--size-rounded-card) 0 0;
@@ -1655,14 +1678,14 @@ function changeTheme() {
 			}
 		}
 
-		&-browse {
+		&.nav-menu-browse {
 			&.expanded {
 				transform: translateY(0);
 				box-shadow: 0 0 20px 2px rgba(0, 0, 0, 0.3);
 			}
 		}
 
-		&-mobile {
+		&.nav-menu-mobile {
 			.account-container {
 				opacity: 0;
 				padding-bottom: 0;
@@ -1711,7 +1734,7 @@ function changeTheme() {
 		bottom: 0;
 		background-color: var(--color-raised-bg);
 		box-shadow: 0 0 20px 2px rgba(0, 0, 0, 0.3);
-		z-index: 11; // 20 = modals, 10 = svg icons
+		z-index: 11; /* 20 = modals, 10 = svg icons */
 		width: 100%;
 		align-items: center;
 		justify-content: space-between;
@@ -1809,7 +1832,7 @@ function changeTheme() {
 				margin-right: 2rem;
 			}
 
-			&.router-link-exact-active:not(&.no-active) {
+			&.router-link-exact-active:not(.no-active) {
 				svg {
 					color: var(--color-brand);
 				}

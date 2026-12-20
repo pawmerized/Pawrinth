@@ -14,8 +14,8 @@
 			/>
 		</template>
 
-		<template v-if="showStatusBadge" #badges>
-			<ProjectStatusBadge :status="projectV3.status" />
+		<template v-if="statusBadge" #badges>
+			<ProjectStatusBadge :status="statusBadge" />
 		</template>
 
 		<template #metadata>
@@ -98,13 +98,12 @@ withDefaults(
 	defineProps<{
 		project: HeaderProject
 		projectV3?: HeaderProjectV3 | null
-		showStatusBadge?: boolean
+		statusBadge?: Labrinth.Projects.v2.ProjectStatus
 		/** For a provider whose equivalent count isn't followers. It's hidden while it's zero. */
 		followersLabel?: string
 	}>(),
 	{
 		projectV3: null,
-		showStatusBadge: false,
 		followersLabel: undefined,
 	},
 )

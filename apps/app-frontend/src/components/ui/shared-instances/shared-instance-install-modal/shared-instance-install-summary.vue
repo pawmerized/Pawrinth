@@ -9,9 +9,10 @@
 				{{ formatMessage(messages.viewContents) }}
 			</Button>
 		</div>
-		<div class="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
+		<div class="card-surface flex items-center gap-3 border-0 bg-surface-2 p-3 shadow-none">
 			<Avatar
 				:src="preview.iconUrl"
+				cache-icon
 				:alt="preview.name"
 				size="56px"
 				no-shadow

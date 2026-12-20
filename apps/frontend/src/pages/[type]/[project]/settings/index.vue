@@ -111,12 +111,12 @@
 						<div class="flex flex-col gap-2">
 							<FileButton
 								id="project-icon"
-								:max-size="524288"
+								:max-size="globals?.max_project_icon_size"
 								accept="image/png,image/jpeg,image/gif,image/webp"
 								class="button-like choose-image"
 								prompt="Upload icon"
 								aria-label="Upload icon"
-								:disabled="!hasPermission"
+								:disabled="!globals?.max_project_icon_size || !hasPermission"
 								@change="showPreviewImage"
 							>
 								<UploadIcon aria-hidden="true" />
@@ -178,15 +178,16 @@
 									type="file"
 									accept="image/png,image/jpeg,image/gif,image/webp"
 									class="hidden"
-									:disabled="!hasPermission"
+									:disabled="!globals?.max_gallery_image_size || !hasPermission"
 									@change="
 										(e) => {
 											const input = e.target
 											if (input.files?.length) {
 												if (
+													globals?.max_gallery_image_size &&
 													fileIsValid(
 														input.files[0],
-														{ maxSize: 524288000, alertOnInvalid: true },
+														{ maxSize: globals.max_gallery_image_size, alertOnInvalid: true },
 														formatBytes,
 													)
 												)
@@ -199,11 +200,11 @@
 						</div>
 						<div class="mt-2 flex items-center gap-2">
 							<FileButton
-								:max-size="524288"
+								:max-size="globals?.max_gallery_image_size"
 								accept="image/png,image/jpeg,image/gif,image/webp"
 								class="button-like"
 								prompt="Upload banner"
-								:disabled="!hasPermission"
+								:disabled="!globals?.max_gallery_image_size || !hasPermission"
 								@change="showBannerPreview"
 							>
 								<UploadIcon aria-hidden="true" />
@@ -254,7 +255,7 @@
 							<nuxt-link
 								to="/legal/cmp-info"
 								target="_blank"
-								class="smart-clickable:allow-pointer-events text-link"
+								class="smart-clickable:allow-pointer-events text-link hover:underline"
 							>
 								<component :is="() => normalizeChildren(children)" />
 							</nuxt-link>
@@ -316,7 +317,7 @@
 						type="colored"
 						color="red"
 						:disabled="!hasDeletePermission"
-						@click="$refs.modal_confirm.show()"
+						@click="confirmDeleteProject"
 					>
 						<TrashIcon aria-hidden="true" />
 						{{ formatMessage(messages.deleteProjectButton) }}
@@ -341,6 +342,7 @@
 </template>
 
 <script setup>
+import { getApiErrorMessage } from '@modrinth/api-client'
 import { ImageIcon, ScaleIcon, TrashIcon, UploadIcon } from '@modrinth/assets'
 import {
 	Avatar,
@@ -363,6 +365,7 @@ import {
 	Textarea,
 	UnsavedChangesPopup,
 	useFormatBytes,
+	useGlobals,
 	usePageLeaveSafety,
 	useVIntl,
 } from '@modrinth/ui'
@@ -380,8 +383,11 @@ import {
 	useProjectSlugSuggestions,
 	useSlugSuggestionVisibility,
 } from '~/composables/project-slug-suggestions'
+import { ensurePrivileged, isReauthCancelled, runPrivileged } from '~/composables/reauth.ts'
 import { fileDeclaresAi } from '~/helpers/c2pa'
 import { getProjectTypeForUrl } from '~/helpers/projects.js'
+
+const { data: globals } = useGlobals()
 
 const auth = await useAuth()
 const { formatMessage } = useVIntl()
@@ -744,7 +750,7 @@ const uploadBanner = async () => {
 	} catch (err) {
 		addNotification({
 			title: 'Failed to update banner',
-			text: err.data?.description ?? String(err),
+			text: getApiErrorMessage(err),
 			type: 'error',
 		})
 	}
@@ -765,14 +771,32 @@ const deleteBanner = async () => {
 	} catch (err) {
 		addNotification({
 			title: 'Failed to remove banner',
-			text: err.data?.description ?? String(err),
+			text: getApiErrorMessage(err),
 			type: 'error',
 		})
 	}
 }
 
+const modal_confirm = ref(null)
+
+const confirmDeleteProject = async () => {
+	const requiresPrivileged = tags.value.approvedStatuses.includes(project.value.status)
+	if (!(await ensurePrivileged(requiresPrivileged))) return
+	modal_confirm.value?.show()
+}
+
 const deleteProject = async () => {
-	await labrinth.projects_v3.deleteProject(project.value.id)
+	try {
+		await runPrivileged(
+			() => labrinth.projects_v3.deleteProject(project.value.id),
+			tags.value.approvedStatuses.includes(project.value.status),
+		)
+	} catch (err) {
+		if (isReauthCancelled(err)) {
+			return
+		}
+		throw err
+	}
 	await initUserProjects()
 	await router.push('/dashboard/projects')
 	addNotification({
@@ -848,7 +872,7 @@ const messages = defineMessages({
 })
 </script>
 
-<style lang="scss" scoped>
+<style scoped>
 .visibility-info {
 	padding: 0;
 	list-style: none;

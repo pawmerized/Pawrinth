@@ -54,6 +54,8 @@ enum Command {
     /// Take processed information from the database, produce JSON manifests
     /// from them, and upload them to the public file store
     Export,
+    /// Apply pending database migrations, then exit
+    Migrate,
 }
 
 pub fn main() -> Result<()> {
@@ -114,6 +116,9 @@ pub fn main() -> Result<()> {
 async fn main_(config: Config) -> Result<()> {
     static MIGRATIONS: MigrationSet = toasty::embed_migrations!();
 
+    util::configure_hostname_attempt_limit(
+        config.downloads.max_attempts_per_hostname,
+    )?;
     let cli = <Cli as clap::Parser>::parse();
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
@@ -126,6 +131,10 @@ async fn main_(config: Config) -> Result<()> {
         .context(info_span!("applying migrations"))
         .await?;
     info!("applied {} migrations", report.applied());
+
+    if matches!(cli.command, Command::Migrate) {
+        return Ok(());
+    }
 
     let fastly = if let Some(config) = config.fastly {
         fastly::Client::builder()
@@ -189,6 +198,7 @@ async fn main_(config: Config) -> Result<()> {
                 .context(info_span!("export"))
                 .await
         }
+        Command::Migrate => Ok(()),
     }
 }
 

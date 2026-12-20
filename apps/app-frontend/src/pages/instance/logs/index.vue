@@ -1,6 +1,6 @@
 <template>
-	<div class="flex flex-col gap-4 h-full">
-		<ConsolePageLayout />
+	<div class="flex flex-1 flex-col gap-4">
+		<ConsolePageLayout min-log-height="550px" />
 	</div>
 </template>
 
@@ -16,14 +16,13 @@ import { computed, ref, shallowRef, triggerRef, watch, watchEffect } from 'vue'
 
 import { useAppEvent } from '@/composables/use-app-event'
 import { useInstanceConsole } from '@/composables/useInstanceConsole'
+import { injectInstancePage } from '@/features/instances/instance-context'
+import { instanceKeys } from '@/features/instances/queries'
 import { rememberPrivateNames, usePrivacy } from '@/features/plus-privacy/use-privacy'
 import { useCrashFindings } from '@/features/plus-updates/crash-findings'
 import { users as getMinecraftAccounts } from '@/helpers/auth'
 import { delete_logs_by_filename, get_output_by_filename } from '@/helpers/logs.js'
 import { plus_diagnose_log, plus_settings_get } from '@/helpers/plus'
-
-import { injectInstancePage } from '../instance-context'
-import { instanceKeys } from '../query-options'
 
 const client = injectModrinthClient()
 const { handleError } = injectNotificationManager()
@@ -41,6 +40,7 @@ const {
 
 const consoleHydrationQuery = useQuery({
 	queryKey: computed(() => instanceKeys.console(instanceId.value)),
+	networkMode: 'always',
 	queryFn: async () => {
 		await hydrate()
 		return true
@@ -73,6 +73,7 @@ function buildLogList(rawLogs) {
 const logs = ref(buildLogList([]))
 const historicalLogsQuery = useQuery({
 	queryKey: computed(() => instanceKeys.logs(instanceId.value)),
+	networkMode: 'always',
 	queryFn: getHistoricalLogs,
 	staleTime: 0,
 })

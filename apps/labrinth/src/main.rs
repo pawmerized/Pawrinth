@@ -17,6 +17,9 @@ use labrinth::search;
 use labrinth::util::anrok;
 use labrinth::util::gotenberg::GotenbergClient;
 use labrinth::util::ratelimit::rate_limit_middleware;
+use labrinth::util::sentry::{
+    ScrubbedRootSpanBuilder, scrubbed_request_target,
+};
 use labrinth::{app_data_config, app_fallback_config, app_routes_config, env};
 use labrinth::{clickhouse, database, file_hosting};
 use scalar_api_reference::actix_web::config as scalar_config;
@@ -65,9 +68,10 @@ struct Args {
 }
 
 fn main() -> std::io::Result<()> {
-    color_eyre::install().expect("failed to install `color-eyre`");
     modrinth_util::log::init().expect("failed to initialize logging");
     env::init().expect("failed to initialize environment variables");
+    let config = env::Config::load()
+        .expect("failed to initialize application configuration");
 
     // Sentry must be set up before the async runtime is started
     // <https://docs.sentry.io/platforms/rust/guides/actix-web/>
@@ -86,7 +90,7 @@ fn main() -> std::io::Result<()> {
     }
 
     let system = actix_rt::System::new();
-    let app_result = system.block_on(app());
+    let app_result = system.block_on(app(config));
 
     // actix-rt drops its LocalSet before the Tokio runtime, outside any runtime
     // context. Tasks still holding a sqlx PoolConnection then panic on drop,
@@ -101,7 +105,7 @@ fn main() -> std::io::Result<()> {
     Ok(())
 }
 
-async fn app() -> std::io::Result<()> {
+async fn app(config: env::Config) -> std::io::Result<()> {
     let args = Args::parse();
 
     rustls::crypto::aws_lc_rs::default_provider()
@@ -116,7 +120,7 @@ async fn app() -> std::io::Result<()> {
         if !args.no_migrations {
             labrinth::background_task::run_migrations()
                 .await
-                .expect("An error occurred while running migrations.");
+                .expect("failed to run migrations");
         }
     }
 
@@ -124,12 +128,21 @@ async fn app() -> std::io::Result<()> {
     let (pool, ro_pool) = database::connect_all()
         .await
         .expect("Database connection failed");
+    let minecraft_meta_db = database::MinecraftMetaDb::connect()
+        .await
+        .expect("Minecraft metadata database connection failed");
+    let minecraft_meta = web::Data::new(
+        labrinth::util::MinecraftMeta::new(minecraft_meta_db)
+            .await
+            .expect("Minecraft metadata initialization failed"),
+    );
 
     // Redis connector
     let redis_pool = redis::from_env("").await;
 
     let kafka_client = actix_web::web::Data::new(
         labrinth::util::kafka::KafkaClientState::new()
+            .await
             .expect("Kafka connection failed"),
     );
 
@@ -197,6 +210,7 @@ async fn app() -> std::io::Result<()> {
             stripe_client,
             anrok_client.clone(),
             email_queue,
+            config,
         )
         .await
         .map_err(std::io::Error::other)?;
@@ -223,9 +237,16 @@ async fn app() -> std::io::Result<()> {
     labrinth::routes::debug::register_and_set_metrics(&prometheus.registry)
         .expect("Failed to register debug metrics");
 
+    let temporal_client = web::Data::new(
+        labrinth::util::temporal::TemporalClient::from_env()
+            .await
+            .expect("temporal connection failed"),
+    );
+
     let labrinth_config = labrinth::app_setup(
         pool.clone(),
         ro_pool.clone(),
+        minecraft_meta,
         redis_pool.clone(),
         search_backend.clone(),
         &mut clickhouse,
@@ -235,6 +256,8 @@ async fn app() -> std::io::Result<()> {
         email_queue,
         gotenberg_client,
         kafka_client,
+        temporal_client,
+        config,
         !args.no_background_tasks,
     );
 
@@ -256,7 +279,7 @@ async fn app() -> std::io::Result<()> {
         document_error_responses(&mut docs_internal);
 
         let app = App::new()
-            .wrap(TracingLogger::default())
+            .wrap(TracingLogger::<ScrubbedRootSpanBuilder>::new())
             .wrap_fn(|req, srv| {
                 // We capture the same fields as `tracing-actix-web`'s `RootSpanBuilder`.
                 // See `root_span!` macro.
@@ -265,7 +288,7 @@ async fn app() -> std::io::Result<()> {
                     http.method = %req.method(),
                     http.client_ip = %req.connection_info().realip_remote_addr().unwrap_or(""),
                     http.user_agent = %req.headers().get("User-Agent").map_or("", |h| h.to_str().unwrap_or("")),
-                    http.target = %req.uri().path_and_query().map_or("", |p| p.as_str()),
+                    http.target = %scrubbed_request_target(req.uri()),
                     http.authenticated = %req.headers().get("Authorization").is_some()
                 );
 

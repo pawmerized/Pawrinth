@@ -10,6 +10,7 @@ import {
 	SearchIcon,
 	ShirtIcon,
 	SpinnerIcon,
+	UploadIcon,
 	WindowsIcon,
 } from '@modrinth/assets'
 import {
@@ -20,20 +21,23 @@ import {
 	injectAuth,
 	injectModrinthClient,
 	injectNotificationManager,
+	Input,
 	NavTabs,
 	SkinPreviewRenderer,
 	Toggle,
+	useFileDropTarget,
 	useVIntl,
 } from '@modrinth/ui'
 import { arrayBufferToBase64 } from '@modrinth/utils'
 import { useQuery } from '@tanstack/vue-query'
-import { type DragDropEvent, getCurrentWebview } from '@tauri-apps/api/webview'
+import { open } from '@tauri-apps/plugin-dialog'
 import { computedAsync } from '@vueuse/core'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import EarsModIcon from '@/assets/skins/ears-mod.png'
 import EditSkinModal from '@/components/ui/skin/EditSkinModal.vue'
+import { skinMessages } from '@/components/ui/skin/messages'
 import VirtualSkinSectionList from '@/components/ui/skin/VirtualSkinSectionList.vue'
 import { useAppSettings } from '@/composables/use-app-settings.ts'
 import { handleSevereError } from '@/composables/use-error.js'
@@ -52,9 +56,8 @@ import {
 	isSkinSourceId,
 	type SkinSourceId,
 } from '@/features/plus-skins/skin-sources'
-import { trackEvent } from '@/helpers/analytics'
+import { deleteLegacySkinPreviewStorage } from '@/features/skins/legacy-preview-storage'
 import { check_reachable, get_default_user, login as login_flow, users } from '@/helpers/auth'
-import { cleanupUnusedPreviews } from '@/helpers/rendering/skin-previews'
 import type { Cape, Skin, SkinTextureUrl } from '@/helpers/skins.ts'
 import {
 	determineModelType,
@@ -73,6 +76,7 @@ import {
 	set_custom_skin_order,
 } from '@/helpers/skins.ts'
 import { hasPride26Badge } from '@/helpers/user-campaigns.ts'
+import { getSkinEars } from '@/platform/app-lib/skins/commands'
 import { useRootBreadcrumb } from '@/shared/breadcrumbs'
 import { appMessages } from '@/utils/app-messages'
 
@@ -83,11 +87,6 @@ useRootBreadcrumb({
 	to: '/skins',
 	visual: { type: 'icon', component: ShirtIcon },
 })
-
-type UnlistenFn = () => void
-type VirtualSkinSectionListExpose = {
-	getAddSkinButtonElement: () => HTMLElement | null | undefined
-}
 
 const PENDING_SKIN_REFRESH_DELAY_MS = 11_000
 const DEFAULT_SKIN_SECTION_SORT_ORDER = ['Default skins', 'Modrinth Pride']
@@ -232,6 +231,14 @@ const messages = defineMessages({
 		id: 'app.skins.sign-in.button',
 		defaultMessage: 'Sign in to Microsoft',
 	},
+	searchPlaceholder: {
+		id: 'app.skins.search-placeholder',
+		defaultMessage: 'Search skins',
+	},
+	dropToAddSkin: {
+		id: 'app.skins.drop-to-add',
+		defaultMessage: 'Drop a skin file to add it',
+	},
 	mySkinsTab: { id: 'plus.skins.tab.mine', defaultMessage: 'My skins' },
 	findSkinsTab: { id: 'plus.skins.tab.find', defaultMessage: 'Find skins' },
 	favoritesTab: { id: 'plus.skins.favorites.title', defaultMessage: 'Favorites' },
@@ -239,8 +246,8 @@ const messages = defineMessages({
 })
 
 const editSkinModal = useTemplateRef('editSkinModal')
-const addSkinFileInput = useTemplateRef<HTMLInputElement>('addSkinFileInput')
-const skinSectionList = useTemplateRef<VirtualSkinSectionListExpose>('skinSectionList')
+const skinDropTarget = useTemplateRef<HTMLElement>('skinDropTarget')
+const skinSearch = ref('')
 
 const { formatMessage } = useVIntl()
 const notifications = injectNotificationManager()
@@ -404,11 +411,7 @@ const hasPendingSkinChange = computed(
 
 let userCheckInterval: number | null = null
 let pendingSkinRefreshTimeout: number | null = null
-let unlistenAddSkinDragDrop: UnlistenFn | null = null
 let isUnmounted = false
-
-const isDraggingSkinFile = ref(false)
-const isAddSkinButtonDragActive = ref(false)
 
 const deleteSkinModal = ref()
 const skinToDelete = ref<Skin | null>(null)
@@ -465,9 +468,6 @@ async function loadSkins() {
 			shouldPreserveKnownEquippedSkin && locallyKnownEquippedSkin
 				? mergeEquippedSkin(loadedSkins, locallyKnownEquippedSkin)
 				: loadedSkins
-		void cleanupUnusedPreviews(skins.value).catch((error) =>
-			console.warn('Could not clean skin previews', error),
-		)
 		selectedSkin.value = skins.value.find((s) => s.is_equipped) ?? null
 		originalSelectedSkin.value = selectedSkin.value
 	} catch (error) {
@@ -525,7 +525,16 @@ function isSkinActive(skin: Skin) {
 }
 
 function getErrorMessage(error: unknown) {
-	return error instanceof Error ? error.message : String(error)
+	if (error instanceof Error) return error.message
+	if (
+		typeof error === 'object' &&
+		error !== null &&
+		'message' in error &&
+		typeof error.message === 'string'
+	) {
+		return error.message
+	}
+	return String(error)
 }
 
 function isMinecraftSkinRateLimitError(error: unknown) {
@@ -610,10 +619,6 @@ function removeLocalSkin(deletedSkin: Skin) {
 	if (originalSelectedSkin.value && skinsMatch(originalSelectedSkin.value, deletedSkin)) {
 		originalSelectedSkin.value = nextSkins.find((skin) => skin.is_equipped) ?? null
 	}
-
-	void cleanupUnusedPreviews(skins.value).catch((error) =>
-		console.warn('Could not clean skin previews', error),
-	)
 }
 
 function setLocallyEquippedSkin(skinToApply: Skin) {
@@ -693,10 +698,6 @@ function updateLocalSkin(savedSkin: Skin, applied: boolean, previousSkin?: Skin)
 			originalSelectedSkin.value = locallySavedSkin
 		}
 	}
-
-	void cleanupUnusedPreviews(skins.value).catch((error) =>
-		console.warn('Could not clean skin previews', error),
-	)
 }
 
 async function reorderSavedSkins(orderedSkins: Skin[]) {
@@ -712,18 +713,12 @@ async function reorderSavedSkins(orderedSkins: Skin[]) {
 	const nextSavedSkins = [...orderedSkins, ...remainingSavedSkins]
 
 	skins.value = [...nextSavedSkins, ...defaultSkins]
-	void cleanupUnusedPreviews(skins.value).catch((error) =>
-		console.warn('Could not clean skin previews', error),
-	)
 
 	try {
 		const persistedSavedSkins = await preserveExternalSkins(nextSavedSkins)
 
 		if (persistedSavedSkins.some((skin, index) => skin !== nextSavedSkins[index])) {
 			skins.value = [...persistedSavedSkins, ...defaultSkins]
-			void cleanupUnusedPreviews(skins.value).catch((error) =>
-				console.warn('Could not clean skin previews', error),
-			)
 		}
 
 		await set_custom_skin_order(
@@ -735,9 +730,6 @@ async function reorderSavedSkins(orderedSkins: Skin[]) {
 		skins.value = previousSkins
 		selectedSkin.value = previousSelectedSkin
 		originalSelectedSkin.value = previousOriginalSelectedSkin
-		void cleanupUnusedPreviews(skins.value).catch((error) =>
-			console.warn('Could not clean skin previews', error),
-		)
 		addNotification({
 			type: 'error',
 			title: formatMessage(messages.reorderSkinErrorTitle),
@@ -906,156 +898,52 @@ async function login() {
 		await minecraftAccounts.value.refreshValues()
 	}
 
-	trackEvent('AccountLogIn')
 	minecraftAccounts.value?.setLoginDisabled(false)
 }
 
-function openAddSkinFileBrowser() {
+async function openAddSkinFileBrowser() {
 	if (isSkinManagementReadOnly.value) return
 
-	addSkinFileInput.value?.click()
-}
+	const path = await open({
+		multiple: false,
+		directory: false,
+		filters: [{ name: 'PNG', extensions: ['png'] }],
+	})
 
-async function onAddSkinFileInputChange(e: Event) {
-	if (isSkinManagementReadOnly.value) return
-
-	const files = (e.target as HTMLInputElement).files
-	const file = files?.[0]
-
-	if (!file) {
-		return
-	}
-
-	await processSkinFileBuffer(await file.arrayBuffer())
-
-	if (addSkinFileInput.value) {
-		addSkinFileInput.value.value = ''
-	}
-}
-
-function isSkinImagePath(path: string) {
-	return path.toLowerCase().endsWith('.png')
-}
-
-function isSkinFileDrag(event: DragEvent) {
-	const items = Array.from(event.dataTransfer?.items ?? [])
-	const files = Array.from(event.dataTransfer?.files ?? [])
-
-	return (
-		items.some((item) => item.kind === 'file' && item.type === 'image/png') ||
-		files.some((file) => file.type === 'image/png' || isSkinImagePath(file.name))
-	)
-}
-
-function isPositionOverAddSkinButton(position: { x: number; y: number }) {
-	const element = skinSectionList.value?.getAddSkinButtonElement()
-
-	if (!element) {
-		return false
-	}
-
-	const { x, y } = position
-	const rect = element.getBoundingClientRect()
-
-	return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
-}
-
-async function handleAddSkinNativeDragDrop(event: { payload: DragDropEvent }) {
-	if (isSkinManagementReadOnly.value) return
-
-	const payload = event.payload
-
-	if (payload.type === 'leave') {
-		isDraggingSkinFile.value = false
-		isAddSkinButtonDragActive.value = false
-		return
-	}
-
-	if (payload.type === 'enter') {
-		isDraggingSkinFile.value = payload.paths.some(isSkinImagePath)
-	}
-
-	if (payload.type === 'enter' || payload.type === 'over') {
-		isAddSkinButtonDragActive.value =
-			isDraggingSkinFile.value && isPositionOverAddSkinButton(payload.position)
-		return
-	}
-
-	const hasSkinPath = payload.paths.some(isSkinImagePath)
-	const shouldUpload =
-		(isDraggingSkinFile.value || hasSkinPath) && isPositionOverAddSkinButton(payload.position)
-
-	isDraggingSkinFile.value = false
-	isAddSkinButtonDragActive.value = false
-
-	if (!shouldUpload) {
-		return
-	}
-
-	const skinPath = payload.paths.find(isSkinImagePath)
-
-	if (!skinPath) {
-		return
-	}
+	if (typeof path !== 'string') return
 
 	try {
-		const data = await get_dragged_skin_data(skinPath)
-		await processSkinFileBuffer(data)
-	} catch (error) {
-		addNotification({
-			title: formatMessage(messages.droppedFileErrorTitle),
-			text: error instanceof Error ? error.message : formatMessage(messages.droppedFileErrorText),
-			type: 'error',
-		})
-	}
-}
-
-function onAddSkinDragOver(event: DragEvent) {
-	if (isSkinManagementReadOnly.value) return
-
-	if (!isSkinFileDrag(event)) {
-		return
-	}
-
-	isAddSkinButtonDragActive.value = true
-}
-
-function onAddSkinDragLeave() {
-	if (isSkinManagementReadOnly.value) return
-
-	isAddSkinButtonDragActive.value = false
-}
-
-async function onAddSkinDrop(event: DragEvent) {
-	if (isSkinManagementReadOnly.value) return
-
-	isAddSkinButtonDragActive.value = false
-
-	const file = Array.from(event.dataTransfer?.files ?? []).find(
-		(file) => file.type === 'image/png' || isSkinImagePath(file.name),
-	)
-
-	if (!file) {
-		return
-	}
-
-	await processSkinFileBuffer(await file.arrayBuffer())
-}
-
-async function setupAddSkinDragDropListener() {
-	try {
-		const unlisten = await getCurrentWebview().onDragDropEvent(handleAddSkinNativeDragDrop)
-
-		if (isUnmounted) {
-			unlisten()
-			return
-		}
-
-		unlistenAddSkinDragDrop = unlisten
+		await processSkinFileBuffer(await get_dragged_skin_data(path))
 	} catch (error) {
 		handleError(error as Error)
 	}
 }
+
+function isSkinImageName(name: string) {
+	return name.toLowerCase().endsWith('.png')
+}
+
+const { isDragging: isDraggingSkinFile, dropTargetProps: skinDropTargetProps } = useFileDropTarget({
+	target: skinDropTarget,
+	disabled: computed(
+		() => isSkinManagementReadOnly.value || findingSkins.value || showingFavorites.value,
+	),
+	async onFiles(files) {
+		const file = files.find((file) => file.type === 'image/png' || isSkinImageName(file.name))
+		if (file) await processSkinFileBuffer(await file.arrayBuffer())
+	},
+	async onLocalFiles(files) {
+		const file = files.find((file) => isSkinImageName(file.path))
+		if (file) await processSkinFileBuffer(await get_dragged_skin_data(file.path))
+	},
+	onError(error) {
+		addNotification({
+			title: formatMessage(messages.droppedFileErrorTitle),
+			text: getErrorMessage(error) || formatMessage(messages.droppedFileErrorText),
+			type: 'error',
+		})
+	},
+})
 
 async function processSkinFileBuffer(buffer: Uint8Array | ArrayBuffer) {
 	if (isSkinManagementReadOnly.value) return
@@ -1084,18 +972,11 @@ watch(selectedSkin, (skin) => {
 	if (skin?.texture_key !== previewedFoundSkin.value?.key) previewedFoundSkin.value = null
 })
 
-watch(isSkinManagementReadOnly, (readOnly) => {
-	if (readOnly) {
-		isDraggingSkinFile.value = false
-		isAddSkinButtonDragActive.value = false
-	}
-})
-
 onMounted(() => {
 	window.addEventListener('offline', onOffline)
 	window.addEventListener('online', onOnline)
 	userCheckInterval = window.setInterval(checkUserChanges, 250)
-	void setupAddSkinDragDropListener()
+	deleteLegacySkinPreviewStorage()
 })
 
 onUnmounted(() => {
@@ -1110,11 +991,6 @@ onUnmounted(() => {
 	if (pendingSkinRefreshTimeout !== null) {
 		window.clearTimeout(pendingSkinRefreshTimeout)
 		pendingSkinRefreshTimeout = null
-	}
-
-	if (unlistenAddSkinDragDrop) {
-		unlistenAddSkinDragDrop()
-		unlistenAddSkinDragDrop = null
 	}
 })
 
@@ -1161,13 +1037,6 @@ await loadSkins()
 		@import="importFoundSkin"
 		@search-tag="router.replace({ query: { source: GALLERY_SOURCE_ID } })"
 	/>
-	<input
-		ref="addSkinFileInput"
-		type="file"
-		accept="image/png"
-		class="hidden"
-		@change="onAddSkinFileInputChange"
-	/>
 	<ConfirmModal
 		ref="deleteSkinModal"
 		:title="formatMessage(messages.deleteSkinTitle)"
@@ -1176,18 +1045,19 @@ await loadSkins()
 		@proceed="deleteSkin"
 	/>
 
-	<div class="skin-layout box-border grow p-4" :class="{ 'pb-40': !currentUser }">
-		<div class="sticky top-6 self-start p-2 pt-0">
-			<h1 class="m-0 text-2xl font-bold flex items-center gap-2">
+	<div class="skin-layout box-border grow p-6">
+		<div class="sticky top-6 self-start">
+			<h1 class="m-0 text-2xl font-semibold text-contrast flex items-center gap-2">
 				{{ formatMessage(appMessages.skinSelectorLabel) }}
 			</h1>
 			<div
-				class="ml-5 mt-4 flex h-[calc(80vh-1rem)] items-center justify-center max-[700px]:h-[calc(50vh-1rem)]"
+				class="ml-5 mt-3 flex h-[calc(80vh-1rem)] items-center justify-center max-[700px]:h-[calc(50vh-1rem)]"
 			>
 				<SkinPreviewRenderer
 					:cape-src="capeTexture"
 					:texture-src="skinTexture || ''"
 					:ears-texture-src="selectedSkin?.texture"
+					:ears-loader="getSkinEars"
 					:variant="skinVariant"
 					:nametag="skinNametag"
 					:initial-rotation="Math.PI / 8"
@@ -1196,7 +1066,7 @@ await loadSkins()
 				>
 					<template v-if="hasPendingSkinChange" #nametag-badge>
 						<div
-							class="flex items-center justify-center gap-1.5 rounded-full border border-solid border-brand-blue bg-bg-blue px-3 py-1 text-base font-semibold leading-6 text-brand-blue"
+							class="flex items-center justify-center gap-1.5 rounded-full border border-brand-blue bg-bg-blue px-3 py-1 text-base font-semibold leading-6 text-brand-blue"
 						>
 							<EyeIcon class="size-5 shrink-0" />
 							{{ formatMessage(messages.previewingBadge) }}
@@ -1288,7 +1158,7 @@ await loadSkins()
 									<img
 										:src="EarsModIcon"
 										alt=""
-										class="size-10 shrink-0 rounded-[7px] border border-solid border-surface-5 object-cover"
+										class="size-10 shrink-0 rounded-[7px] border border-surface-5 object-cover"
 									/>
 									<p
 										class="ears-feature-description m-0 min-w-0 flex-1 text-sm font-medium leading-5 text-primary"
@@ -1348,7 +1218,14 @@ await loadSkins()
 			</div>
 		</div>
 
-		<div class="flex flex-col gap-4 pt-2">
+		<div
+			ref="skinDropTarget"
+			class="relative flex flex-col gap-4"
+			@dragenter="skinDropTargetProps.onDragenter"
+			@dragover="skinDropTargetProps.onDragover"
+			@dragleave="skinDropTargetProps.onDragleave"
+			@drop="skinDropTargetProps.onDrop"
+		>
 			<NavTabs :links="skinViewTabs" query="source" replace />
 			<FindSkins
 				v-if="findingSkins"
@@ -1368,60 +1245,89 @@ await loadSkins()
 				@open="(skin, event) => skinDetailModal?.show(event, skin)"
 				@import="importFoundSkin"
 			/>
+			<div v-else class="flex w-full flex-row items-center justify-end gap-2">
+				<Input
+					v-model="skinSearch"
+					:icon="SearchIcon"
+					type="text"
+					autocomplete="off"
+					:spellcheck="false"
+					size="medium"
+					wrapper-class="w-full md:w-72 !bg-transparent !shadow-[0_1px_1px_rgba(0,0,0,0.12)]"
+					input-class="!text-sm"
+					clearable
+					:clear-label="formatMessage(commonMessages.clearButton)"
+					:aria-label="formatMessage(messages.searchPlaceholder)"
+					:placeholder="formatMessage(messages.searchPlaceholder)"
+				/>
+				<Button
+					type="colored"
+					color="brand"
+					size="lg"
+					:disabled="isSkinManagementReadOnly"
+					@click="openAddSkinFileBrowser"
+				>
+					<PlusIcon aria-hidden="true" />
+					{{ formatMessage(skinMessages.addSkin) }}
+				</Button>
+			</div>
 			<VirtualSkinSectionList
-				v-else
-				ref="skinSectionList"
+				v-if="!findingSkins && !showingFavorites"
 				:saved-skins="savedSkins"
 				:default-skin-sections="defaultSkinSections"
 				:capes="capes"
 				:is-skin-selected="isSkinSelected"
 				:is-skin-active="isSkinActive"
-				:is-add-skin-button-drag-active="isAddSkinButtonDragActive"
+				:search="skinSearch"
 				:read-only="isSkinManagementReadOnly"
 				@select="changeSkin"
 				@edit="(skin, event) => editSkinModal?.show(event, skin)"
 				@delete="confirmDeleteSkin"
 				@reorder-saved-skins="reorderSavedSkins"
-				@add-skin="openAddSkinFileBrowser"
-				@add-skin-dragenter="onAddSkinDragOver"
-				@add-skin-dragover="onAddSkinDragOver"
-				@add-skin-dragleave="onAddSkinDragLeave"
-				@add-skin-drop="onAddSkinDrop"
 			/>
-		</div>
-	</div>
-
-	<div v-if="!currentUser" class="sticky w-full bottom-0 z-20 p-4 pt-0">
-		<div
-			class="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 rounded-[20px] border border-solid border-surface-5 bg-surface-3 p-4"
-		>
-			<div class="flex min-w-0 grow items-start gap-3">
-				<InfoIcon class="size-6 shrink-0 text-blue" />
-				<div class="flex min-w-0 flex-col gap-1">
-					<p class="m-0 text-lg font-semibold leading-6 text-contrast">
-						{{ formatMessage(messages.demoTitle) }}
-					</p>
-					<p class="m-0 text-base leading-6 text-primary">
-						{{ formatMessage(messages.demoDescription) }}
-					</p>
+			<div
+				v-if="isDraggingSkinFile"
+				class="pointer-events-none absolute -inset-3 z-10 flex items-center justify-center rounded-[20px] border-2 border-dashed border-brand bg-surface-1/80"
+			>
+				<div class="flex flex-col items-center gap-2 text-contrast">
+					<UploadIcon class="size-12" />
+					<p class="m-0 text-xl font-semibold">{{ formatMessage(messages.dropToAddSkin) }}</p>
 				</div>
 			</div>
-			<Button
-				v-show="minecraftAccounts"
-				type="colored"
-				color="brand"
-				:disabled="minecraftAccounts?.loginDisabled"
-				@click="login"
+		</div>
+
+		<div v-if="!currentUser" class="sticky bottom-6 z-20 col-span-full">
+			<div
+				class="card-surface mx-auto flex w-full max-w-5xl items-center justify-between gap-3 rounded-[20px] border-surface-5 p-4"
 			>
-				<SpinnerIcon v-if="minecraftAccounts?.loginDisabled" class="animate-spin" />
-				<WindowsIcon v-else />
-				{{ formatMessage(messages.signInButton) }}
-			</Button>
+				<div class="flex min-w-0 grow items-start gap-3">
+					<InfoIcon class="size-6 shrink-0 text-blue" />
+					<div class="flex min-w-0 flex-col gap-1">
+						<p class="m-0 text-lg font-semibold leading-6 text-contrast">
+							{{ formatMessage(messages.demoTitle) }}
+						</p>
+						<p class="m-0 text-base leading-6 text-primary">
+							{{ formatMessage(messages.demoDescription) }}
+						</p>
+					</div>
+				</div>
+				<Button
+					v-show="minecraftAccounts"
+					type="colored"
+					color="brand"
+					:disabled="minecraftAccounts?.loginDisabled"
+					@click="login"
+				>
+					<SpinnerIcon v-if="minecraftAccounts?.loginDisabled" class="animate-spin" />
+					<WindowsIcon v-else />
+					{{ formatMessage(messages.signInButton) }}
+				</Button>
+			</div>
 		</div>
 	</div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .skin-preview-subtitle {
 	container-type: inline-size;
 }

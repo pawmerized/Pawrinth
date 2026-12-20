@@ -34,7 +34,8 @@
 						<div class="flex flex-col items-start gap-2">
 							<FileButton
 								id="collection-icon-input"
-								:max-size="524288"
+								:disabled="!globals?.max_collection_icon_size"
+								:max-size="globals?.max_collection_icon_size"
 								accept="image/png,image/jpeg,image/gif,image/webp"
 								:prompt="formatMessage(messages.uploadIconAriaLabel)"
 								:aria-label="formatMessage(messages.uploadIconAriaLabel)"
@@ -79,7 +80,7 @@
 					<label for="collection-visibility" class="text-md font-semibold text-contrast">
 						{{ formatMessage(commonMessages.visibilityLabel) }}
 					</label>
-					<Chips
+					<SegmentedControl
 						id="collection-visibility"
 						v-model="current.status"
 						:aria-label="formatMessage(commonMessages.visibilityLabel)"
@@ -90,7 +91,6 @@
 									? formatMessage(commonMessages.publicLabel)
 									: formatMessage(commonMessages[`${item}Label`])
 						"
-						:capitalize="false"
 					/>
 				</div>
 				<div class="flex justify-end gap-2.5">
@@ -110,7 +110,13 @@
 				</div>
 			</div>
 		</NewModal>
-		<NormalPage :sidebar="cosmetics.leftContentLayout ? 'left' : 'right'">
+		<NormalPage
+			:sidebar="cosmetics.leftContentLayout ? 'left' : 'right'"
+			:class="{
+				'min-[1060px]:[--ad-slot-height:280px] min-[1060px]:[--ad-slot-width:336px] min-[1060px]:[--page-sidebar-width:21rem]':
+					!auth.user,
+			}"
+		>
 			<template #header>
 				<div class="flex flex-col gap-4">
 					<ClientOnly>
@@ -222,17 +228,30 @@
 					v-if="collection.id !== 'following'"
 					:title="formatMessage(messages.curatedByLabel)"
 				>
-					<nuxt-link
-						class="group flex w-fit items-center gap-2 leading-[1.2] text-primary"
-						:to="`/user/${creator.username}`"
-					>
-						<Avatar :src="creator.avatar_url" :alt="creator.username" size="32px" circle />
-						<div class="flex flex-col">
-							<span class="flex w-full flex-nowrap items-center gap-1 group-hover:underline">
-								<span class="min-w-0 overflow-hidden truncate">{{ creator.username }}</span>
-							</span>
+					<div class="flex items-center gap-2">
+						<nuxt-link
+							:to="`/user/${creator.username}`"
+							aria-hidden="true"
+							tabindex="-1"
+							class="flex shrink-0"
+						>
+							<Avatar :src="creator.avatar_url" size="32px" circle />
+						</nuxt-link>
+						<div class="flex min-w-0 flex-col gap-0.5">
+							<nuxt-link
+								:to="`/user/${creator.username}`"
+								class="truncate leading-[1.2] text-primary hover:underline"
+							>
+								{{ creator.username }}
+							</nuxt-link>
+							<CreatorStatusStats
+								v-if="showCreatorStats && creator?.id"
+								:id="creator.id"
+								kind="user"
+								class="!mt-0"
+							/>
 						</div>
-					</nuxt-link>
+					</div>
 				</SidebarCard>
 				<AdPlaceholder v-if="!auth.user" />
 				<SidebarCard
@@ -306,7 +325,7 @@
 					</Button>
 				</template>
 			</ProjectList>
-			<EmptyState v-else type="empty-inbox" :heading="formatMessage(messages.noProjectsLabel)">
+			<EmptyState v-else :icon="PackageOpenIcon" :heading="formatMessage(messages.noProjectsLabel)">
 				<template #actions>
 					<ButtonLink
 						v-if="auth.user && auth.user.id === creator.id"
@@ -335,6 +354,7 @@ import {
 	LinkIcon,
 	LockIcon,
 	MoreVerticalIcon,
+	PackageOpenIcon,
 	SaveIcon,
 	SpinnerIcon,
 	TrashIcon,
@@ -347,7 +367,6 @@ import {
 	Button,
 	ButtonLink,
 	catalogProjectTypes,
-	Chips,
 	commonMessages,
 	commonProjectTypeCategoryMessages,
 	commonProjectTypeSentenceMessages,
@@ -368,11 +387,13 @@ import {
 	NormalPage,
 	parseProjectTypeRouteParam,
 	ProjectList,
+	SegmentedControl,
 	SidebarCard,
 	TeleportOverflowMenu,
 	Textarea,
 	useCompactNumber,
 	useFormatDateTime,
+	useGlobals,
 	useRelativeTime,
 	useSavable,
 	useVIntl,
@@ -382,11 +403,15 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import dayjs from 'dayjs'
 import { onServerPrefetch } from 'vue'
 
+import CreatorStatusStats from '~/components/CreatorStatusStats.vue'
 import AdPlaceholder from '~/components/ui/AdPlaceholder.vue'
+import { useShowCreatorStatsOnPublicPages } from '~/composables/creator-project-stats'
 
 useSeoMeta({
 	robots: 'noindex',
 })
+
+const { data: globals } = useGlobals()
 
 const { handleError } = injectNotificationManager()
 const api = injectModrinthClient()
@@ -401,6 +426,7 @@ const formatDateTime = useFormatDateTime({
 const route = useNativeRoute()
 const router = useRouter()
 const auth = await useAuth()
+const showCreatorStats = useShowCreatorStatsOnPublicPages()
 const cosmetics = useCosmetics()
 const queryClient = useQueryClient()
 async function fetchProjectsByIds(projectIds) {
@@ -616,24 +642,22 @@ const creatorHasPublicProjects = computed(
 const {
 	data: followedProjects,
 	refetch: refetchFollowedProjects,
-	isFetching: followedProjectsIsFetching,
+	isLoading: followedProjectsIsLoading,
 } = useQuery({
 	queryKey: computed(() => ['user', auth.value.user?.id, 'follows']),
 	queryFn: async () => fetchFollowedProjects(auth.value.user.id),
 	enabled: computed(() => isFollowingCollection.value && !!auth.value.user?.id),
-	placeholderData: [],
 })
 
 // Query for collection projects
 const {
 	data: collectionProjects,
 	refetch: refetchCollectionProjects,
-	isFetching: collectionProjectsIsFetching,
+	isLoading: collectionProjectsIsLoading,
 } = useQuery({
 	queryKey: computed(() => ['projects', collection.value?.projects]),
 	queryFn: () => fetchProjectsByIds(collection.value.projects),
 	enabled: computed(() => !isFollowingCollection.value && !!collection.value?.projects?.length),
-	placeholderData: [],
 })
 
 // Unified projects ref
@@ -646,9 +670,9 @@ const isLoading = computed(() => {
 	if (!import.meta.client) return false
 
 	if (isFollowingCollection.value) {
-		return followedProjectsIsFetching.value
+		return followedProjectsIsLoading.value
 	}
-	return collectionIsPending.value || creatorIsPending.value || collectionProjectsIsFetching.value
+	return collectionIsPending.value || creatorIsPending.value || collectionProjectsIsLoading.value
 })
 
 onServerPrefetch(async () => {
@@ -925,9 +949,9 @@ function openEditModal(event) {
 }
 </script>
 
-<style scoped lang="scss">
+<style scoped>
 .animated-dropdown {
-	// Omorphia's dropdowns are harcoded in width, so we need to override that
+	/* Omorphia's dropdowns are harcoded in width, so we need to override that */
 	width: 100% !important;
 }
 

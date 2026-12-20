@@ -120,7 +120,7 @@
 					<div
 						v-for="entry in filteredEntries"
 						:key="entry.id"
-						class="flex min-w-0 flex-col gap-3 rounded-2xl border border-solid border-surface-4 bg-surface-2 p-4"
+						class="card-surface flex min-w-0 flex-col gap-3 bg-surface-2 p-4"
 					>
 						<AutoLink
 							v-tooltip="actorName(entry)"
@@ -143,22 +143,34 @@
 								{{ actorName(entry) }}
 							</span>
 						</AutoLink>
-						<div class="min-w-0">
+						<div class="flex min-w-0 flex-col gap-1">
+							<span class="text-sm font-semibold text-secondary">
+								{{ formatMessage(messages.eventColumn) }}
+							</span>
 							<component :is="entry.event.component" v-bind="entry.event.props" />
 						</div>
-						<div class="flex min-w-0 items-center gap-1 text-sm text-secondary">
-							<span v-if="showWorldColumn" v-tooltip="entry.world?.name" class="min-w-0 truncate">
-								{{ entry.world?.name ?? formatMessage(messages.serverScope) }}
-							</span>
-							<BulletDivider v-if="showWorldColumn" class="shrink-0" />
-							<span v-tooltip="formatDate(entry.timestamp)" class="shrink-0">
-								{{ formatRelativeTime(entry.timestamp) }}
-							</span>
+						<div class="grid grid-cols-2 gap-3">
+							<div v-if="showWorldColumn" class="flex min-w-0 flex-col gap-1">
+								<span class="text-sm font-semibold text-secondary">
+									{{ formatMessage(messages.worldColumn) }}
+								</span>
+								<span v-tooltip="entry.world?.name" class="min-w-0 truncate">
+									{{ entry.world?.name ?? formatMessage(messages.serverScope) }}
+								</span>
+							</div>
+							<div class="flex min-w-0 flex-col gap-1">
+								<span class="text-sm font-semibold text-secondary">
+									{{ formatMessage(messages.timeColumn) }}
+								</span>
+								<span v-tooltip="formatDate(entry.timestamp)" class="min-w-0 truncate">
+									{{ formatRelativeTime(entry.timestamp) }}
+								</span>
+							</div>
 						</div>
 					</div>
 				</TransitionGroup>
 
-				<div v-else class="overflow-hidden rounded-2xl border border-solid border-surface-4">
+				<div v-else class="card-surface bg-transparent overflow-hidden">
 					<div
 						class="hidden min-h-14 bg-surface-3 @[800px]:grid @[800px]:h-14"
 						:class="
@@ -207,7 +219,7 @@
 						</div>
 					</div>
 					<div
-						class="border-0 border-solid border-surface-4 bg-surface-2 px-4 py-8 text-center text-secondary @[800px]:border-t"
+						class="border-0 border-surface-4 bg-surface-2 px-4 py-8 text-center text-secondary @[800px]:border-t"
 					>
 						{{ formatMessage(emptyStateMessage) }}
 					</div>
@@ -242,7 +254,6 @@ import { useFormatDateTime, useRelativeTime } from '../../../composables'
 import { defineMessages, useVIntl } from '../../../composables/i18n'
 import AutoLink from '../../base/AutoLink.vue'
 import Avatar from '../../base/Avatar.vue'
-import BulletDivider from '../../base/BulletDivider.vue'
 import Table, { type SortDirection, type TableColumn } from '../../base/Table.vue'
 import TimeFramePicker, {
 	type TimeFrameLastUnit,

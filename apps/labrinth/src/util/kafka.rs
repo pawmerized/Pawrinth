@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use crate::env::ENV;
+use anyhow::Context;
 use chrono::{DateTime, Utc};
-use eyre::WrapErr;
 use rdkafka::{
     ClientConfig,
     consumer::StreamConsumer,
@@ -22,22 +22,14 @@ pub struct KafkaClientState {
 }
 
 impl KafkaClientState {
-    pub fn new() -> eyre::Result<Self> {
-        let client = ClientConfig::new()
-            .set("bootstrap.servers", ENV.KAFKA_BOOTSTRAP_SERVERS.0.join(","))
-            .set("client.id", &ENV.KAFKA_CLIENT_ID)
-            .set("acks", "all")
-            .set(
-                "delivery.timeout.ms",
-                KAFKA_DELIVERY_TIMEOUT.as_millis().to_string(),
-            )
-            .set("broker.address.family", "v4")
+    pub async fn new() -> anyhow::Result<Self> {
+        let client = producer_config()
             .create()
-            .wrap_err("failed to create Kafka producer")?;
+            .context("failed to create Kafka producer")?;
         let incremental_index_search_consumer = create_consumer(
             INCREMENTAL_INDEX_SEARCH_TASK,
         )
-        .wrap_err("failed to create incremental search Kafka consumer")?;
+        .context("failed to create incremental search Kafka consumer")?;
 
         tracing::info!(
             kafka.bootstrap_servers = ?ENV.KAFKA_BOOTSTRAP_SERVERS.0,
@@ -52,17 +44,37 @@ impl KafkaClientState {
     }
 }
 
-pub fn create_consumer(group_id: &str) -> eyre::Result<StreamConsumer> {
-    ClientConfig::new()
+pub fn producer_config() -> ClientConfig {
+    let mut config = ClientConfig::new();
+    config
+        .set("bootstrap.servers", ENV.KAFKA_BOOTSTRAP_SERVERS.0.join(","))
+        .set("client.id", &ENV.KAFKA_CLIENT_ID)
+        .set("acks", "all")
+        .set("broker.address.family", "v4")
+        .set(
+            "delivery.timeout.ms",
+            KAFKA_DELIVERY_TIMEOUT.as_millis().to_string(),
+        );
+    config
+}
+
+pub fn create_consumer(group_id: &str) -> anyhow::Result<StreamConsumer> {
+    consumer_config(group_id)
+        .create()
+        .context("failed to create Kafka consumer")
+}
+
+pub fn consumer_config(group_id: &str) -> ClientConfig {
+    let mut config = ClientConfig::new();
+    config
         .set("bootstrap.servers", ENV.KAFKA_BOOTSTRAP_SERVERS.0.join(","))
         .set("client.id", &ENV.KAFKA_CLIENT_ID)
         .set("group.id", group_id)
         .set("enable.auto.commit", "false")
         .set("auto.offset.reset", "earliest")
         .set("max.poll.interval.ms", "1800000")
-        .set("broker.address.family", "v4")
-        .create()
-        .wrap_err("failed to create Kafka consumer")
+        .set("broker.address.family", "v4");
+    config
 }
 
 /// Sentry distributed tracing headers for the active span, so consumers can

@@ -2,7 +2,6 @@
 import { FolderOpenIcon, XIcon } from '@modrinth/assets'
 import {
 	Button,
-	Chips,
 	commonMessages,
 	defineMessages,
 	FileTreeSelect,
@@ -10,6 +9,7 @@ import {
 	injectPopupNotificationManager,
 	Input,
 	NewModal,
+	SegmentedControl,
 	Textarea,
 	useVIntl,
 } from '@modrinth/ui'
@@ -31,10 +31,6 @@ const messages = defineMessages({
 	modpackNamePlaceholder: {
 		id: 'app.export-modal.modpack-name-placeholder',
 		defaultMessage: 'Modpack name',
-	},
-	versionNumberLabel: {
-		id: 'app.export-modal.version-number-label',
-		defaultMessage: 'Version number',
 	},
 	versionNumberPlaceholder: {
 		id: 'app.export-modal.version-number-placeholder',
@@ -127,10 +123,16 @@ async function initFiles() {
 		.map((file) => file.path)
 }
 
+const INVALID_FILE_NAME_CHARACTERS = /[<>:"/\\|?*]/g
+
 const exportPack = async () => {
 	const curseforge = format.value === 'curseforge'
+	const fileName = `${nameInput.value} ${versionInput.value}`.replace(
+		INVALID_FILE_NAME_CHARACTERS,
+		'_',
+	)
 	const outputPath = await save({
-		defaultPath: `${nameInput.value} ${versionInput.value}.${curseforge ? 'zip' : 'mrpack'}`,
+		defaultPath: `${fileName}.${curseforge ? 'zip' : 'mrpack'}`,
 		filters: [
 			curseforge
 				? { name: 'CurseForge Modpack', extensions: ['zip'] }
@@ -250,12 +252,12 @@ function normalizeExportPath(path) {
 		:header="formatMessage(messages.header)"
 		scrollable
 		width="46rem"
-		max-width="calc(100vw - 2rem)"
+		max-width="46rem"
 	>
 		<div class="flex flex-col gap-4">
 			<div class="flex flex-col gap-2">
 				<p class="m-0 text-contrast font-semibold">{{ formatMessage(messages.formatLabel) }}</p>
-				<Chips
+				<SegmentedControl
 					v-model="format"
 					:items="[...FORMATS]"
 					:format-label="
@@ -264,8 +266,7 @@ function normalizeExportPath(path) {
 								item === 'curseforge' ? messages.formatCurseforge : messages.formatModrinth,
 							)
 					"
-					:never-empty="true"
-					:capitalize="false"
+					:aria-label="formatMessage(messages.formatLabel)"
 					data-export-format
 				/>
 				<p class="m-0 text-secondary">
@@ -289,7 +290,7 @@ function normalizeExportPath(path) {
 				</div>
 				<div class="labeled_input w-full">
 					<p class="text-contrast font-semibold">
-						{{ formatMessage(messages.versionNumberLabel) }}
+						{{ formatMessage(commonMessages.versionNumberLabel) }}
 					</p>
 					<Input
 						v-model="versionInput"
@@ -317,6 +318,7 @@ function normalizeExportPath(path) {
 				class="min-w-0"
 				:items="files"
 				lazy
+				no-shadow
 				@navigate="loadExportDirectory"
 			/>
 		</div>

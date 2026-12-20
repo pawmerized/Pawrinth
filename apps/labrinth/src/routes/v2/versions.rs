@@ -1,5 +1,8 @@
+use crate::routes::v3::projects::mutation::ProjectMutations;
+use crate::util::MinecraftMeta;
 use crate::util::error::ApiContext as _;
 use crate::util::error::Context as _;
+use anyhow::anyhow;
 use std::collections::HashMap;
 
 use super::ApiError;
@@ -130,6 +133,7 @@ fn default_true() -> bool {
 )]
 #[get("/version")]
 pub async fn version_list(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: web::Path<(String,)>,
     web::Query(filters): web::Query<VersionListFilters>,
@@ -154,6 +158,7 @@ pub async fn version_list(
     let filters = filters.into_v3();
 
     let response = v3::versions::version_list_internal(
+        minecraft_meta.clone(),
         req,
         info,
         web::Query(filters),
@@ -164,7 +169,7 @@ pub async fn version_list(
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
 
     // Convert response to V2 format
     match v2_reroute::extract_ok_json::<Vec<Version>>(response).await {
@@ -231,7 +236,7 @@ pub async fn version_project_get(
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
     // Convert response to V2 format
     match v2_reroute::extract_ok_json::<Version>(response).await {
         Ok(version) => {
@@ -276,6 +281,7 @@ pub struct VersionsFilters {
 )]
 #[get("/versions")]
 pub async fn versions_get(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     web::Query(query): web::Query<VersionsFilters>,
     pool: web::Data<PgPool>,
@@ -296,30 +302,39 @@ pub async fn versions_get(
                     .featured
                     .map(|value| value.parse::<bool>())
                     .transpose()
-                    .wrap_request_err("deserializing `featured`")?,
+                    .request_context("deserializing `featured`")?,
                 version_type: query
                     .version_type
-                    .map(|value| {
-                        serde_json::from_value(serde_json::Value::String(value))
+                    .map(|value| match value.as_str() {
+                        "release" => {
+                            Ok(crate::models::projects::VersionType::Release)
+                        }
+                        "beta" => {
+                            Ok(crate::models::projects::VersionType::Beta)
+                        }
+                        "alpha" => {
+                            Ok(crate::models::projects::VersionType::Alpha)
+                        }
+                        _ => Err(anyhow!("invalid version type `{value}`")),
                     })
                     .transpose()
-                    .wrap_request_err("deserializing `version_type`")?,
+                    .request_context("deserializing `version_type`")?,
                 limit: query
                     .limit
                     .map(|value| value.parse::<usize>())
                     .transpose()
-                    .wrap_request_err("deserializing `limit`")?,
+                    .request_context("deserializing `limit`")?,
                 offset: query
                     .offset
                     .map(|value| value.parse::<usize>())
                     .transpose()
-                    .wrap_request_err("deserializing `offset`")?,
+                    .request_context("deserializing `offset`")?,
                 include_changelog: query.include_changelog,
             };
             let project_ids = serde_json::from_str::<Vec<String>>(&project_ids)
-                .wrap_request_err("deserializing `project_ids`")?;
+                .request_context("deserializing `project_ids`")?;
             if project_ids.len() > 100 {
-                return Err(ApiError::Request(eyre::eyre!(
+                return Err(ApiError::Request(anyhow!(
                     "`project_ids` must contain at most 100 projects"
                 )));
             }
@@ -329,7 +344,7 @@ pub async fn versions_get(
             ] {
                 if let Some(value) = value {
                     serde_json::from_str::<Vec<String>>(value)
-                        .wrap_request_err_with(|| {
+                        .request_context_with(|| {
                             format!("deserializing `{name}`")
                         })?;
                 }
@@ -339,7 +354,7 @@ pub async fn versions_get(
                 .as_deref()
                 .map(serde_json::from_str::<Vec<String>>)
                 .transpose()
-                .wrap_request_err("deserializing `loaders`")?;
+                .request_context("deserializing `loaders`")?;
             let user_option = crate::auth::get_user_from_headers(
                 &req,
                 &**pool,
@@ -348,7 +363,6 @@ pub async fn versions_get(
                 Scopes::PROJECT_READ | Scopes::VERSION_READ,
             )
             .await
-            .map(|x| x.1)
             .ok();
             let mut projects = crate::database::models::DBProject::get_many(
                 &project_ids,
@@ -356,7 +370,7 @@ pub async fn versions_get(
                 &redis,
             )
             .await
-            .wrap_internal_err("fetching projects from database")?;
+            .internal_context("fetching projects from database")?;
             let visible = crate::auth::checks::filter_visible_project_ids(
                 projects.iter().map(|p| &p.inner).collect(),
                 &user_option,
@@ -364,7 +378,7 @@ pub async fn versions_get(
                 false,
             )
             .await
-            .wrap_api_err("filtering visible projects")?;
+            .api_context("filtering visible projects")?;
             projects.retain(|p| visible.contains(&p.inner.id));
             let project_ids = projects
                 .iter()
@@ -376,7 +390,7 @@ pub async fn versions_get(
             )
             .fetch_all(&***ro_pool)
             .await
-            .wrap_internal_err("fetching project version ids from database")?
+            .internal_context("fetching project version ids from database")?
             .into_iter()
             .map(|version| crate::database::models::ids::DBVersionId(version.id))
             .collect::<Vec<_>>();
@@ -386,7 +400,7 @@ pub async fn versions_get(
                 &redis,
             )
             .await
-            .wrap_internal_err("fetching versions from database")?;
+            .internal_context("fetching versions from database")?;
             let mut grouped = HashMap::new();
             for version in versions {
                 if let Some(loaders) = &requested_loaders {
@@ -396,10 +410,16 @@ pub async fn versions_get(
                         .any(|loader| loader == "mrpack")
                     {
                         version
-                            .version_fields
-                            .iter()
-                            .find(|field| field.field_name == "mrpack_loaders")
-                            .map(|field| field.value.as_strings())
+                            .components
+                            .minecraft_mod
+                            .as_ref()
+                            .map(|component| {
+                                component
+                                    .mrpack_loaders
+                                    .iter()
+                                    .map(|loader| loader.as_str().to_owned())
+                                    .collect()
+                            })
                             .unwrap_or_else(|| version.loaders.clone())
                     } else {
                         version.loaders.clone()
@@ -419,19 +439,25 @@ pub async fn versions_get(
             let mut filters = filters.into_v3();
             let limit = filters.limit.take();
             let offset = filters.offset.take();
-            let auto_featured = if filters.featured == Some(true) {
-                Some(
-                    v3::versions::auto_featured_filters(&ro_pool, &redis)
+            let auto_featured: Option<Vec<(String, String)>> =
+                if filters.featured == Some(true) {
+                    Some(
+                        v3::versions::auto_featured_filters(
+                            minecraft_meta.clone(),
+                            &ro_pool,
+                            &redis,
+                        )
                         .await?,
-                )
-            } else {
-                None
-            };
+                    )
+                } else {
+                    None
+                };
             let mut response = Vec::new();
             for mut versions in grouped.into_values() {
                 versions.sort_by_key(|version| version.inner.id.0);
                 response.extend(
                     v3::versions::filter_project_versions(
+                        minecraft_meta.clone(),
                         versions,
                         &filters,
                         &ro_pool,
@@ -448,7 +474,7 @@ pub async fn versions_get(
                 &redis,
             )
             .await
-            .wrap_api_err("filtering visible versions")?;
+            .api_context("filtering visible versions")?;
             response.sort_by(|a, b| {
                 b.date_published
                     .cmp(&a.date_published)
@@ -468,7 +494,7 @@ pub async fn versions_get(
             return Ok(HttpResponse::Ok().json(response));
         }
         _ => {
-            return Err(ApiError::Request(eyre::eyre!(
+            return Err(ApiError::Request(anyhow!(
                 "exactly one of `ids` and `project_ids` is required"
             )));
         }
@@ -483,7 +509,7 @@ pub async fn versions_get(
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
 
     // Convert response to V2 format
     match v2_reroute::extract_ok_json::<Vec<Version>>(response).await {
@@ -536,7 +562,7 @@ pub async fn version_get(
     .await
     .map(|b| HttpResponse::Ok().json(b))
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("flattening v2 not-found response")?;
+    .api_context("flattening v2 not-found response")?;
     // Convert response to V2 format
     match v2_reroute::extract_ok_json::<Version>(response).await {
         Ok(version) => {
@@ -567,7 +593,9 @@ pub struct EditVersion {
         custom(function = "crate::util::validate::validate_deps")
     )]
     pub dependencies: Option<Vec<Dependency>>,
-    pub game_versions: Option<Vec<String>>,
+    #[schema(value_type = Option<Vec<String>>)]
+    pub game_versions:
+        Option<Vec<minecraft_meta_model::model::MinecraftVersionName>>,
     pub loaders: Option<Vec<models::projects::Loader>>,
     pub featured: Option<bool>,
     pub downloads: Option<u32>,
@@ -607,6 +635,7 @@ pub struct EditVersionFileType {
 )]
 #[patch("/{id}")]
 pub async fn version_edit(
+    minecraft_meta: web::Data<MinecraftMeta>,
     req: HttpRequest,
     info: web::Path<(VersionId,)>,
     pool: web::Data<PgPool>,
@@ -615,6 +644,7 @@ pub async fn version_edit(
     new_version: web::Json<EditVersion>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    mutations: web::Data<ProjectMutations>,
 ) -> Result<HttpResponse, ApiError> {
     let mut new_version = new_version.into_inner();
     if let Some(dependencies) = &mut new_version.dependencies {
@@ -638,14 +668,6 @@ pub async fn version_edit(
                 dependency.project_id = Some(project_id);
             }
         }
-    }
-
-    let mut fields = HashMap::new();
-    if new_version.game_versions.is_some() {
-        fields.insert(
-            "game_versions".to_string(),
-            serde_json::json!(new_version.game_versions),
-        );
     }
 
     // Get the older version to get info from
@@ -674,18 +696,22 @@ pub async fn version_edit(
         Err(response) => return Ok(response),
     };
 
-    // If this has 'mrpack_loaders' as a loader field previously, this is a modpack.
-    // Therefore, if we are modifying the 'loader' field in this case,
-    // we are actually modifying the 'mrpack_loaders' loader field
-    let mut loaders = new_version.loaders.clone();
-    if old_version.fields.contains_key("mrpack_loaders")
-        && new_version.loaders.is_some()
+    let mut component = crate::models::exp::minecraft::ModVersionEdit {
+        game_versions: new_version.game_versions,
+        environment: None,
+        mrpack_loaders: None,
+    };
+    let mut loaders = new_version.loaders;
+    if old_version
+        .loaders
+        .iter()
+        .any(|loader| loader.0 == "mrpack")
+        && let Some(values) = loaders.take()
     {
-        fields.insert(
-            "mrpack_loaders".to_string(),
-            serde_json::json!(new_version.loaders),
+        component.mrpack_loaders = Some(
+            super::version_creation::parse_mrpack_loaders(&values)
+                .request_context("parsing mrpack loaders")?,
         );
-        loaders = None;
     }
 
     let new_version = v3::versions::EditVersion {
@@ -708,24 +734,24 @@ pub async fn version_edit(
                 .collect::<Vec<_>>()
         }),
         ordering: None,
-        fields,
+        minecraft_mod: Some(component),
+        fields: HashMap::new(),
     };
 
-    let response = v3::versions::version_edit(
+    let response = v3::versions::version_edit_helper(
+        minecraft_meta.clone(),
         req,
-        info,
+        info.into_inner(),
         pool,
         redis,
-        web::Json(
-            serde_json::to_value(new_version)
-                .wrap_request_err("serializing version edit")?,
-        ),
+        new_version,
         session_queue,
         search_state,
+        &mutations,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)
-    .wrap_api_err("editing version through v3 route")?;
+    .api_context("editing version through v3 route")?;
     Ok(response)
 }
 
@@ -759,6 +785,7 @@ pub async fn version_delete(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
     search_state: web::Data<SearchState>,
+    mutations: web::Data<ProjectMutations>,
 ) -> Result<HttpResponse, ApiError> {
     // Returns NoContent, so we don't need to convert the response
     v3::versions::version_delete(
@@ -768,6 +795,7 @@ pub async fn version_delete(
         redis,
         session_queue,
         search_state,
+        &mutations,
     )
     .await
     .or_else(v2_reroute::flatten_404_error)

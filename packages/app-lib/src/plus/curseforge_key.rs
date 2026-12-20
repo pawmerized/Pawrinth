@@ -524,7 +524,7 @@ mod tests {
         let state = State::get().await.unwrap();
         write_credential(&identifier, EXAMPLE).unwrap();
 
-        let report = crate::install::diagnostics::censor_support_text(
+        let report = crate::util::redactions::censor_support_text(
             format!("the request failed using {EXAMPLE} just now"),
             &state.pool,
         )

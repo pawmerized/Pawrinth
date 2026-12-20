@@ -26,6 +26,7 @@ export interface WebNotification {
 	buttons?: WebNotificationButton[]
 	dismissible?: boolean
 	copyable?: boolean
+	copyText?: string
 }
 
 export type NotificationPanelLocation = 'left' | 'right'
@@ -65,6 +66,7 @@ export abstract class AbstractWebNotificationManager {
 	handleError = (error: Error): void => {
 		if (isCancelledError(error)) return
 
+		console.error(error)
 		this.addNotification({
 			title: 'An error occurred',
 			text: error.message ?? error,

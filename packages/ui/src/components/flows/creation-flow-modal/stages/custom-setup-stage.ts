@@ -24,6 +24,7 @@ export const stageConfig: StageConfigInput<CreationFlowContextValue> = {
 	stageContent: markRaw(CustomSetupStage),
 	skip: (ctx) =>
 		ctx.setupType.value === 'modpack' ||
+		ctx.setupType.value === 'curseforge' ||
 		ctx.setupType.value === 'vanilla' ||
 		ctx.isImportMode.value,
 	cannotNavigateForward: isForwardBlocked,
@@ -60,7 +61,7 @@ export const stageConfig: StageConfigInput<CreationFlowContextValue> = {
 			),
 			icon: goesToNextStage ? RightArrowIcon : null,
 			iconPosition: 'after' as const,
-			color: goesToNextStage ? undefined : ('brand' as const),
+			color: 'brand' as const,
 			disabled: disabled || finishDisabled,
 			tooltip: finishDisabled ? ctx.finishDisabledTooltip.value : undefined,
 			onClick: () => {

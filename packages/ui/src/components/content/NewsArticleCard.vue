@@ -26,7 +26,7 @@ defineProps<{
 			<img
 				v-if="article.thumbnail"
 				:src="article.thumbnail"
-				class="aspect-video w-full rounded-xl border-[1px] border-solid border-button-border object-cover"
+				class="aspect-video w-full rounded-xl border border-button-border object-cover"
 			/>
 			<div class="flex grow flex-col gap-2">
 				<h3 class="m-0 text-base leading-tight group-hover:underline">

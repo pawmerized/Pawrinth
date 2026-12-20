@@ -41,7 +41,7 @@ const handleSearchContent = async () => {
 </script>
 
 <template>
-	<div class="joined-buttons">
+	<div class="flex gap-px">
 		<Button @click="handleSearchContent">
 			<PlusIcon />
 			Install content
@@ -60,7 +60,7 @@ const handleSearchContent = async () => {
 			<DropdownIcon />
 			<template #from_file>
 				<FolderOpenIcon />
-				<span class="no-wrap"> Add from file </span>
+				<span class="whitespace-nowrap"> Add from file </span>
 			</template>
 		</TeleportOverflowMenu>
 	</div>

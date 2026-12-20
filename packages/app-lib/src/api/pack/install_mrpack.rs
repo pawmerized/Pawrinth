@@ -454,6 +454,17 @@ fn external_override_relative_path(path: &str) -> Option<&str> {
     .then_some(relative_path)
 }
 
+fn is_supported_override_path(path: &str) -> bool {
+    SafeRelativeUtf8UnixPathBuf::try_from(path.to_string()).is_ok()
+        && path
+            .strip_prefix("overrides/")
+            .or_else(|| path.strip_prefix("client-overrides/"))
+            .is_some_and(|relative_path| {
+                crate::state::content_store::validate_relative(relative_path)
+                    .is_ok()
+            })
+}
+
 fn extract_zip_entry(
     mut reader: impl Read,
     path: &Path,
@@ -500,12 +511,16 @@ pub(crate) fn install_zipped_mrpack_files_with_reporter(
     ignore_lock: bool,
     reason: DownloadReason,
     reporter: InstallProgressReporter,
+    ignore_modpack_servers: bool,
+    preserve_icon: bool,
 ) -> impl Future<Output = crate::Result<String>> + Send + 'static {
     Box::pin(install_zipped_mrpack_files_with_reporter_inner(
         create_pack,
         ignore_lock,
         reason,
         reporter,
+        ignore_modpack_servers,
+        preserve_icon,
     ))
 }
 
@@ -514,6 +529,8 @@ async fn install_zipped_mrpack_files_with_reporter_inner(
     ignore_lock: bool,
     reason: DownloadReason,
     reporter: InstallProgressReporter,
+    ignore_modpack_servers: bool,
+    preserve_icon: bool,
 ) -> crate::Result<String> {
     let state = &State::get().await?;
 
@@ -523,7 +540,7 @@ async fn install_zipped_mrpack_files_with_reporter_inner(
     let project_id = create_pack.description.project_id;
     let version_id = create_pack.description.version_id;
     let instance_id = create_pack.description.instance_id;
-    let mut icon_exists = icon.is_some();
+    let mut icon_exists = preserve_icon || icon.is_some();
     let source_path = pack_source_path(&file);
 
     reporter
@@ -668,6 +685,7 @@ async fn install_zipped_mrpack_files_with_reporter_inner(
             version_id,
             file_hashes,
             project_ids,
+            mrpack_instance_paths(&file).await?,
             &state.pool,
         )
         .await?;
@@ -1043,7 +1061,22 @@ async fn install_zipped_mrpack_files_with_reporter_inner(
                         ))
                         && has_override(&format!("client-overrides/{path}"))
                 });
-            (is_override && !shadowed_sync_override)
+            let ignored_servers = ignore_modpack_servers
+                && filename
+                    .strip_prefix("overrides/")
+                    .or_else(|| filename.strip_prefix("client-overrides/"))
+                    .is_some_and(|path| MODPACK_SERVER_PATHS.contains(&path));
+            let unsupported_path =
+                is_override && !is_supported_override_path(filename);
+            if unsupported_path {
+                tracing::warn!(
+                    "Skipping modpack override with an unsupported path: {filename}"
+                );
+            }
+            (is_override
+                && !shadowed_sync_override
+                && !ignored_servers
+                && !unsupported_path)
                 .then(|| (index, file.clone()))
         })
         .collect::<Vec<_>>();
@@ -1243,11 +1276,19 @@ async fn install_zipped_mrpack_files_with_reporter_inner(
         }
     }
 
-    crate::api::instance::synced_servers::capture_modpack_server_override(
-        &instance_id,
-        servers_override_path,
-    )
-    .await?;
+    if ignore_modpack_servers {
+        crate::api::instance::synced_servers::discard_modpack_servers(
+            &instance_id,
+            state,
+        )
+        .await?;
+    } else {
+        crate::api::instance::synced_servers::capture_modpack_server_override(
+            &instance_id,
+            servers_override_path,
+        )
+        .await?;
+    }
     if let Err(error) = crate::api::instance::capture_game_options_pack_base(
         &instance_id,
         game_options_override_source,
@@ -1452,6 +1493,7 @@ pub async fn remove_all_related_files(
         (filename.starts_with("overrides/")
             || filename.starts_with("client-overrides/"))
             && !filename.ends_with('/')
+            && is_supported_override_path(filename)
     });
 
     for file in override_file_entries {
@@ -1482,6 +1524,33 @@ pub async fn remove_all_related_files(
         )
         .await
         {
+            Ok(_) => (),
+            Err(err) if err.kind() == ErrorKind::NotFound => (),
+            Err(err) => return Err(err.into()),
+        }
+    }
+
+    Ok(())
+}
+
+pub(crate) async fn remove_recorded_pack_files(
+    instance_id: &str,
+    paths: Vec<String>,
+) -> crate::Result<()> {
+    let instance_full_path =
+        crate::api::instance::get_full_path(instance_id).await?;
+    for path in paths {
+        let Ok(path) = SafeRelativeUtf8UnixPathBuf::try_from(path) else {
+            continue;
+        };
+        if matches!(path.as_str(), "icon.png" | "options.txt")
+            || crate::state::content_store::is_managed_content_path(
+                path.as_str(),
+            )
+        {
+            continue;
+        }
+        match io::remove_file(instance_full_path.join(path.as_str())).await {
             Ok(_) => (),
             Err(err) if err.kind() == ErrorKind::NotFound => (),
             Err(err) => return Err(err.into()),
@@ -1617,5 +1686,27 @@ mod zip_reader_tests {
                 .is_err()
         );
         assert_eq!(std::fs::read(&destination).unwrap(), b"previous contents");
+    }
+
+    #[test]
+    fn rejects_override_paths_that_cannot_be_installed() {
+        for path in [
+            "overrides/config/example.toml",
+            "client-overrides/options.txt",
+            "overrides/.cache/resourcefullib/README.txt",
+        ] {
+            assert!(is_supported_override_path(path), "{path}");
+        }
+        for path in [
+            "overrides/CON.txt",
+            "client-overrides/config/aux.json",
+            "overrides/config/trailing.",
+            "overrides/config/trailing ",
+            "overrides/config/a:b.txt",
+            "overrides/config\\example.toml",
+            "overrides/../escape.txt",
+        ] {
+            assert!(!is_supported_override_path(path), "{path}");
+        }
     }
 }

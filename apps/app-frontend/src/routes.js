@@ -8,7 +8,7 @@ export default new createRouter({
 		{
 			path: '/',
 			name: 'Home',
-			component: () => import('@/pages/Index.vue'),
+			component: () => import('@/features/library/pages/library-page/index.vue'),
 			meta: {
 				manualScroll: true,
 			},
@@ -22,7 +22,7 @@ export default new createRouter({
 		{
 			path: '/browse/:projectType',
 			name: 'Discover content',
-			component: () => import('@/platform/adapters/browse/browse-page.vue'),
+			component: () => import('@/features/browse/pages/BrowsePage.vue'),
 			meta: {
 				saveScroll: true,
 			},
@@ -46,7 +46,7 @@ export default new createRouter({
 			path: '/:projectType(mod|plugin|datapack|resourcepack|shader|modpack)/:id/:rest(.*)*',
 			redirect: (to) => {
 				const rest = to.params.rest ? `/${[].concat(to.params.rest).join('/')}` : ''
-				return `/project/${to.params.id}${rest}${to.hash}`
+				return { path: `/project/${to.params.id}${rest}`, query: to.query, hash: to.hash }
 			},
 		},
 		{
@@ -139,7 +139,7 @@ export default new createRouter({
 				{
 					path: 'worlds',
 					name: 'InstanceWorlds',
-					component: () => import('@/pages/instance/worlds/index.vue'),
+					component: () => import('@/features/instances/pages/quickplay-page/index.vue'),
 				},
 				{
 					path: 'share',
@@ -149,7 +149,7 @@ export default new createRouter({
 				{
 					path: '',
 					name: 'InstanceContent',
-					component: () => import('@/pages/instance/content/index.vue'),
+					component: () => import('@/features/instances/pages/ContentPage.vue'),
 					meta: {
 						saveScroll: true,
 					},
@@ -157,7 +157,7 @@ export default new createRouter({
 				{
 					path: 'projects/:type',
 					name: 'InstanceContentFilter',
-					component: () => import('@/pages/instance/content/index.vue'),
+					component: () => import('@/features/instances/pages/ContentPage.vue'),
 					meta: {
 						saveScroll: true,
 					},
@@ -177,7 +177,7 @@ export default new createRouter({
 					name: 'InstanceLogs',
 					component: () => import('@/pages/instance/logs/index.vue'),
 					meta: {
-						renderMode: 'fixed',
+						renderMode: 'fill',
 					},
 				},
 			],

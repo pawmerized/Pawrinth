@@ -12,7 +12,7 @@
 					v-if="!isPayPalAuthenticated"
 					:href="paypalAuthUrl"
 					class="w-min"
-					@click="handlePayPalAuth"
+					@click.prevent="handlePayPalAuth"
 				>
 					<PayPalColorIcon class="size-5" />
 					{{ formatMessage(messages.signInWithPaypal) }}
@@ -30,7 +30,7 @@
 				}}</span>
 			</label>
 
-			<div class="flex flex-col gap-2 rounded-2xl bg-surface-2 px-4 py-2.5">
+			<div class="card-surface flex flex-col gap-2 border-0 bg-surface-2 px-4 py-2.5 shadow-none">
 				<span>{{ paypalEmail }}</span>
 			</div>
 		</div>
@@ -91,7 +91,7 @@
 				<span>
 					<IntlFormatted :message-id="financialMessages.rewardsProgramTermsAgreement">
 						<template #terms-link="{ children }">
-							<nuxt-link to="/legal/cmp" class="text-link">
+							<nuxt-link to="/legal/cmp" class="text-link hover:underline">
 								<component :is="() => normalizeChildren(children)" />
 							</nuxt-link>
 						</template>
@@ -122,7 +122,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 
 import RevenueInputField from '@/components/ui/dashboard/RevenueInputField.vue'
 import WithdrawFeeBreakdown from '@/components/ui/dashboard/WithdrawFeeBreakdown.vue'
-import { getAuthUrl, removeAuthProvider, useAuth } from '@/composables/auth.ts'
+import { isSessionYoung } from '@/composables/accounts.ts'
+import { getAuthUrl, removeAuthProvider, useAuth, useAuthState } from '@/composables/auth.ts'
+import { isReauthCancelled, requestReauth, runPrivileged } from '@/composables/reauth.ts'
 import { useWithdrawContext } from '@/providers/creator-withdraw.ts'
 
 const { withdrawData, maxWithdrawAmount, availableMethods, calculateFees, saveStateToStorage } =
@@ -147,22 +149,42 @@ const paypalEmail = computed(() => {
 	return (auth.value.user as any)?.payout_data?.paypal_address || ''
 })
 
-const paypalAuthUrl = computed(() => {
+function paypalReturnUrl() {
 	const route = useRoute()
-	const authToken = useCookie('auth-token')
 	const separator = route.fullPath.includes('?') ? '&' : '?'
-	const returnUrl = `${route.fullPath}${separator}paypal_auth_return=true`
-	return `${getAuthUrl('paypal', returnUrl)}&auth_token=${authToken.value}`
+	return `${route.fullPath}${separator}paypal_auth_return=true`
+}
+
+const paypalAuthUrl = computed(() => {
+	const authToken = useCookie('auth-token')
+	return `${getAuthUrl('paypal', paypalReturnUrl())}&auth_token=${authToken.value}`
 })
 
-function handlePayPalAuth() {
+async function handlePayPalAuth() {
+	let token = useAuthState().value.token
+	const authUrl = getAuthUrl('paypal', paypalReturnUrl())
+	if (isSessionYoung(token) !== true) {
+		try {
+			await requestReauth()
+		} catch (error) {
+			if (isReauthCancelled(error)) {
+				return
+			}
+			throw error
+		}
+		token = useAuthState().value.token
+	}
 	saveStateToStorage()
+	window.location.href = `${authUrl}&auth_token=${token}`
 }
 
 async function handleDisconnectPaypal() {
 	try {
 		await removeAuthProvider('paypal')
 	} catch (error) {
+		if (isReauthCancelled(error)) {
+			return
+		}
 		console.error('Failed to disconnect PayPal:', error)
 	}
 }
@@ -188,11 +210,13 @@ async function saveVenmoHandle() {
 	venmoSaveSuccess.value = false
 
 	try {
-		await useBaseFetch(`user/${(auth.value.user as any)?.id}`, {
-			method: 'PATCH',
-			body: {
-				venmo_handle: venmoHandle.value.trim(),
-			},
+		await runPrivileged(async () => {
+			await useBaseFetch(`user/${(auth.value.user as any)?.id}`, {
+				method: 'PATCH',
+				body: {
+					venmo_handle: venmoHandle.value.trim(),
+				},
+			})
 		})
 
 		await useAuth(auth.value.token)
@@ -204,6 +228,9 @@ async function saveVenmoHandle() {
 			venmoSaveSuccess.value = false
 		}, 3000)
 	} catch (error) {
+		if (isReauthCancelled(error)) {
+			return
+		}
 		console.error('Failed to update Venmo handle:', error)
 		venmoSaveError.value = 'Failed to save Venmo handle. Please try again.'
 	} finally {

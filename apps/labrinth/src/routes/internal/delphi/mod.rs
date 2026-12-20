@@ -1,19 +1,22 @@
+use crate::models::projects::AutoApprovalCause;
+use crate::routes::v3::projects::mutation::ProjectMutations;
+use crate::util::MinecraftMeta;
 use crate::util::error::ApiContext as _;
 use std::{collections::HashMap, fmt::Write, time::Instant};
 use xredis::RedisPool;
 
 use crate::env::ENV;
-use crate::{database::PgPool, util::http::HttpClient};
+use crate::{database::PgPool, util::http::HTTP_CLIENT};
 use actix_web::{HttpRequest, HttpResponse, get, post, web};
+use anyhow::anyhow;
 use chrono::{DateTime, Utc};
-use eyre::eyre;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use tracing::info;
 use uuid::Uuid;
 
 use crate::{
-    auth::check_is_moderator_from_headers,
+    auth::get_user_from_headers,
     database::{
         advisory_lock::AdvisoryLock,
         models::{
@@ -44,7 +47,7 @@ pub fn config(cfg: &mut actix_web::web::ServiceConfig) {
                 web::JsonConfig::default()
                     .limit(10 * 1024 * 1024)
                     .error_handler(|err, _req| {
-                        ApiError::Request(eyre!("{err}")).into()
+                        ApiError::Request(anyhow!("{err}")).into()
                     }),
             )
             .service(ingest_report)
@@ -111,6 +114,7 @@ struct DelphiReport {
 impl DelphiReport {
     async fn send_to_slack(
         &self,
+        minecraft_meta: &MinecraftMeta,
         pool: &PgPool,
         redis: &RedisPool,
     ) -> Result<(), ApiError> {
@@ -137,6 +141,7 @@ impl DelphiReport {
         }
 
         crate::util::webhook::send_slack_project_webhook(
+            minecraft_meta,
             self.project_id,
             pool,
             redis,
@@ -160,22 +165,31 @@ pub struct DelphiRunParameters {
 )]
 #[post("/ingest", guard = "admin_key_guard")]
 pub async fn ingest_report(
+    minecraft_meta: web::Data<MinecraftMeta>,
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
     web::Json(report): web::Json<serde_json::Value>,
+    mutations: web::Data<ProjectMutations>,
 ) -> Result<(), ApiError> {
     // treat this as an internal error, since it's not a bad request from the
     // client's side - it's *our* fault for handling the Delphi schema wrong
     // this could happen if Delphi updates and Labrinth doesn't
     let report = serde_json::from_value::<DelphiReport>(report.clone())
-        .wrap_internal_err_with(|| {
-            eyre!(
+        .internal_context_with(|| {
+            anyhow!(
                 "received a Delphi response which does not match our schema\n\n{}",
                 serde_json::to_string_pretty(&report).unwrap()
             )
         })?;
 
-    ingest_report_deserialized(pool, redis, report).await
+    ingest_report_deserialized(
+        minecraft_meta.clone(),
+        pool,
+        redis,
+        report,
+        &mutations,
+    )
+    .await
 }
 
 #[tracing::instrument(
@@ -190,9 +204,11 @@ pub async fn ingest_report(
     )
 )]
 async fn ingest_report_deserialized(
+    minecraft_meta: web::Data<MinecraftMeta>,
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
     report: DelphiReport,
+    mutations: &ProjectMutations,
 ) -> Result<(), ApiError> {
     let clean = report.issues.is_empty();
     if clean {
@@ -202,20 +218,20 @@ async fn ingest_report_deserialized(
     let mut transaction = pool
         .begin()
         .await
-        .wrap_internal_err("failed to begin Delphi ingest transaction")?;
+        .internal_context("failed to begin Delphi ingest transaction")?;
     let file_id = DBFileId(report.file_id.0 as i64);
 
     AdvisoryLock::DelphiScan(report.identifier)
         .acquire(&mut transaction)
         .await
-        .wrap_internal_err("locking Delphi scan callback transition")?;
+        .internal_context("locking Delphi scan callback transition")?;
 
     if let Some(outcome) = crate::queue::delphi_scan::scan_outcome(
         &mut transaction,
         report.identifier,
     )
     .await
-    .wrap_internal_err("checking Delphi scan callback state")?
+    .internal_context("checking Delphi scan callback state")?
     {
         info!(?outcome, "Ignoring callback for terminal Delphi file scan");
         return Ok(());
@@ -230,7 +246,22 @@ async fn ingest_report_deserialized(
     AdvisoryLock::DelphiFile(file_id)
         .acquire(&mut transaction)
         .await
-        .wrap_internal_err("locking file for Delphi report ingest")?;
+        .internal_context("locking file for Delphi report ingest")?;
+
+    // KEY SHARE holds off a concurrent delete of the file until we commit
+    let file_exists = sqlx::query_scalar!(
+        r#"SELECT 1 AS "exists!" FROM files WHERE id = $1 FOR KEY SHARE"#,
+        file_id as DBFileId,
+    )
+    .fetch_optional(&mut transaction)
+    .await
+    .internal_context("checking Delphi report file still exists")?
+    .is_some();
+
+    if !file_exists {
+        info!("Ignoring Delphi report for deleted file");
+        return Ok(());
+    }
 
     let report_id = DBDelphiReport {
         id: DelphiReportId(0), // This will be set by the database
@@ -242,7 +273,7 @@ async fn ingest_report_deserialized(
     }
     .upsert(&mut transaction)
     .await
-    .wrap_internal_err("failed to upsert Delphi report")?;
+    .internal_context("failed to upsert Delphi report")?;
 
     crate::queue::delphi_scan::record_succeeded_scan(
         &mut transaction,
@@ -252,7 +283,7 @@ async fn ingest_report_deserialized(
         report_id,
     )
     .await
-    .wrap_internal_err("recording successful Delphi file scan")?;
+    .internal_context("recording successful Delphi file scan")?;
 
     sqlx::query!(
         "DELETE FROM delphi_report_issues WHERE report_id = $1",
@@ -260,7 +291,7 @@ async fn ingest_report_deserialized(
     )
     .execute(&mut transaction)
     .await
-    .wrap_internal_err("failed to remove old Delphi report issues")?;
+    .internal_context("failed to remove old Delphi report issues")?;
 
     if !clean {
         info!(
@@ -278,7 +309,7 @@ async fn ingest_report_deserialized(
         }
         .insert(&mut transaction)
         .await
-        .wrap_internal_err("failed to insert Delphi report issue")?;
+        .internal_context("failed to insert Delphi report issue")?;
 
         for issue_detail in issue_details {
             let decompiled_source =
@@ -299,7 +330,7 @@ async fn ingest_report_deserialized(
             }
             .insert(&mut transaction)
             .await
-            .wrap_internal_err("failed to insert Delphi issue detail")?;
+            .internal_context("failed to insert Delphi issue detail")?;
             inserted_detail_ids.push(detail_id);
         }
     }
@@ -309,7 +340,7 @@ async fn ingest_report_deserialized(
         &mut transaction,
     )
     .await
-    .wrap_internal_err("failed to apply delphi rules to new issue details")?;
+    .internal_context("failed to apply delphi rules to new issue details")?;
 
     let exited_projects = tech_review_queue::sync_projects(
         &[DBProjectId::from(report.project_id)],
@@ -317,20 +348,27 @@ async fn ingest_report_deserialized(
         &mut transaction,
     )
     .await
-    .wrap_api_err("synchronizing project technical-review state")?;
+    .api_context("synchronizing project technical-review state")?;
 
     let prepared =
         crate::routes::v3::projects::mutation::prepare_technical_review_exits(
             &exited_projects,
+            AutoApprovalCause::ScanCompleted {
+                report_id: report_id.0,
+                scan_id: report.identifier.to_string(),
+            },
             &mut transaction,
             &pool,
             &redis,
         )
         .await?;
-    prepared.commit(transaction, &redis).await?;
+    prepared.commit(transaction, &redis, mutations).await?;
 
     if !clean {
-        report.send_to_slack(&pool, &redis).await.ok();
+        report
+            .send_to_slack(&minecraft_meta, &pool, &redis)
+            .await
+            .ok();
     }
 
     Ok(())
@@ -352,15 +390,15 @@ pub async fn _run(
     run_parameters: web::Query<DelphiRunParameters>,
     kafka_client: web::Data<KafkaClientState>,
 ) -> Result<HttpResponse, ApiError> {
-    check_is_moderator_from_headers(
+    get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_READ,
+        Scopes::MODERATION_WRITE,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
 
     crate::queue::delphi_scan::publish_file_scan(
         &kafka_client,
@@ -369,7 +407,7 @@ pub async fn _run(
         true,
     )
     .await
-    .wrap_internal_err("enqueueing Delphi file scan")?;
+    .internal_context("enqueueing Delphi file scan")?;
 
     Ok(HttpResponse::NoContent().finish())
 }
@@ -415,8 +453,8 @@ pub async fn get_file(
     )
     .fetch_optional(&**pool)
     .await
-    .wrap_internal_err("fetching file from database")?
-    .wrap_not_found_err("file not found")?;
+    .internal_context("fetching file from database")?
+    .not_found_context("file not found")?;
 
     Ok(web::Json(DelphiFile {
         id: file_id,
@@ -441,21 +479,21 @@ pub async fn version(
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
 ) -> Result<HttpResponse, ApiError> {
-    check_is_moderator_from_headers(
+    get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_READ,
+        Scopes::MODERATION_READ,
     )
     .await
-    .wrap_auth_err("authenticating API request")?;
+    .auth_context("authenticating API request")?;
 
     Ok(HttpResponse::Ok().json(
         sqlx::query_scalar!("SELECT MAX(delphi_version) FROM delphi_reports")
             .fetch_one(&**pool)
             .await
-            .wrap_internal_err("deserializing HTTP response")?,
+            .internal_context("deserializing HTTP response")?,
     ))
 }
 
@@ -471,17 +509,16 @@ pub async fn issue_type_schema(
     pool: web::Data<PgPool>,
     redis: web::Data<RedisPool>,
     session_queue: web::Data<AuthQueue>,
-    http: web::Data<HttpClient>,
 ) -> Result<HttpResponse, ApiError> {
-    check_is_moderator_from_headers(
+    get_user_from_headers(
         &req,
         &**pool,
         &redis,
         &session_queue,
-        Scopes::PROJECT_READ,
+        Scopes::MODERATION_READ,
     )
     .await
-    .wrap_auth_err("deserializing HTTP response")?;
+    .auth_context("deserializing HTTP response")?;
 
     // This route is expected to be called often by the frontend, and Delphi is not necessarily
     // built to scale beyond malware analysis, so cache the result of its quasi-constant-valued
@@ -498,14 +535,15 @@ pub async fn issue_type_schema(
         cache_entry => Ok(HttpResponse::Ok().json(
             &cache_entry
                 .insert((
-                    http.get(format!("{}/schema", ENV.DELPHI_URL))
+                    HTTP_CLIENT
+                        .get(format!("{}/schema", ENV.DELPHI_URL))
                         .send()
                         .await
                         .and_then(|res| res.error_for_status())
-                        .wrap_internal_err("fetching the Delphi schema")?
+                        .internal_context("fetching the Delphi schema")?
                         .json::<serde_json::Map<String, serde_json::Value>>()
                         .await
-                        .wrap_internal_err("deserializing the Delphi schema")?,
+                        .internal_context("deserializing the Delphi schema")?,
                     Instant::now(),
                 ))
                 .0,

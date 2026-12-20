@@ -17,14 +17,8 @@
   "app.action-bar.install.copied-details": {
     "message": "Disalin"
   },
-  "app.action-bar.install.copy-details": {
-    "message": "Salin perincian"
-  },
   "app.action-bar.install.dismiss": {
     "message": "Abaikan"
-  },
-  "app.action-bar.install.open-instance": {
-    "message": "Buka instans"
   },
   "app.action-bar.install.retry": {
     "message": "Coba Lagi"
@@ -236,9 +230,6 @@
   "app.browse.project-type.shaders": {
     "message": "Efek Gambar"
   },
-  "app.browse.server.installing": {
-    "message": "Memasang"
-  },
   "app.content-install.no-compatible-versions": {
     "message": "Tidak ada versi tersedia yang cocok untuk {compatibilityLabel}. Anda tetap dapat memilih versi yang akan dipasang. Dependensi tidak akan dipasang secara otomatis."
   },
@@ -257,9 +248,6 @@
   "app.download-manager.canceling": {
     "message": "Membatalkan instalasi..."
   },
-  "app.download-manager.clear-all": {
-    "message": "Bersihkan semua"
-  },
   "app.download-manager.clear-completed": {
     "message": "Bersihkan semua tugas yang telah selesai"
   },
@@ -269,20 +257,11 @@
   "app.download-manager.duplicated-instance": {
     "message": "Instans ganda"
   },
-  "app.download-manager.empty": {
-    "message": "Tidak ada tugas instalasi"
-  },
   "app.download-manager.estimated-rate": {
     "message": "Perkiraan kecepatan unduh"
   },
   "app.download-manager.eta": {
     "message": "Estimasi waktu tersisa untuk unduhan ini"
-  },
-  "app.download-manager.hide": {
-    "message": "Sembunyikan tugas instalasi"
-  },
-  "app.download-manager.new-instance": {
-    "message": "Instans baru"
   },
   "app.download-manager.pause": {
     "message": "Jeda instalasi"
@@ -295,9 +274,6 @@
   },
   "app.download-manager.resume": {
     "message": "Lanjutkan instalasi"
-  },
-  "app.download-manager.show": {
-    "message": "Tampilkan tugas instalasi"
   },
   "app.download-manager.tasks": {
     "message": "Tugas"
@@ -320,26 +296,14 @@
   "app.export-modal.modpack-name-placeholder": {
     "message": "Nama paket mod"
   },
-  "app.export-modal.version-number-label": {
-    "message": "Nomor versi"
-  },
   "app.export-modal.version-number-placeholder": {
     "message": "1.0.0"
-  },
-  "app.features-settings.show-worlds-tab.title": {
-    "message": "Tampilkan Tab dunia di instansi"
   },
   "app.file-download.preparing": {
     "message": "Mempersiapkan unduhan..."
   },
   "app.home.jump-back-in.never-played": {
     "message": "Belum pernah dimainkan"
-  },
-  "app.home.jump-back-in.new-instance": {
-    "message": "Instans baru"
-  },
-  "app.home.jump-back-in.view-instance": {
-    "message": "Lihat instans"
   },
   "app.install.phase.downloading_content": {
     "message": "Mengunduh konten"
@@ -359,14 +323,8 @@
   "app.install.phase.preparing_java.resolving": {
     "message": "Mempersiapkan Java {version}"
   },
-  "app.instance.action.add-content": {
-    "message": "Tambah konten"
-  },
   "app.instance.action.edit": {
     "message": "Sunting"
-  },
-  "app.instance.action.open-folder": {
-    "message": "Buka folder"
   },
   "app.instance.action.play": {
     "message": "Mainkan"
@@ -419,20 +377,11 @@
   "app.instance.modpack-already-installed.instance": {
     "message": "Instans"
   },
-  "app.instance.mods.content-type-project": {
-    "message": "proyek"
-  },
   "app.instance.mods.project-was-added": {
     "message": "\"{name}\" telah ditambahkan"
   },
   "app.instance.mods.projects-were-added": {
     "message": "{count} proyek telah ditambahkan"
-  },
-  "app.instance.mods.share-text": {
-    "message": "Lihat proyek-proyek yang saya pakai di paket mod saya!"
-  },
-  "app.instance.mods.share-title": {
-    "message": "Membagi konten paket mod"
   },
   "app.instance.mods.successfully-uploaded": {
     "message": "Berhasil diunggah"
@@ -475,15 +424,6 @@
   },
   "app.java-selector.path.placeholder": {
     "message": "/jalur/ke/java"
-  },
-  "app.library.context-menu.create-instance": {
-    "message": "Instans baru"
-  },
-  "app.library.filter.add": {
-    "message": "Tambah filter"
-  },
-  "app.library.filter.clear": {
-    "message": "Bersihkan filter"
   },
   "app.library.filter.instance-type.server": {
     "message": "Peladen"
@@ -541,12 +481,6 @@
   },
   "app.settings.tabs.language": {
     "message": "Bahasa"
-  },
-  "app.skins.add-button": {
-    "message": "Tambah rupa"
-  },
-  "app.skins.add-button.drag-and-drop": {
-    "message": "Seret dan lepas"
   },
   "app.skins.apply-button": {
     "message": "Terapkan"
@@ -710,9 +644,6 @@
   "app.world.server-modal.placeholder-address": {
     "message": "example.modrinth.gg"
   },
-  "app.world.server-modal.select-an-option": {
-    "message": "Pilih opsi"
-  },
   "app.world.world-item.incompatible-version": {
     "message": "Versi {version} tidak cocok"
   },
@@ -725,23 +656,8 @@
   "friends.action.add-friend": {
     "message": "Tambah teman"
   },
-  "friends.action.view-friend-requests": {
-    "message": "{count} {count, plural, other {permintaan}} teman"
-  },
-  "friends.add-friend.submit": {
-    "message": "Kirim permintaan teman"
-  },
   "friends.add-friend.title": {
     "message": "Menambah teman"
-  },
-  "friends.add-friend.username.description": {
-    "message": "Ia mungkin memiliki nama yang berbeda dari nama pengguna Minecraft!"
-  },
-  "friends.add-friend.username.placeholder": {
-    "message": "Masukkan nama pengguna Modrinth..."
-  },
-  "friends.add-friend.username.title": {
-    "message": "Apa nama pengguna Modrinth teman Anda?"
   },
   "friends.add-friends-to-share": {
     "message": "<link>Tambah teman</link> untuk melihat apa yang mereka mainkan!"
@@ -778,9 +694,6 @@
   },
   "friends.search-friends-placeholder": {
     "message": "Cari teman..."
-  },
-  "friends.section.heading": {
-    "message": "{title} - {count}"
   },
   "friends.sign-in-to-add-friends": {
     "message": "<link>Masuk ke akun Modrinth</link> untuk menambah teman dan melihat apa yang mereka mainkan!"
@@ -859,9 +772,6 @@
   },
   "instance.settings.tabs.general.duplicate-button.tooltip.installing": {
     "message": "Tidak dapat menggandakan saat memasang."
-  },
-  "instance.settings.tabs.general.duplicate-instance": {
-    "message": "Gandakan instans"
   },
   "instance.settings.tabs.general.duplicate-instance.description": {
     "message": "Membuat salinan dari instans ini, termasuk dunia, konfigurasi, mod, dsb."

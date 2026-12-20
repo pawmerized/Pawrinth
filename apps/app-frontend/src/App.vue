@@ -25,6 +25,8 @@ import {
 	commonSettingsMessages,
 	ContentInstallModal,
 	ContentUpdaterModal,
+	createServerInviteHandoff,
+	createServerOnboardingFlow,
 	CreationFlowModal,
 	defineMessages,
 	I18nDebugPanel,
@@ -33,12 +35,16 @@ import {
 	NotificationPanel,
 	PopupNotificationPanel,
 	provideFileDownload,
+	provideIconCache,
 	provideLoadingState,
 	provideModalBehavior,
 	provideModrinthClient,
 	provideNotificationManager,
 	providePageContext,
 	providePopupNotificationManager,
+	provideServerInviteHandoff,
+	provideServerOnboardingFlow,
+	ServerOnboardingModal,
 	TeleportOverflowMenu,
 	TooltipDirective,
 	useDebugLogger,
@@ -57,7 +63,11 @@ import { type } from '@tauri-apps/plugin-os'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
+import { getReusableStoredAccount } from '@/app/runtime/reusable-stored-account'
+import { useAppZoom } from '@/app/runtime/use-app-zoom'
 import { useRouteLoading } from '@/app/runtime/use-route-loading'
+import { useSharedInstanceLockSync } from '@/app/runtime/use-shared-instance-lock-sync'
+import RouteScope from '@/app/shell/RouteScope.vue'
 import AppSidebar from '@/app/shell/sidebar/index.vue'
 import AppTitleBar from '@/app/shell/title-bar/index.vue'
 import { trackExternalFileDownload } from '@/components/ui/download-manager/external-file-downloads'
@@ -83,6 +93,20 @@ import { useInstanceMetadataRefresh } from '@/composables/use-instance-metadata-
 import { useQuickInstanceLimit } from '@/composables/use-quick-instance-limit.ts'
 import { isDarkTheme, useTheme } from '@/composables/use-theme.ts'
 import { config } from '@/config'
+import { useBrowseRoutePrefetch } from '@/features/browse/use-browse-route-prefetch'
+import InstanceActionModals from '@/features/instances/instance-actions/instance-action-modals.vue'
+import {
+	createInstanceLaunchState,
+	provideInstanceLaunchState,
+} from '@/features/instances/launch-state'
+import {
+	instanceKeys,
+	instanceListQueryOptions,
+	screenshotKeys,
+} from '@/features/instances/queries'
+import SharedInstanceLockNotice from '@/features/instances/SharedInstanceLockNotice.vue'
+import { maxMemoryQueryOptions } from '@/features/java/queries'
+import SharedInstanceModals from '@/features/library/shared-instances/SharedInstanceModals.vue'
 import { provideMinecraftAccounts } from '@/features/minecraft-accounts/context'
 import CurseforgeModpackInstall from '@/features/plus-curseforge/modpack-install.vue'
 import { provideModpackInstall } from '@/features/plus-curseforge/modpack-install-context'
@@ -112,7 +136,6 @@ import AppSettingsModal from '@/features/settings/app-settings-modal/index.vue'
 import { provideSettingsActions } from '@/features/settings/settings-actions'
 import NewUpdateModal from '@/features/updates/new-update-modal/index.vue'
 import { getAccountAppearance, rememberAccountAppearance } from '@/helpers/account-appearance.ts'
-import { debugAnalytics, initAnalytics, trackEvent } from '@/helpers/analytics'
 import { check_reachable } from '@/helpers/auth.js'
 import { get_user, get_user_many, get_version } from '@/helpers/cache.js'
 import { gameSettingsQueryOptions } from '@/helpers/game-options'
@@ -123,7 +146,6 @@ import {
 	run,
 	set_global_synced_option,
 } from '@/helpers/instance'
-import { maxMemoryQueryOptions } from '@/helpers/jre.js'
 import {
 	get as getCreds,
 	getAll as getAllCreds,
@@ -160,14 +182,10 @@ import {
 	isNetworkMetered,
 	setRestartAfterPendingUpdate,
 } from '@/helpers/utils.js'
-import { start_join_server, start_join_singleplayer_world } from '@/helpers/worlds.ts'
 import i18n, { setLocale } from '@/i18n.config'
-import {
-	instanceKeys,
-	instanceListQueryOptions,
-	screenshotKeys,
-} from '@/pages/instance/query-options'
 import { createFileDownload } from '@/platform/adapters/file-download'
+import { createIconCache } from '@/platform/adapters/icon-cache'
+import { startJoinServer, startJoinSingleplayerWorld } from '@/platform/app-lib/worlds/commands'
 import { createAppClient } from '@/platform/modrinth-client'
 import {
 	appUpdateState,
@@ -209,7 +227,7 @@ provideBreadcrumbManager(breadcrumbManager)
 const PAWRINTH_RELEASES_URL = 'https://github.com/pawmerized/Pawrinth/releases'
 const PAWRINTH_UPDATES_URL = `${PAWRINTH_RELEASES_URL}/latest/download/latest.json`
 const APP_LEFT_NAV_WIDTH = '4rem'
-const APP_SIDEBAR_WIDTH = 300
+const SIDEBAR_WIDTH = '300px'
 const credentials = ref()
 const storedModrinthAccounts = ref([])
 let credentialsRefreshId = 0
@@ -248,6 +266,7 @@ function isDiscoverSubpage(current) {
 const notificationManager = new AppNotificationManager()
 provideNotificationManager(notificationManager)
 const { handleError, addNotification } = notificationManager
+useAppZoom(handleError)
 if (!isPageWindow) {
 	useModLibraryAutoInstall(appEvents, (notification) => addNotification(notification))
 } else {
@@ -297,7 +316,12 @@ const { addPopupNotification } = popupNotificationManager
 
 const tauriApiClient = createAppClient()
 provideModrinthClient(tauriApiClient)
+useBrowseRoutePrefetch(tauriApiClient)
+provideServerOnboardingFlow(createServerOnboardingFlow())
+provideServerInviteHandoff(createServerInviteHandoff())
 provideFileDownload(createFileDownload(tauriApiClient, trackExternalFileDownload))
+provideIconCache(createIconCache())
+provideInstanceLaunchState(createInstanceLaunchState())
 useQuery({
 	queryKey: computed(() => instanceKeys.sharedEligibility(credentials.value?.user?.id)),
 	queryFn: can_current_user_use_shared_instances,
@@ -308,13 +332,20 @@ useQuery({
 	refetchOnWindowFocus: false,
 	refetchOnReconnect: false,
 })
+const offline = ref(!navigator.onLine)
+window.addEventListener('offline', () => {
+	offline.value = true
+})
+window.addEventListener('online', () => {
+	offline.value = false
+})
 providePageContext({
 	hierarchicalSidebarAvailable: ref(true),
 	showAds: ref(false),
 	adConsentAvailable: ref(false),
 	floatingActionBarOffsets: {
 		left: ref(APP_LEFT_NAV_WIDTH),
-		right: computed(() => (sidebarVisible.value ? `${APP_SIDEBAR_WIDTH}px` : '0px')),
+		right: computed(() => (sidebarVisible.value ? SIDEBAR_WIDTH : '0px')),
 	},
 	featureFlags: {
 		serverRamAsBytesAlwaysOn: computed(() =>
@@ -390,14 +421,6 @@ function onCreationIconSaved(iconPath, config) {
 }
 
 let liveNotificationsEnabled = true
-
-const offline = ref(!navigator.onLine)
-window.addEventListener('offline', () => {
-	offline.value = true
-})
-window.addEventListener('online', () => {
-	offline.value = false
-})
 
 const os = ref('')
 const isDevEnvironment = ref(false)
@@ -557,10 +580,6 @@ const messages = defineMessages({
 		id: 'app.nav.loading-profile',
 		defaultMessage: 'Loading profile...',
 	},
-	switchAccount: {
-		id: 'app.nav.switch-account',
-		defaultMessage: 'Switch account',
-	},
 	addAccount: {
 		id: 'app.nav.add-account',
 		defaultMessage: 'Add account',
@@ -576,6 +595,7 @@ const messages = defineMessages({
 })
 
 async function setupApp() {
+	traceStartupStep('Refresh startup credentials', fetchCredentials)
 	tags.initialize()
 	await traceStartupStep('Initialize onboarding checklist', () => onboardingChecklist.initialize())
 
@@ -583,9 +603,9 @@ async function setupApp() {
 		native_decorations,
 		theme,
 		locale,
-		telemetry,
 		hide_nametag_skins_page,
 		advanced_rendering,
+		app_zoom,
 		toggle_sidebar,
 		sync_theme_across_devices,
 		sync_behavior_across_devices,
@@ -608,6 +628,7 @@ async function setupApp() {
 		friends_online_collapsed,
 		friends_offline_collapsed,
 		friends_pending_collapsed,
+		friends_requests_collapsed,
 		developer_mode,
 		feature_flags,
 		pending_update_toast_for_version,
@@ -618,6 +639,7 @@ async function setupApp() {
 		await traceStartupStep('Apply startup locale', () => setLocale(locale))
 	}
 
+	appSettings.appZoom = app_zoom
 	Object.assign(appSettings.featureFlags, feature_flags)
 	isMaximized.value = await traceStartupStep('Read window maximized state', () =>
 		getCurrentWindow().isMaximized(),
@@ -661,6 +683,7 @@ async function setupApp() {
 	appSettings.friendsOnlineCollapsed = friends_online_collapsed
 	appSettings.friendsOfflineCollapsed = friends_offline_collapsed
 	appSettings.friendsPendingCollapsed = friends_pending_collapsed
+	appSettings.friendsRequestsCollapsed = friends_requests_collapsed
 	appSettings.devMode = developer_mode
 	await initPlusSettings()
 	if (!isPageWindow) restoreLastPage(router)
@@ -678,12 +701,6 @@ async function setupApp() {
 		}),
 	)
 
-	if (telemetry && !isPageWindow) {
-		initAnalytics()
-		if (dev) debugAnalytics()
-		trackEvent('Launched', { version, dev })
-	}
-
 	const osType = await traceStartupStep('Read operating system type', async () => type())
 	if (osType === 'macos') {
 		document.getElementsByTagName('html')[0].classList.add('mac')
@@ -691,7 +708,6 @@ async function setupApp() {
 		document.getElementsByTagName('html')[0].classList.add('windows')
 	}
 
-	traceStartupStep('Refresh startup credentials', fetchCredentials)
 	if (isPageWindow) return
 	traceStartupStep('Read opening command', get_opening_command).then(handleCommand)
 
@@ -706,8 +722,15 @@ async function setupApp() {
 }
 
 const stateFailed = ref(false)
-const { loading, canNavigateBack, canNavigateForward, onSuspensePending, onSuspenseResolve } =
-	useRouteLoading({ stateInitialized, stateFailed })
+const {
+	loading,
+	canNavigateBack,
+	canNavigateForward,
+	onboardingPageReady,
+	onSuspensePending,
+	onSuspenseResolve,
+} = useRouteLoading({ stateInitialized, stateFailed })
+useSharedInstanceLockSync()
 provideLoadingState(loading)
 // A pop-out has no splash screen: it shows once the app is ready, and its page loads inside.
 // A spare stays hidden until the main window gives it a page.
@@ -754,6 +777,7 @@ const contentInstall = createContentInstall({ router, handleError, appEvents })
 provideContentInstall(contentInstall)
 const {
 	instances: contentInstallInstances,
+	loaders: contentInstallAllLoaders,
 	compatibleLoaders: contentInstallLoaders,
 	gameVersions: contentInstallGameVersions,
 	loading: contentInstallLoading,
@@ -772,6 +796,7 @@ const {
 	handleModpackDuplicateCreateAnyway: handleContentInstallModpackDuplicateCreateAnyway,
 	handleModpackDuplicateGoToInstance: handleContentInstallModpackDuplicateGoToInstance,
 	setIncompatibilityWarningModal: setContentIncompatibilityWarningModal,
+	incompatibilityWarningMode: contentInstallIncompatibilityWarningMode,
 	incompatibilityWarningVersions: contentInstallIncompatibilityWarningVersions,
 	incompatibilityWarningCurrentGameVersion: contentInstallIncompatibilityWarningCurrentGameVersion,
 	incompatibilityWarningCurrentLoader: contentInstallIncompatibilityWarningCurrentLoader,
@@ -834,6 +859,7 @@ const addServerToInstanceModal = ref()
 const incompatibilityWarningModal = ref()
 const installToPlayModal = ref()
 const sharedInstanceInviteHandler = ref()
+const sharedInstanceLockNotice = ref()
 const updateToPlayModal = ref()
 
 const modrinthLoginModal = ref()
@@ -1016,7 +1042,7 @@ async function fetchCredentials() {
 			if (refreshId !== credentialsRefreshId) return
 
 			clearLiveNotifications()
-			await removeUser(creds.user_id).catch(handleError)
+			await removeUser(creds.user_id, true).catch(handleError)
 			if (refreshId !== credentialsRefreshId) return
 
 			credentials.value = null
@@ -1025,7 +1051,7 @@ async function fetchCredentials() {
 			return
 		}
 		creds.user = await traceStartupStep('Fetch signed-in user', () =>
-			get_user(creds.user_id, 'bypass'),
+			get_user(creds.user_id, 'bypass').catch(() => get_user(creds.user_id)),
 		).catch(handleError)
 		if (refreshId !== credentialsRefreshId) return
 	}
@@ -1049,6 +1075,15 @@ async function signIn(flow = 'sign-in', addAccount = false) {
 }
 
 async function requestSignIn(flow = 'sign-in', addAccount = false) {
+	const reusableAccount = getReusableStoredAccount(
+		{ flow, addAccount, hasSession: !!credentials.value?.session },
+		storedModrinthAccounts.value,
+	)
+	if (reusableAccount) {
+		await switchModrinthAccount(reusableAccount)
+		return
+	}
+
 	await modrinthLoginModal.value?.showSigningIn(flow, addAccount)
 }
 
@@ -1202,7 +1237,7 @@ const modrinthAccountMenuOptions = computed(() => [
 	},
 	{
 		id: 'switch-account',
-		label: formatMessage(messages.switchAccount),
+		label: formatMessage(commonMessages.switchAccountButton),
 		icon: ArrowLeftRightIcon,
 		type: 'submenu',
 		options: accountSwitcherOptions.value,
@@ -1242,12 +1277,14 @@ if (!isPageWindow) {
 
 async function handleLiveNotification(notification) {
 	if (!liveNotificationsEnabled || !notification?.body || notification.read) return
-	await sharedInstanceInviteHandler.value?.handleNotification(notification)
+	if (await sharedInstanceInviteHandler.value?.handleNotification(notification)) return
+	await sharedInstanceLockNotice.value?.handleNotification(notification)
 }
 
 function clearLiveNotifications() {
 	liveNotificationsEnabled = false
 	sharedInstanceInviteHandler.value?.clearNotifications()
+	sharedInstanceLockNotice.value?.clearNotifications()
 }
 
 async function handleCommand(e) {
@@ -1262,25 +1299,22 @@ async function handleCommand(e) {
 				const splitPath = e.path.split(/[\\/]/)
 				const fileName = splitPath ? splitPath[splitPath.length - 1] : e.path
 				unknownPackWarningModal.value?.show(
-					() => install_create_modpack_instance(location).then(() => undefined),
+					() => install_create_modpack_instance(location),
 					fileName,
 					preview.externalFilesInModpack,
 				)
 			} else {
 				await install_create_modpack_instance(location).catch(handleError)
 			}
-			trackEvent('InstanceCreate', {
-				source: 'CreationModalFileDrop',
-			})
 		}
 	} else if (e.event === 'LaunchInstance') {
 		const instance = await getInstance(e.id).catch(handleError)
-		if (!instance || instance.quarantined) return
+		if (!instance || instance.launch_blocked) return
 
 		if (e.server) {
-			await start_join_server(e.id, e.server).catch(handleError)
+			await startJoinServer(e.id, e.server).catch(handleError)
 		} else if (e.singleplayer_world) {
-			await start_join_singleplayer_world(e.id, e.singleplayer_world).catch(handleError)
+			await startJoinSingleplayerWorld(e.id, e.singleplayer_world).catch(handleError)
 		} else {
 			await run(e.id).catch(handleError)
 		}
@@ -1704,6 +1738,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			'disable-advanced-rendering': !appTheme.advancedRendering,
 			'page-window': isPageWindow,
 		}"
+		:style="{ '--right-bar-width': SIDEBAR_WIDTH }"
 	>
 		<Transition name="fade">
 			<div
@@ -1743,12 +1778,20 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			@create="handleCreate"
 			@browse-modpacks="handleBrowseModpacks"
 		/>
+		<ServerOnboardingModal
+			browse-path="/browse/modpack"
+			:get-loader-manifest="getLoaderManifest"
+			:navigate="(to) => router.push(to)"
+			:page-ready="onboardingPageReady"
+		/>
 		<IconEditorModal
 			ref="creationIconEditorModal"
 			:config="creationGeneratedIcon?.config"
 			@saved="onCreationIconSaved"
 		/>
 		<UnknownPackWarningModal ref="unknownPackWarningModal" />
+		<InstanceActionModals ref="instanceActionModals" />
+		<SharedInstanceModals ref="sharedInstanceModals" />
 		<div
 			v-if="!isPageWindow"
 			class="app-grid-navbar bg-bg-raised flex flex-col p-[0.5rem] pt-0 gap-[0.25rem] w-[--left-bar-width]"
@@ -1757,10 +1800,6 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 				v-tooltip.right="formatMessage(messages.home)"
 				to="/"
 				:is-primary="(route) => route.path === '/'"
-				:is-subpage="
-					() =>
-						(route.path.startsWith('/browse') || route.path.startsWith('/project')) && route.query.i
-				"
 			>
 				<PlayIcon class="ml-0.5" />
 			</NavButton>
@@ -1900,6 +1939,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			'disable-advanced-rendering': !appTheme.advancedRendering,
 			'page-window': isPageWindow,
 		}"
+		:style="{ '--right-bar-width': SIDEBAR_WIDTH }"
 	>
 		<div class="app-viewport flex-grow router-view">
 			<div
@@ -1933,10 +1973,12 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 			>
 				{{ formatMessage(messages.authUnreachableBody) }}
 			</Admonition>
-			<RouterView v-slot="{ Component }">
+			<RouterView v-slot="{ Component, route: viewRoute }">
 				<template v-if="Component">
 					<Suspense @pending="onSuspensePending" @resolve="onSuspenseResolve">
-						<component :is="Component"></component>
+						<RouteScope :key="viewRoute.matched[0]?.path" :route="viewRoute">
+							<component :is="Component"></component>
+						</RouteScope>
 					</Suspense>
 				</template>
 			</RouterView>
@@ -1954,7 +1996,10 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	<PlusBackgroundLayer />
 	<SetupWizard v-if="stateInitialized && !isPageWindow" />
 	<I18nDebugPanel />
-	<NotificationPanel :has-sidebar="sidebarVisible" />
+	<NotificationPanel
+		:has-sidebar="sidebarVisible"
+		:style="{ '--right-bar-width': SIDEBAR_WIDTH }"
+	/>
 	<PopupNotificationPanel :has-sidebar="sidebarVisible" />
 	<ErrorModal ref="errorModal" />
 	<MinecraftAuthErrorModal ref="minecraftAuthErrorModal" />
@@ -1962,6 +2007,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	<ContentInstallModal
 		ref="modInstallModal"
 		:instances="contentInstallInstances"
+		:loaders="contentInstallAllLoaders"
 		:compatible-loaders="contentInstallLoaders"
 		:game-versions="contentInstallGameVersions"
 		:loading="contentInstallLoading"
@@ -1985,7 +2031,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	<AddServerToInstanceModal ref="addServerToInstanceModal" />
 	<ContentUpdaterModal
 		ref="incompatibilityWarningModal"
-		mode="incompatibility-warning"
+		:mode="contentInstallIncompatibilityWarningMode"
 		:versions="contentInstallIncompatibilityWarningVersions"
 		:current-game-version="contentInstallIncompatibilityWarningCurrentGameVersion"
 		:current-loader="contentInstallIncompatibilityWarningCurrentLoader"
@@ -2005,16 +2051,16 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		@go-to-instance="handleContentInstallModpackDuplicateGoToInstance"
 	/>
 	<SharedInstanceInviteHandler ref="sharedInstanceInviteHandler" />
+	<SharedInstanceLockNotice ref="sharedInstanceLockNotice" />
 	<InstallToPlayModal ref="installToPlayModal" :show-external-warnings="false" />
 	<UpdateToPlayModal ref="updateToPlayModal" :show-external-warnings="false" />
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .app-grid-layout,
 .app-contents {
 	--top-bar-height: 3rem;
 	--left-bar-width: 4rem;
-	--right-bar-width: 300px;
 
 	&.page-window {
 		--left-bar-width: 0rem;
@@ -2027,7 +2073,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	grid-template-columns: auto 1fr;
 	grid-template-rows: auto minmax(0, 1fr);
 	position: relative;
-	//z-index: 0;
+	/*z-index: 0; */
 	background-color: var(--color-raised-bg);
 	height: 100vh;
 }
@@ -2038,7 +2084,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	position: relative;
 	z-index: 2;
 
-	> :deep(*) {
+	& > :deep(*) {
 		flex-shrink: 0;
 	}
 }
@@ -2060,10 +2106,10 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 
 	display: grid;
 	grid-template-columns: 1fr 0px;
-	// transition: grid-template-columns 0.4s ease-in-out;
+	/* transition: grid-template-columns 0.4s ease-in-out; */
 
 	&.sidebar-enabled {
-		grid-template-columns: 1fr 300px;
+		grid-template-columns: 1fr var(--right-bar-width);
 	}
 }
 
@@ -2077,8 +2123,8 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		box-shadow: none;
 	}
 
-	*,
-	:deep(*) {
+	& *,
+	& :deep(*) {
 		box-shadow: none !important;
 		--tw-drop-shadow:;
 	}
@@ -2089,6 +2135,7 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	height: 100%;
 	overflow: auto;
 	overflow-x: hidden;
+	overscroll-behavior: none;
 	scrollbar-gutter: stable;
 }
 
@@ -2106,6 +2153,18 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 	border-width: 1px;
 	border-style: solid;
 	pointer-events: none;
+}
+
+@keyframes pop {
+	0% {
+		scale: 0.5;
+	}
+	50% {
+		opacity: 0.5;
+	}
+	100% {
+		scale: 1.5;
+	}
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -2129,18 +2188,6 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		position: absolute;
 		animation: pop 0.5s ease-in forwards;
 		opacity: 0;
-	}
-
-	@keyframes pop {
-		0% {
-			scale: 0.5;
-		}
-		50% {
-			opacity: 0.5;
-		}
-		100% {
-			scale: 1.5;
-		}
 	}
 
 	.nav-button-animated-enter-from {

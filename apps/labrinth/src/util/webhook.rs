@@ -1,11 +1,16 @@
-use crate::database::models::legacy_loader_fields::MinecraftGameVersion;
 use crate::models::ids::ProjectId;
+use crate::models::minecraft::minecraft_version_date;
 use crate::routes::ApiError;
+use crate::util::MinecraftMeta;
 use crate::util::error::ApiContext as _;
 use crate::util::error::Context as _;
+use crate::util::http::HTTP_CLIENT;
+use crate::util::minecraft_meta::MinecraftVersionEntry;
 use crate::{database::PgPool, env::ENV};
+use anyhow::anyhow;
 use ariadne::ids::base62_impl::to_base62;
 use chrono::{DateTime, Utc};
+use minecraft_meta_model::upstream::mojang::VersionType;
 use serde::Serialize;
 use xredis::RedisPool;
 
@@ -44,6 +49,7 @@ struct WebhookAuthor {
 }
 
 async fn get_webhook_metadata(
+    minecraft_meta: &MinecraftMeta,
     project_id: ProjectId,
     pool: &PgPool,
     redis: &RedisPool,
@@ -54,7 +60,7 @@ async fn get_webhook_metadata(
         redis,
     )
     .await
-    .wrap_internal_err("fetching webhook project")?;
+    .internal_context("fetching webhook project")?;
 
     if let Some(mut project) = project {
         let mut owner = None;
@@ -65,7 +71,7 @@ async fn get_webhook_metadata(
                 pool,
                 redis,
             )
-            .await.wrap_internal_err("fetching organization from database")?;
+            .await.internal_context("fetching organization from database")?;
 
             if let Some(organization) = organization {
                 owner = Some(WebhookAuthor {
@@ -84,7 +90,7 @@ async fn get_webhook_metadata(
                 pool,
                 redis,
             )
-            .await.wrap_internal_err("fetching team member from database")?;
+            .await.internal_context("fetching team member from database")?;
 
             if let Some(member) = team.into_iter().find(|x| x.is_owner) {
                 let user = crate::database::models::user_item::DBUser::get_id(
@@ -93,7 +99,7 @@ async fn get_webhook_metadata(
                     redis,
                 )
                 .await
-                .wrap_internal_err("fetching user from database")?;
+                .internal_context("fetching user from database")?;
 
                 if let Some(user) = user {
                     owner = Some(WebhookAuthor {
@@ -109,23 +115,24 @@ async fn get_webhook_metadata(
             }
         };
 
-        let all_game_versions =
-            MinecraftGameVersion::list(None, None, pool, redis)
-                .await
-                .wrap_internal_err(
-                    "fetching minecraft game version from Redis",
-                )?;
+        let all_game_versions = minecraft_meta.minecraft_versions().await;
 
-        let versions = project
-            .aggregate_version_fields
-            .clone()
-            .into_iter()
-            .find_map(|vf| {
-                MinecraftGameVersion::try_from_version_field(&vf).ok()
+        let supported_names = project
+            .minecraft_mod_metadata
+            .iter()
+            .flat_map(|component| &component.game_versions)
+            .map(|name| {
+                crate::models::minecraft::legacy_game_version_name(&name.0)
             })
-            .unwrap_or_default();
+            .collect::<std::collections::HashSet<_>>();
+        let versions = all_game_versions
+            .iter()
+            .filter(|version| supported_names.contains(version.name.0.as_str()))
+            .cloned()
+            .collect();
 
-        let formatted_game_versions = get_gv_range(versions, all_game_versions);
+        let formatted_game_versions =
+            get_gv_range(versions, all_game_versions.to_vec());
 
         let mut project_type = project.project_types.pop().unwrap_or_default(); // TODO: Should this grab a not-first?
 
@@ -187,15 +194,17 @@ async fn get_webhook_metadata(
 }
 
 pub async fn send_slack_project_webhook(
+    minecraft_meta: &MinecraftMeta,
     project_id: ProjectId,
     pool: &PgPool,
     redis: &RedisPool,
     webhook_url: &str,
     message: Option<String>,
 ) -> Result<(), ApiError> {
-    let metadata = get_webhook_metadata(project_id, pool, redis)
-        .await
-        .wrap_api_err("fetching webhook metadata")?;
+    let metadata =
+        get_webhook_metadata(minecraft_meta, project_id, pool, redis)
+            .await
+            .api_context("fetching webhook metadata")?;
 
     if let Some(metadata) = metadata {
         let mut blocks = vec![];
@@ -288,17 +297,15 @@ pub async fn send_slack_project_webhook(
             })
         );
 
-        let client = reqwest::Client::new();
-
-        client
+        HTTP_CLIENT
             .post(webhook_url)
             .json(&serde_json::json!({
                 "blocks": blocks,
             }))
             .send()
             .await
-            .map_err(|err| eyre::eyre!(err))
-            .wrap_internal_err(
+            .map_err(|err| anyhow!(err))
+            .internal_context(
                 "error while sending projects webhook".to_string(),
             )?;
     }
@@ -359,15 +366,17 @@ struct DiscordWebhook {
 }
 
 pub async fn send_discord_webhook(
+    minecraft_meta: &MinecraftMeta,
     project_id: ProjectId,
     pool: &PgPool,
     redis: &RedisPool,
     webhook_url: &str,
     message: Option<String>,
 ) -> Result<(), ApiError> {
-    let metadata = get_webhook_metadata(project_id, pool, redis)
-        .await
-        .wrap_api_err("fetching webhook metadata")?;
+    let metadata =
+        get_webhook_metadata(minecraft_meta, project_id, pool, redis)
+            .await
+            .api_context("fetching webhook metadata")?;
 
     if let Some(project) = metadata {
         let mut fields = vec![];
@@ -421,9 +430,7 @@ pub async fn send_discord_webhook(
             }),
         };
 
-        let client = reqwest::Client::new();
-
-        client
+        HTTP_CLIENT
             .post(webhook_url)
             .json(&DiscordWebhook {
                 avatar_url: Some(
@@ -436,8 +443,8 @@ pub async fn send_discord_webhook(
             })
             .send()
             .await
-            .map_err(|err| eyre::eyre!(err))
-            .wrap_failed_dependency_err(
+            .map_err(|err| anyhow!(err))
+            .failed_dependency_context(
                 "error while sending projects webhook".to_string(),
             )?;
     }
@@ -446,18 +453,18 @@ pub async fn send_discord_webhook(
 }
 
 fn get_gv_range(
-    mut game_versions: Vec<MinecraftGameVersion>,
-    mut all_game_versions: Vec<MinecraftGameVersion>,
+    mut game_versions: Vec<MinecraftVersionEntry>,
+    mut all_game_versions: Vec<MinecraftVersionEntry>,
 ) -> Vec<String> {
     // both -> least to greatest
-    game_versions.sort_by_key(|a| a.created);
-    game_versions.dedup_by(|a, b| a.version == b.version);
+    game_versions.sort_by_key(minecraft_version_date);
+    game_versions.dedup_by(|a, b| a.name.0 == b.name.0);
 
-    all_game_versions.sort_by_key(|a| a.created);
+    all_game_versions.sort_by_key(minecraft_version_date);
 
     let all_releases = all_game_versions
         .iter()
-        .filter(|x| &*x.type_ == "release")
+        .filter(|x| x.version_type == VersionType::Release)
         .cloned()
         .collect::<Vec<_>>();
 
@@ -467,15 +474,15 @@ fn get_gv_range(
     const MAX_VALUE: usize = 1000000;
 
     for (i, current_version) in game_versions.iter().enumerate() {
-        let current_version = &current_version.version;
+        let current_version = &current_version.name.0;
 
         let index = all_game_versions
             .iter()
-            .position(|x| &*x.version == current_version)
+            .position(|x| &*x.name.0 == current_version)
             .unwrap_or(MAX_VALUE);
         let release_index = all_releases
             .iter()
-            .position(|x| &*x.version == current_version)
+            .position(|x| &*x.name.0 == current_version)
             .unwrap_or(MAX_VALUE);
 
         if i == 0 {
@@ -489,8 +496,10 @@ fn get_gv_range(
                 || (release_index as i32)
                     - (interval_base[interval_base.len() - 1][2] as i32)
                     == 1)
-                && (all_game_versions[interval_base[0][1]].type_ == "release"
-                    || all_game_versions[index].type_ != "release")
+                && (all_game_versions[interval_base[0][1]].version_type
+                    == VersionType::Release
+                    || all_game_versions[index].version_type
+                        != VersionType::Release)
             {
                 if intervals[current_interval].get(1).is_some() {
                     intervals[current_interval][1] =
@@ -516,21 +525,21 @@ fn get_gv_range(
             let mut last_snapshot: Option<usize> = None;
 
             for j in ((interval[0][1] + 1)..=interval[1][1]).rev() {
-                if all_game_versions[j].type_ == "release" {
+                if all_game_versions[j].version_type == VersionType::Release {
                     new_intervals.push(vec![
                         interval[0].clone(),
                         vec![
                             game_versions
                                 .iter()
                                 .position(|x| {
-                                    x.version == all_game_versions[j].version
+                                    x.name.0 == all_game_versions[j].name.0
                                 })
                                 .unwrap_or(MAX_VALUE),
                             j,
                             all_releases
                                 .iter()
                                 .position(|x| {
-                                    x.version == all_game_versions[j].version
+                                    x.name.0 == all_game_versions[j].name.0
                                 })
                                 .unwrap_or(MAX_VALUE),
                         ],
@@ -543,10 +552,11 @@ fn get_gv_range(
                                     game_versions
                                         .iter()
                                         .position(|x| {
-                                            x.version
+                                            x.name.0
                                                 == all_game_versions
                                                     [last_snapshot]
-                                                    .version
+                                                    .name
+                                                    .0
                                         })
                                         .unwrap_or(MAX_VALUE),
                                     last_snapshot,
@@ -575,11 +585,11 @@ fn get_gv_range(
         if interval.len() == 2 {
             output.push(format!(
                 "{}–{}",
-                &game_versions[interval[0][0]].version,
-                &game_versions[interval[1][0]].version
+                &game_versions[interval[0][0]].name.0,
+                &game_versions[interval[1][0]].name.0
             ))
         } else {
-            output.push(game_versions[interval[0][0]].version.clone())
+            output.push(game_versions[interval[0][0]].name.0.clone())
         }
     }
 

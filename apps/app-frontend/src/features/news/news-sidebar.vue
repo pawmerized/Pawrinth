@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ExternalIcon, NewspaperIcon } from '@modrinth/assets'
+import { ExternalIcon } from '@modrinth/assets'
 import { Button, ButtonLink, defineMessages, NewsArticleCard, useVIntl } from '@modrinth/ui'
 import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
@@ -35,13 +35,15 @@ const articles = computed(() => feed.value?.articles.slice(0, MAX_SHOWN) ?? [])
 </script>
 
 <template>
-	<div class="flex flex-col p-4">
-		<h3 class="m-0 mb-4 w-full text-left text-base font-medium text-primary">
-			{{ formatMessage(messages.news) }}
-		</h3>
+	<section class="flex flex-col px-4 py-2">
+		<div class="mb-2 flex h-6 items-center">
+			<h3 class="m-0 min-w-0 truncate text-base font-semibold text-contrast">
+				{{ formatMessage(messages.news) }}
+			</h3>
+		</div>
 
-		<div v-if="articles.length > 0" class="flex w-full flex-col items-center space-y-4">
-			<div v-for="item in articles" :key="item.path" class="flex w-full flex-col gap-2">
+		<div v-if="articles.length > 0" class="flex flex-col gap-4">
+			<div v-for="item in articles" :key="item.path" class="flex flex-col gap-2">
 				<span class="text-xs font-semibold text-secondary">
 					{{ formatMessage(messages[item.category]) }}
 				</span>
@@ -51,13 +53,12 @@ const articles = computed(() => feed.value?.articles.slice(0, MAX_SHOWN) ?? [])
 				v-if="feed?.allNewsUrl"
 				type="colored"
 				color="brand"
-				size="xl"
 				:href="feed.allNewsUrl"
 				target="_blank"
-				class="my-4"
+				class="self-center"
 			>
-				<NewspaperIcon />
 				{{ formatMessage(messages.viewAllNews) }}
+				<ExternalIcon />
 			</ButtonLink>
 		</div>
 
@@ -81,5 +82,5 @@ const articles = computed(() => feed.value?.articles.slice(0, MAX_SHOWN) ?? [])
 			{{ formatMessage(messages.modrinthNews) }}
 			<ExternalIcon aria-hidden="true" />
 		</a>
-	</div>
+	</section>
 </template>

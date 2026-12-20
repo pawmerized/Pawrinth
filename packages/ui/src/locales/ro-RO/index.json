@@ -44,9 +44,6 @@
   "billing.resubscribe-modal.resubscribe": {
     "defaultMessage": "Reabonează-te"
   },
-  "billing.resubscribe-modal.title": {
-    "defaultMessage": "Reabonează-te la Server"
-  },
   "browse.advanced-filters.apply-saved-preferences": {
     "defaultMessage": "Aplică preferințele salvate"
   },
@@ -88,9 +85,6 @@
   },
   "browse.selected-projects-leave-modal.header": {
     "defaultMessage": "Proiectele selectate nu sunt instalate încă"
-  },
-  "browse.view-prefix": {
-    "defaultMessage": "Afișează:"
   },
   "button.accept": {
     "defaultMessage": "Acceptă"
@@ -208,9 +202,6 @@
   },
   "button.refresh": {
     "defaultMessage": "Reîmprospătează"
-  },
-  "button.reinstall-modpack": {
-    "defaultMessage": "Reinstalează modpackul"
   },
   "button.remove": {
     "defaultMessage": "Șterge"
@@ -338,9 +329,6 @@
   "content.card.synced": {
     "defaultMessage": "Sincronizate între instanțe"
   },
-  "content.card.uploaded": {
-    "defaultMessage": "Încărcat"
-  },
   "content.confirm-bulk-update.admonition-body": {
     "defaultMessage": "Esti sigur că vrei să actualizezi {count, plural, one {# proiect} other {# proiecte}} la cea mai recentă versiune compatibilă? Recomandăm sa le actualizezi pe rând."
   },
@@ -366,9 +354,6 @@
     "defaultMessage": "Șterge {count, number} {itemType}"
   },
   "content.confirm-deletion.header": {
-    "defaultMessage": "Șterge {itemType}"
-  },
-  "content.confirm-disable.header": {
     "defaultMessage": "Șterge {itemType}"
   },
   "content.confirm-modpack-update.admonition-body": {
@@ -506,17 +491,41 @@
   "content.diff-modal.updated-count": {
     "defaultMessage": "{count} actualizat"
   },
-  "content.filter.disabled": {
-    "defaultMessage": "Dezactivat"
+  "content.enabled-for.description": {
+    "defaultMessage": "Alegeți unde este activat acest conținut. Utilizați comutatorul „Acțiuni” pentru a-l activa sau dezactiva complet."
   },
-  "content.filter.enabled": {
-    "defaultMessage": "Activat"
+  "content.enabled-for.label": {
+    "defaultMessage": "Activat pentru"
   },
-  "content.filter.updates": {
-    "defaultMessage": "Actualizări"
+  "content.enabled-for.not-supported-here": {
+    "defaultMessage": "Acest conținut nu este conceput pentru a fi activat aici."
   },
-  "content.filter.warnings": {
-    "defaultMessage": "Avertismente"
+  "content.enabled-for.player": {
+    "defaultMessage": "Jucător"
+  },
+  "content.enabled-for.player-only-filter": {
+    "defaultMessage": "Doar pentru jucători"
+  },
+  "content.enabled-for.player-tooltip": {
+    "defaultMessage": "Include acest conținut în instanța partajată sau în fișierul .mrpack pe care îl descarcă jucătorii."
+  },
+  "content.enabled-for.please-wait": {
+    "defaultMessage": "Va rugam așteptați"
+  },
+  "content.enabled-for.required-here": {
+    "defaultMessage": "Acest conținut trebuie activat aici pentru a funcționa corect."
+  },
+  "content.enabled-for.server": {
+    "defaultMessage": "Server"
+  },
+  "content.enabled-for.server-and-player": {
+    "defaultMessage": "Server și jucător"
+  },
+  "content.enabled-for.server-only-filter": {
+    "defaultMessage": "Doar pe server"
+  },
+  "content.enabled-for.server-tooltip": {
+    "defaultMessage": "Instalează acest conținut pe serverul tău."
   },
   "content.inline-backup.backing-up": {
     "defaultMessage": "Se creează o copie de rezervă..."
@@ -560,8 +569,14 @@
   "content.managed-card.settings": {
     "defaultMessage": "Setări de instalare"
   },
+  "content.managed-card.shared-content": {
+    "defaultMessage": "Conținut partajat"
+  },
   "content.managed-card.summary.installing": {
     "defaultMessage": "Se instalează conținutul..."
+  },
+  "content.managed-card.summary.loading": {
+    "defaultMessage": "Se încarcă rezumatul conținutului gestionat"
   },
   "content.managed-card.summary.no-provided-content": {
     "defaultMessage": "Nici un conținut furnizat"
@@ -584,9 +599,6 @@
   "content.managed-card.view-content": {
     "defaultMessage": "Vizualizează conținutul"
   },
-  "content.metadata-filter.author": {
-    "defaultMessage": "Autorul"
-  },
   "content.metadata-filter.environment": {
     "defaultMessage": "Mediu"
   },
@@ -599,6 +611,9 @@
   "content.metadata-filter.source.external": {
     "defaultMessage": "Externe"
   },
+  "content.metadata-filter.state": {
+    "defaultMessage": "Stare"
+  },
   "content.metadata-filter.state.disabled": {
     "defaultMessage": "Dezactivat"
   },
@@ -608,38 +623,53 @@
   "content.metadata-filter.update.available": {
     "defaultMessage": "Actualizare valabilă"
   },
-  "content.metadata-filter.warning.client-depends": {
-    "defaultMessage": "Clientul depinde de fișier"
-  },
   "content.metadata-filter.warning.client-only": {
     "defaultMessage": "Conținut numai pentru client"
   },
-  "content.page-layout.share.label": {
-    "defaultMessage": "Distribuie"
+  "content.metadata-filter.warning.client-only-dependency-on-server": {
+    "defaultMessage": "Mod doar pentru client pe server"
   },
-  "content.page-layout.share.markdown-links": {
-    "defaultMessage": "Linkuri Markdown"
+  "content.metadata-filter.warning.compatibility-unknown": {
+    "defaultMessage": "Compatibilitate necunoscută"
   },
-  "content.page-layout.share.project-links": {
-    "defaultMessage": "Linkuri proiect"
+  "content.metadata-filter.warning.requires-client-only-dependency": {
+    "defaultMessage": "Necesită un mod care funcționează doar pe partea de client"
   },
-  "content.page-layout.share.project-names": {
-    "defaultMessage": "Nume ale proiectului"
+  "content.metadata-filter.warning.server-only": {
+    "defaultMessage": "Conținut exclusiv pe server"
   },
-  "content.page-layout.sort.date-added-newest": {
-    "defaultMessage": "Cele noi mai întâi"
+  "content.metadata-filter.warnings": {
+    "defaultMessage": "Avertismente"
   },
-  "content.page-layout.sort.date-added-oldest": {
-    "defaultMessage": "Cele vechi mai întâi"
+  "content.page-layout.additional-content": {
+    "defaultMessage": "Conținut suplimentar"
   },
-  "content.page-layout.sort.label": {
-    "defaultMessage": "Sortează cu {mode}"
+  "content.page-layout.busy-description": {
+    "defaultMessage": "Vă rugăm să așteptați finalizarea operațiunii înainte de a edita conținutul."
+  },
+  "content.page-layout.empty.no-content-installed": {
+    "defaultMessage": "Niciun conținut instalat"
+  },
+  "content.page-layout.empty.no-extra-content-installed": {
+    "defaultMessage": "Nu este instalat niciun conținut suplimentar"
+  },
+  "content.page-layout.failed-to-load": {
+    "defaultMessage": "Încărcarea conținutului a eșuat"
+  },
+  "content.page-layout.failed-to-load-updates": {
+    "defaultMessage": "Încărcarea actualizărilor disponibile a eșuat"
+  },
+  "content.page-layout.no-content-found": {
+    "defaultMessage": "Nu a fost găsit niciun conținut."
+  },
+  "content.page-layout.please-wait": {
+    "defaultMessage": "Va rugam așteptați"
+  },
+  "content.page-layout.search-placeholder": {
+    "defaultMessage": "Caută {count, number} {contentType}..."
   },
   "content.page-layout.update-all": {
     "defaultMessage": "Actualizează tot"
-  },
-  "content.page-layout.upload-files": {
-    "defaultMessage": "Postează fișiere"
   },
   "content.selection-bar.all-already-disabled": {
     "defaultMessage": "Tot conținutul selectat este deja dezactivat"
@@ -650,11 +680,17 @@
   "content.selection-bar.bulk.deleting": {
     "defaultMessage": "Se șterge {progress}/{total} {contentType}..."
   },
+  "content.selection-bar.bulk.deleting-count": {
+    "defaultMessage": "Se șterge {count, number} {contentType}"
+  },
   "content.selection-bar.bulk.deleting-waiting": {
     "defaultMessage": "Se șterge {contentType}..."
   },
   "content.selection-bar.bulk.disabling": {
     "defaultMessage": "Se dezactivează {progress}/{total} {contentType}..."
+  },
+  "content.selection-bar.bulk.disabling-count": {
+    "defaultMessage": "Dezactivarea a {count, number} {contentType}"
   },
   "content.selection-bar.bulk.disabling-waiting": {
     "defaultMessage": "Se dezactivează {contentType}..."
@@ -662,17 +698,20 @@
   "content.selection-bar.bulk.enabling": {
     "defaultMessage": "Se activează {progress}/{total} {contentType}..."
   },
+  "content.selection-bar.bulk.enabling-count": {
+    "defaultMessage": "Activare {count, number} {contentType}"
+  },
   "content.selection-bar.bulk.enabling-waiting": {
     "defaultMessage": "Se activează {contentType}..."
   },
   "content.selection-bar.bulk.updating": {
     "defaultMessage": "Se actualizează {progress}/{total} {contentType}..."
   },
+  "content.selection-bar.bulk.updating-count": {
+    "defaultMessage": "Se actualizează {count, number} {contentType}"
+  },
   "content.selection-bar.bulk.updating-waiting": {
     "defaultMessage": "Se actualizează {contentType}..."
-  },
-  "content.selection-bar.selected-count": {
-    "defaultMessage": "{count, number} {contentType} selectat"
   },
   "content.selection-bar.selected-count-simple": {
     "defaultMessage": "{count, number} selectat"
@@ -688,6 +727,27 @@
   },
   "creation-flow.button.import": {
     "defaultMessage": "Importă"
+  },
+  "creation-flow.button.import-instances": {
+    "defaultMessage": "Importă {count, plural, one {# instanță} other {# instanțe}}"
+  },
+  "creation-flow.button.setup-server": {
+    "defaultMessage": "Configurare server"
+  },
+  "creation-flow.curseforge.change-button": {
+    "defaultMessage": "Schimba"
+  },
+  "creation-flow.curseforge.checking-server-pack": {
+    "defaultMessage": "Se verifică existența unui pachet de server..."
+  },
+  "creation-flow.curseforge.description": {
+    "defaultMessage": "Folosește un pachet de moduri care nu este disponibil pe Modrinth."
+  },
+  "creation-flow.curseforge.file-description": {
+    "defaultMessage": "Vei avea nevoie de fișierul standard al pachetului de moduri și, opțional, poți adăuga ulterior un pachet pentru server, dacă nu reușim să găsim unul."
+  },
+  "creation-flow.curseforge.ftb-installer": {
+    "defaultMessage": "Această versiune include programul de instalare a serverului de la FTB, pe care îl vom folosi pentru a configura serverul."
   },
   "creation-flow.modal.custom-setup.loader-version-type.other": {
     "defaultMessage": "Altele"
@@ -709,9 +769,6 @@
   },
   "creation-flow.modal.custom-setup.name.label": {
     "defaultMessage": "Nume"
-  },
-  "creation-flow.modal.custom-setup.options.no-versions-available": {
-    "defaultMessage": "Nu exista versiuni disponibile"
   },
   "creation-flow.modal.final-config.additional-settings.title": {
     "defaultMessage": "Setări adiționale"
@@ -815,9 +872,6 @@
   "files.layout.extraction-started-title": {
     "defaultMessage": "Extracția a început"
   },
-  "files.layout.selected-count": {
-    "defaultMessage": "{count} selectate"
-  },
   "files.layout.unsaved-changes": {
     "defaultMessage": "Ai modificări nesalvate."
   },
@@ -835,9 +889,6 @@
   },
   "files.navbar.breadcrumb-navigation": {
     "defaultMessage": "Navigație Breadcrumb"
-  },
-  "files.navbar.create-new": {
-    "defaultMessage": "Creează o nouă..."
   },
   "files.navbar.file-navigation": {
     "defaultMessage": "Navigație fișier"
@@ -857,24 +908,6 @@
   "files.validation.name-required": {
     "defaultMessage": "Numele este obligatoriu."
   },
-  "files.zip-url-modal.backup-name": {
-    "defaultMessage": "Instalează un pachet de moduri CurseForge"
-  },
-  "files.zip-url-modal.cf-header": {
-    "defaultMessage": "Instalează un pachet de moduri CurseForge"
-  },
-  "files.zip-url-modal.cf-not-found-text": {
-    "defaultMessage": "Nu s-a găsit un pachet de moduri CurseForge cu acel URL."
-  },
-  "files.zip-url-modal.cf-not-found-title": {
-    "defaultMessage": "Pachet de moduri CurseForge negăsit"
-  },
-  "files.zip-url-modal.enter-link": {
-    "defaultMessage": "Introduceți link"
-  },
-  "files.zip-url-modal.error-cf-url": {
-    "defaultMessage": "URL trebuie sa fie un URL de versiune de pachet de resurse CurseForge."
-  },
   "files.zip-url-modal.error-url-invalid": {
     "defaultMessage": "URL trebuie sa fie valid."
   },
@@ -886,18 +919,6 @@
   },
   "files.zip-url-modal.install-failed-title": {
     "defaultMessage": "Instalarea a eșuat"
-  },
-  "files.zip-url-modal.step-copy-description": {
-    "defaultMessage": "Copiază versiunea paginii URL si lipește-o mai jos."
-  },
-  "files.zip-url-modal.step-copy-title": {
-    "defaultMessage": "Copiază URL-ul"
-  },
-  "files.zip-url-modal.step-find-title": {
-    "defaultMessage": "Caută pachetul de moduri"
-  },
-  "files.zip-url-modal.step-select-title": {
-    "defaultMessage": "Selectează o versiune"
   },
   "files.zip-url-modal.unknown-error": {
     "defaultMessage": "A apărut o eroare neprevăzută"
@@ -1028,12 +1049,6 @@
   "hosting.content.failed-to-bulk-delete": {
     "defaultMessage": "Nu s-a putut șterge conținutul"
   },
-  "hosting.content.failed-to-bulk-disable": {
-    "defaultMessage": "Nu s-a putut dezactiva conținutul"
-  },
-  "hosting.content.failed-to-bulk-enable": {
-    "defaultMessage": "Nu s-a putut activa conținutul"
-  },
   "hosting.content.failed-to-bulk-update": {
     "defaultMessage": "Nu s-a putut actualiza conținutul"
   },
@@ -1043,14 +1058,8 @@
   "hosting.content.failed-to-load-modpack-content": {
     "defaultMessage": "Nu s-a putut încărca conținutul pachetului de moduri"
   },
-  "hosting.content.failed-to-load-versions": {
-    "defaultMessage": "Nu s-a putut încarcă versiunile"
-  },
   "hosting.content.failed-to-remove": {
     "defaultMessage": "Nu s-a putut înlătura conținutul"
-  },
-  "hosting.content.failed-to-toggle": {
-    "defaultMessage": "Nu s-a putut comuta {name}"
   },
   "hosting.content.failed-to-unlink": {
     "defaultMessage": "Nu s-a putut nelinka pachetul de moduri"
@@ -1063,9 +1072,6 @@
   },
   "hosting.loader.failed-to-change-version": {
     "defaultMessage": "Nu s-a putut schimba versiunea pachetului de moduri"
-  },
-  "hosting.loader.failed-to-load-versions": {
-    "defaultMessage": "Nu s-a putut încărca versiunile"
   },
   "hosting.loader.failed-to-reinstall": {
     "defaultMessage": "Nu s-a putut reinstala pachetul de moduri"
@@ -1297,15 +1303,6 @@
   },
   "label.changes-saved": {
     "defaultMessage": "Schimbările au fost salvate"
-  },
-  "label.client-depends-warning": {
-    "defaultMessage": "Acest mod depinde de un mod client-side și poate cauza probleme în timp ce îți pornești serverul"
-  },
-  "label.client-only-warning": {
-    "defaultMessage": "Acest mod este client-side și poate cauza probleme în timp ce îți pornești serverul"
-  },
-  "label.client-retained-warning": {
-    "defaultMessage": "Acest mod este client-side care a fost instalat ca o dependență și poate cauza probleme în timp ce îți pornești serverul"
   },
   "label.collections": {
     "defaultMessage": "Colecții"
@@ -1678,9 +1675,6 @@
   },
   "markdown-editor.markdown-formatting-support": {
     "defaultMessage": "Acest editor suportă <markdown-link>formatare Markdown</markdown-link>."
-  },
-  "markdown-editor.max-length.label": {
-    "defaultMessage": "Lungime maximă:"
   },
   "markdown-editor.max-length.unlimited": {
     "defaultMessage": "Nelimitat"
@@ -2579,12 +2573,6 @@
   "search.filter_type.game_version.all_versions": {
     "defaultMessage": "Afișează toate versiunile"
   },
-  "search.filter_type.license": {
-    "defaultMessage": "Licență"
-  },
-  "search.filter_type.license.open_source": {
-    "defaultMessage": "Sursă deschisă"
-  },
   "search.filter_type.mod_loader": {
     "defaultMessage": "Loader"
   },
@@ -2762,9 +2750,6 @@
   "servers.access-page.activity-log-filter.action.user-removed": {
     "defaultMessage": "Acces anulat"
   },
-  "servers.access-page.activity-log-filter.add": {
-    "defaultMessage": "Adaugă filtru"
-  },
   "servers.access-page.activity-log-filter.clear": {
     "defaultMessage": "Elimină filtrele"
   },
@@ -2833,12 +2818,6 @@
   },
   "servers.access-page.notification.role-update-failed.title": {
     "defaultMessage": "Rolul nu a putut fi actualizat"
-  },
-  "servers.access-page.role-filter.all": {
-    "defaultMessage": "Toate"
-  },
-  "servers.access-page.role-filter.selected": {
-    "defaultMessage": "Rol: {role}"
   },
   "servers.access-page.role.editor": {
     "defaultMessage": "Editor"
@@ -3095,9 +3074,6 @@
   "servers.purchase.step.review.title": {
     "defaultMessage": "Recenzie"
   },
-  "servers.region.central-europe": {
-    "defaultMessage": "Europa Centrală"
-  },
   "servers.region.custom.prompt": {
     "defaultMessage": "Cât de mult RAM vrei ca serverul tău să aibă?"
   },
@@ -3106,12 +3082,6 @@
   },
   "servers.region.region-unsupported": {
     "defaultMessage": "Regiunea nu este listată? <link>Spuneți-ne unde doriți să vedeți în continuare Modrinth Hosting!</link>"
-  },
-  "servers.region.southeast-asia": {
-    "defaultMessage": "Asia Sud-Estică"
-  },
-  "servers.region.western-europe": {
-    "defaultMessage": "Europa Vestică"
   },
   "settings.account.title": {
     "defaultMessage": "Cont și securitate"

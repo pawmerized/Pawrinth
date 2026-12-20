@@ -52,7 +52,7 @@
 			icon-color="orange"
 			:action="suspendedAction"
 		>
-			<template v-if="isSiteAdmin" #actions>
+			<template v-if="showSupportFeatures" #actions>
 				<Button size="xl" class="flex-1" @click="liftSuspensionModal?.show()">
 					<LockOpenIcon class="size-4" />
 					{{ formatMessage(suspensionMessages.liftSuspension) }}
@@ -60,7 +60,7 @@
 			</template>
 		</ErrorInformationCard>
 		<LiftSuspensionModal
-			v-if="isSiteAdmin"
+			v-if="showSupportFeatures"
 			ref="liftSuspensionModal"
 			:server-id="serverId"
 			:server-name="serverData.name"
@@ -120,24 +120,31 @@
 		}"
 		:class="[
 			'server-panel-' + revealState,
-			containedLayout
-				? 'h-full min-h-0 overflow-hidden pb-6'
+			fillLayout
+				? 'flex-1 pb-6'
 				: constrainWidth
 					? 'min-h-[100svh] max-w-[1280px] pb-16'
 					: 'min-h-[calc(100svh-100px)] pb-6',
 		]"
 	>
-		<template v-if="revealState !== 'pending' || isOnboarding">
+		<template v-if="revealState !== 'pending' || isOnboarding || globalInviteForServer">
 			<div
 				v-if="!isOnboarding"
 				class="w-full flex flex-col gap-4"
-				:class="['server-stagger-item', containedLayout ? 'shrink-0' : '', { 'mt-4': isNuxt }]"
+				:class="['server-stagger-item', fillLayout ? 'shrink-0' : '', { 'mt-4': isNuxt }]"
 				:style="{ '--si': 0 }"
 			>
-				<PageHeader :title="serverData?.name || 'Server'">
+				<PageHeader :title="serverData?.name || 'Server'" row-class="md:items-center">
 					<template #leading>
+						<PageHeaderBackButton
+							:label="formatMessage(commonMessages.backButton)"
+							:hidden="!browseTransition.active"
+							inert
+							aria-hidden="true"
+						/>
 						<ServerIcon
 							:image="serverHeaderImage"
+							:config="serverData.is_medal ? null : serverIconConfig"
 							:class="isNuxt ? 'size-20 !rounded-2xl' : 'size-16 !rounded-xl'"
 						/>
 					</template>
@@ -163,85 +170,42 @@
 								:icon="SettingsIcon"
 								class="font-semibold"
 							>
-								Configuring server...
+								{{ formatMessage(panelMessages.configuringServer) }}
 							</PageHeaderMetadataItem>
 
-							<template v-else>
-								<PageHeaderMetadataItem
-									v-if="serverData.loader"
-									:icon="TagIcon"
-									:icon-props="{ tag: serverData.loader, enforceType: 'loader' }"
-								>
-									{{ formatLoaderLabel(serverData.loader) }} {{ serverData.mc_version }}
-								</PageHeaderMetadataItem>
-								<PageHeaderMetadataItem
-									v-if="serverData.net?.domain && !serverPreferences.hideSubdomainLabel"
-									:icon="LinkIcon"
-									tooltip="Copy server address"
-									:action="copyServerAddress"
-								>
-									{{ serverData.net.domain }}.modrinth.gg
-								</PageHeaderMetadataItem>
-								<PageHeaderMetadataItem v-if="showServerUptime" :icon="TimerIcon">
-									{{ formattedUptime }}
-								</PageHeaderMetadataItem>
-								<PageHeaderMetadataItem
-									v-if="serverProject"
-									:to="serverProjectLink"
-									class="!text-primary"
-								>
-									Linked to
-									<Avatar :src="serverProject.icon_url" :alt="serverProject.title" size="24px" />
-									{{ serverProject.title }}
-								</PageHeaderMetadataItem>
-							</template>
+							<ServerHeaderMetadataItems
+								v-else
+								:server-id="serverId"
+								:loader="headerPlatform.loader"
+								:game-version="headerPlatform.gameVersion"
+								:uptime="showServerUptime ? formattedUptime : null"
+							/>
+							<PageHeaderMetadataFadeItem :shown="browseTransition.active">
+								{{ browseHeading }}
+							</PageHeaderMetadataFadeItem>
 						</PageHeaderMetadata>
 					</template>
 
 					<template #actions>
-						<PageHeaderActions>
+						<PageHeaderActions
+							:fade-in="browseTransition.arrived"
+							:fade-out="browseTransition.leaving"
+						>
 							<PanelServerActionButton />
-							<Tooltip
-								theme="dismissable-prompt"
-								:open="showSettingsHint"
-								:disabled="!showSettingsHint"
-								placement="bottom-end"
+							<IconButton
+								v-tooltip="formatMessage(panelMessages.serverSettings)"
+								size="xl"
+								:label="formatMessage(panelMessages.serverSettings)"
+								native-type="button"
+								@click="openServerSettingsModal()"
 							>
-								<IconButton
-									v-tooltip="showSettingsHint ? undefined : 'Server settings'"
-									size="xl"
-									label="Server settings"
-									native-type="button"
-									@click="handleOpenServerSettings"
-								>
-									<SettingsIcon />
-								</IconButton>
-								<template #popper>
-									<div class="grid grid-cols-[min-content] gap-1">
-										<div class="flex min-w-48 items-center justify-between gap-8">
-											<h3 class="m-0 whitespace-nowrap text-base font-bold text-contrast">
-												{{ formatMessage(settingsHintMessages.title) }}
-											</h3>
-											<IconButton
-												class="!size-6"
-												size="xs"
-												:label="formatMessage(settingsHintMessages.dismiss)"
-												native-type="button"
-												@click="dismissSettingsHint"
-											>
-												<XIcon aria-hidden="true" />
-											</IconButton>
-										</div>
-										<p class="m-0 text-wrap text-sm font-medium leading-tight text-secondary">
-											{{ formatMessage(settingsHintMessages.description) }}
-										</p>
-									</div>
-								</template>
-							</Tooltip>
+								<SettingsIcon />
+							</IconButton>
 							<TeleportOverflowMenu
+								v-if="isNuxt"
 								type="quiet"
 								size="xl"
-								label="More server options"
+								:label="formatMessage(panelMessages.moreServerOptions)"
 								:options="serverMenuOptions"
 							>
 								<MoreVerticalIcon aria-hidden="true" />
@@ -251,76 +215,97 @@
 				</PageHeader>
 			</div>
 
-			<ServerOnboardingPanelPage v-if="isOnboarding" :browse-modpacks="handleBrowseModpacks" />
+			<ServerOnboardingPanelPage
+				v-if="isOnboarding"
+				:class="fillLayout ? 'my-auto' : 'mt-16'"
+				:site-url="siteUrl ?? 'https://modrinth.com'"
+			/>
 
-			<template v-else>
-				<div class="server-stagger-item -mb-3">
-					<NavTabs
-						:links="navLinks"
-						replace
-						page-nav
-						data-pyro-navigation
-						:class="containedLayout ? 'shrink-0' : ''"
-						:style="{ '--si': 1 }"
-					/>
+			<template v-if="!isOnboarding">
+				<div
+					class="server-stagger-item transition-[margin] ease-in-out motion-reduce:transition-none"
+					:class="[
+						fillLayout ? 'shrink-0' : '',
+						isNuxt && browseTransition.active ? '-mb-2' : '-mb-4',
+					]"
+					:style="{ transitionDuration: `${ROUTE_TRANSITION_MS}ms` }"
+				>
+					<Collapsible
+						:collapsed="browseTransition.active"
+						:duration-ms="ROUTE_TRANSITION_MS"
+						overflow-visible
+						fade
+					>
+						<div class="pb-1">
+							<NavTabs
+								:links="navLinks"
+								replace
+								page-nav
+								data-pyro-navigation
+								:style="{ '--si': 1 }"
+							/>
+						</div>
+						<div v-if="serverData.is_medal" class="mb-4">
+							<MedalServerCountdown
+								:server-id="serverId"
+								:stripe-publishable-key="stripePublishableKey"
+								:site-url="siteUrl"
+								:products="products"
+							/>
+						</div>
+
+						<div
+							v-if="!isConnected && !isReconnecting && !isLoading"
+							data-pyro-server-ws-error
+							class="mb-4 flex w-full flex-row items-center gap-4 rounded-2xl bg-bg-red p-4 text-contrast"
+						>
+							<IssuesIcon class="size-5 text-red" />
+							{{ formatMessage(panelMessages.connectionError) }}
+						</div>
+
+						<div
+							v-if="isReconnecting"
+							data-pyro-server-ws-reconnecting
+							class="mb-4 flex w-full flex-row items-center gap-4 rounded-2xl bg-bg-orange p-4 text-sm text-contrast"
+						>
+							<LoaderCircleIcon class="h-5 w-5 animate-spin" />
+							{{ formatMessage(panelMessages.reconnecting) }}
+						</div>
+
+						<Admonition
+							v-if="serverData.locked_since"
+							type="critical"
+							:header="formatMessage(lockMessages.lockedHeader)"
+							class="mb-4 shrink-0"
+						>
+							<IntlFormatted :message-id="lockMessages.lockedBody">
+								<template #support-link="{ children }">
+									<button
+										type="button"
+										class="m-0 cursor-pointer border-none bg-transparent p-0 font-semibold text-link hover:underline"
+										@click="showIntercom"
+									>
+										<component :is="() => children" />
+									</button>
+								</template>
+							</IntlFormatted>
+						</Admonition>
+
+						<ServerPanelAdmonitions
+							class="mb-4 shrink-0"
+							:curseforge-file-warning-count="serverContent?.files_need_side_type_review ?? 0"
+							@installation-retry="handleInstallationRetry"
+						/>
+						<div ref="contentHeaderTarget" />
+					</Collapsible>
 				</div>
 
 				<div
 					data-pyro-mount
 					class="server-stagger-item w-full flex-1"
-					:class="containedLayout ? 'flex min-h-0 flex-col overflow-hidden' : 'h-full'"
+					:class="fillLayout ? 'flex flex-col' : 'h-full'"
 					:style="{ '--si': 2 }"
 				>
-					<div v-if="serverData.is_medal" class="mb-4">
-						<MedalServerCountdown
-							:server-id="serverId"
-							:stripe-publishable-key="stripePublishableKey"
-							:site-url="siteUrl"
-							:products="products"
-						/>
-					</div>
-
-					<div
-						v-if="!isConnected && !isReconnecting && !isLoading"
-						data-pyro-server-ws-error
-						class="mb-4 flex w-full flex-row items-center gap-4 rounded-2xl bg-bg-red p-4 text-contrast"
-					>
-						<IssuesIcon class="size-5 text-red" />
-						Something went wrong...
-					</div>
-
-					<div
-						v-if="isReconnecting"
-						data-pyro-server-ws-reconnecting
-						class="mb-4 flex w-full flex-row items-center gap-4 rounded-2xl bg-bg-orange p-4 text-sm text-contrast"
-					>
-						<LoaderCircleIcon class="h-5 w-5 animate-spin" />
-						Hang on, we're reconnecting to your server.
-					</div>
-
-					<Admonition
-						v-if="serverData.locked_since"
-						type="critical"
-						:header="formatMessage(lockMessages.lockedHeader)"
-						class="mb-4 shrink-0"
-					>
-						<IntlFormatted :message-id="lockMessages.lockedBody">
-							<template #support-link="{ children }">
-								<button
-									type="button"
-									class="m-0 cursor-pointer border-none bg-transparent p-0 font-semibold text-link hover:underline"
-									@click="showIntercom"
-								>
-									<component :is="() => children" />
-								</button>
-							</template>
-						</IntlFormatted>
-					</Admonition>
-
-					<ServerPanelAdmonitions
-						class="mb-4 shrink-0"
-						@installation-retry="handleInstallationRetry"
-					/>
 					<slot :on-reinstall="onReinstall" :on-reinstall-failed="onReinstallFailed" />
 				</div>
 			</template>
@@ -331,17 +316,34 @@
 		class="relative mx-auto mt-6 box-border w-full min-w-0 max-w-[1280px] px-6"
 	>
 		<h2 class="m-0 text-lg font-extrabold text-contrast">Server data</h2>
-		<pre class="markdown-body w-full overflow-auto rounded-2xl bg-bg-raised p-4 text-sm">{{
+		<MarkdownBody as="pre" class="w-full overflow-auto rounded-2xl bg-bg-raised p-4 text-sm">{{
 			safeStringify(serverData)
-		}}</pre>
+		}}</MarkdownBody>
 	</div>
 	<Suspense>
 		<ServerSettingsModal
 			ref="serverSettingsModal"
+			:site-url="siteUrl"
 			:resolve-viewer="resolveViewerOnce"
 			:browse-modpacks="handleBrowseModpacks"
 		/>
 	</Suspense>
+	<ServerPlayMigrationModal
+		ref="serverPlayMigrationModal"
+		:kind="serverPlayMigration.kind.value"
+		:modpack-name="serverPlayMigration.modpackName.value"
+		:has-uploaded-mrpack="serverPlayMigration.hasUploadedMrpack.value"
+		:world-id="worldId"
+		:disabled="!canSetup || serverPlayMigration.active.value"
+		:upload-progress="serverPlayMigration.uploadProgress.value"
+		@confirm="confirmServerPlayMigration"
+	/>
+	<ServerInviteLinkModal
+		ref="serverInviteLinkModal"
+		:server-id="serverId"
+		:world-id="worldId"
+		:site-url="siteUrl ?? ''"
+	/>
 	<ConfirmLeaveModal
 		ref="confirmLeaveModal"
 		:header="formatMessage(leaveMessages.uploadInProgress)"
@@ -361,57 +363,63 @@ import {
 	FolderOpenIcon,
 	IssuesIcon,
 	LayoutTemplateIcon,
-	LinkIcon,
 	LoaderCircleIcon,
 	LockIcon,
 	LockOpenIcon,
 	MoreVerticalIcon,
+	PlayIcon,
 	ServerIcon as ServerAssetIcon,
 	SettingsIcon,
-	TimerIcon,
 	TransferIcon,
 	TriangleAlertIcon,
 	UsersIcon,
-	XIcon,
 } from '@modrinth/assets'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { useStorage } from '@vueuse/core'
 import DOMPurify from 'dompurify'
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 
 import Admonition from '#ui/components/base/Admonition.vue'
-import Avatar from '#ui/components/base/Avatar.vue'
 import { Button, IconButton, TeleportOverflowMenu } from '#ui/components/base/buttons'
+import Collapsible from '#ui/components/base/Collapsible.vue'
 import ErrorInformationCard from '#ui/components/base/ErrorInformationCard.vue'
 import IntlFormatted from '#ui/components/base/IntlFormatted.vue'
+import MarkdownBody from '#ui/components/base/MarkdownBody.vue'
 import NavTabs from '#ui/components/base/NavTabs.vue'
+import PageHeaderBackButton from '#ui/components/base/page-header/back-button.vue'
 import PageHeader from '#ui/components/base/page-header/index.vue'
+import PageHeaderMetadataFadeItem from '#ui/components/base/page-header/metadata/fade-item.vue'
 import PageHeaderMetadata from '#ui/components/base/page-header/metadata/index.vue'
 import PageHeaderMetadataItem from '#ui/components/base/page-header/metadata/page-header-metadata-item.vue'
 import PageHeaderActions from '#ui/components/base/page-header/page-header-actions.vue'
 import PageHeaderBadgeItem from '#ui/components/base/page-header/page-header-badge-item.vue'
 import ServerNotice from '#ui/components/base/ServerNotice.vue'
-import TagIcon from '#ui/components/base/TagIcon.vue'
-import { Tooltip } from '#ui/components/floating'
 import ConfirmLeaveModal from '#ui/components/modal/ConfirmLeaveModal.vue'
 import ServerPanelAdmonitions from '#ui/components/servers/admonitions/ServerPanelAdmonitions.vue'
 import ServerIcon from '#ui/components/servers/icons/ServerIcon.vue'
 import LiftSuspensionModal from '#ui/components/servers/LiftSuspensionModal.vue'
 import MedalServerCountdown from '#ui/components/servers/marketing/MedalServerCountdown.vue'
-import { PanelServerActionButton } from '#ui/components/servers/server-header'
+import { injectServerOnboardingFlow } from '#ui/components/servers/onboarding/context'
+import ServerPlayMigrationModal from '#ui/components/servers/play-migration/ServerPlayMigrationModal.vue'
+import {
+	PanelServerActionButton,
+	ServerHeaderMetadataItems,
+} from '#ui/components/servers/server-header'
 import ServerSettingsModal from '#ui/components/servers/ServerSettingsModal.vue'
+import ServerInviteLinkModal from '#ui/components/sharing/server-invite-link/ServerInviteLinkModal.vue'
 import {
 	hasServerPermission,
 	useDebugLogger,
 	useFormatDateTime,
+	useGeneratedIconSrc,
 	useLoadingBarToken,
 	useModrinthServersConsole,
 	useReadyState,
-	useServerImage,
+	useServerIcon,
 	useServerProject,
 } from '#ui/composables'
 import { defineMessages, useVIntl } from '#ui/composables/i18n'
+import { ROUTE_TRANSITION_MS } from '#ui/composables/route-transitions'
 import { useServerBackupsQueue } from '#ui/composables/server-backups-queue'
 import type {
 	ServerInstallationKey,
@@ -419,18 +427,25 @@ import type {
 } from '#ui/composables/server-installation-tracker'
 import { useServerManageCoreRuntime } from '#ui/composables/server-manage-core-runtime'
 import { useServerPanelSync } from '#ui/composables/server-panel-sync'
+import { useHideSupportFeatures } from '#ui/composables/server-preferences'
+import { serverDetailV1QueryOptions, serverKeys } from '#ui/composables/server-queries'
+import { formatServerUptime } from '#ui/composables/server-uptime'
+import { serverInstallHeadingMessage } from '#ui/layouts/shared/browse-tab/composables/use-server-install'
 import type { LogLine } from '#ui/layouts/shared/console'
+import { useContentHeaderHost } from '#ui/layouts/shared/content-tab/providers/content-header'
 import type { ServerSettingsTabId } from '#ui/layouts/shared/server-settings'
 import {
+	type BrowseServerContentArgs,
 	injectModrinthClient,
 	injectNotificationManager,
 	provideServerSettingsModal,
 } from '#ui/providers'
 import type { ServerStats } from '#ui/providers/server-context'
 import { commonMessages } from '#ui/utils/common-messages'
-import { formatLoaderLabel } from '#ui/utils/loaders'
+import { formatLoaderLabel, resolveServerPlatform } from '#ui/utils/loaders'
 
 import ServerOnboardingPanelPage from './[id]/onboarding.vue'
+import { useServerPlayMigrationFlow } from './composables/use-server-play-migration-flow'
 
 interface Tab {
 	label: string
@@ -460,13 +475,9 @@ const props = withDefaults(
 			worldId: string | null
 			from: 'reset-server' | 'onboarding'
 		}) => void | Promise<void>
-		browseContent?: (args: {
-			serverId: string
-			worldId: string | null
-			type: 'mod' | 'plugin' | 'datapack'
-		}) => void | Promise<void>
+		browseContent?: (args: BrowseServerContentArgs) => void | Promise<void>
 		constrainWidth?: boolean
-		layoutMode?: 'page' | 'contained'
+		layoutMode?: 'page' | 'fill'
 	}>(),
 	{
 		showCopyIdAction: false,
@@ -500,55 +511,38 @@ const leaveMessages = defineMessages({
 	},
 })
 
-const settingsHintMessages = defineMessages({
-	title: {
-		id: 'servers.manage.settings-hint.title',
-		defaultMessage: 'Your server settings have moved',
-	},
-	description: {
-		id: 'servers.manage.settings-hint.description',
-		defaultMessage: 'They can now be found here!',
-	},
-	dismiss: {
-		id: 'servers.manage.settings-hint.dismiss',
-		defaultMessage: "Don't show again",
-	},
-})
-
 // disabled, keeping the animation logic cos it's really nice and we might want to re-enable in future
 const DISABLE_LOADING_ANIM = true
 
 const { addNotification } = injectNotificationManager()
 const client = injectModrinthClient()
 const constrainWidth = computed(() => props.constrainWidth)
-const containedLayout = computed(() => props.layoutMode === 'contained')
+const fillLayout = computed(() => props.layoutMode === 'fill')
 const isNuxt = computed(() => client instanceof NuxtModrinthClient)
+const { target: contentHeaderTarget, browseTransition } = useContentHeaderHost(
+	(route) => route.query.sid === props.serverId,
+)
+const browseHeading = computed(() =>
+	formatMessage(
+		serverInstallHeadingMessage(browseTransition.value.route?.query.from === 'reset-server'),
+	),
+)
 const queryClient = useQueryClient()
 const route = useRoute()
 const router = useRouter()
+const onboardingFlow = injectServerOnboardingFlow(null)
 const debug = useDebugLogger('ServerManage')
 
 const isReconnecting = ref(false)
 const isLoading = ref(true)
 const isMounted = ref(true)
-const isOnboarding = computed(() => serverData.value?.flows?.intro)
-
-const SETTINGS_HINT_KEY = 'server-panel-settings-hint-dismissed'
-const settingsHintDismissed = useStorage(SETTINGS_HINT_KEY, false)
-const showSettingsHint = ref(!settingsHintDismissed.value)
-const serverPreferences = useStorage(`pyro-server-${props.serverId}-preferences`, {
-	hideSubdomainLabel: false,
-})
-
-function dismissSettingsHint() {
-	showSettingsHint.value = false
-	settingsHintDismissed.value = true
-}
 
 const serverSettingsModal = ref<InstanceType<typeof ServerSettingsModal> | null>(null)
 const liftSuspensionModal = ref<InstanceType<typeof LiftSuspensionModal> | null>(null)
 const viewerRole = ref<string | null>(null)
 const isSiteAdmin = computed(() => viewerRole.value === 'admin')
+const hideSupportFeatures = useHideSupportFeatures()
+const showSupportFeatures = computed(() => isSiteAdmin.value && !hideSupportFeatures.value)
 let viewerPromise: ReturnType<typeof props.resolveViewer> | null = null
 
 function resolveViewerOnce() {
@@ -560,6 +554,29 @@ function resolveViewerOnce() {
 }
 const confirmLeaveModal = ref<InstanceType<typeof ConfirmLeaveModal>>()
 const formatDateTime = useFormatDateTime({ dateStyle: 'long', timeStyle: 'short' })
+
+const panelMessages = defineMessages({
+	configuringServer: {
+		id: 'servers.manage.header.configuring',
+		defaultMessage: 'Configuring server...',
+	},
+	serverSettings: {
+		id: 'servers.manage.header.server-settings',
+		defaultMessage: 'Server settings',
+	},
+	moreServerOptions: {
+		id: 'servers.manage.header.more-options',
+		defaultMessage: 'More server options',
+	},
+	connectionError: {
+		id: 'servers.manage.connection.error',
+		defaultMessage: 'Something went wrong...',
+	},
+	reconnecting: {
+		id: 'servers.manage.connection.reconnecting',
+		defaultMessage: "Hang on, we're reconnecting to your server.",
+	},
+})
 
 const suspensionMessages = defineMessages({
 	liftSuspension: {
@@ -597,7 +614,7 @@ const {
 	error: serverQueryError,
 	isLoading: serverLoading,
 } = useQuery({
-	queryKey: ['servers', 'detail', props.serverId],
+	queryKey: serverKeys.detail(props.serverId),
 	queryFn: () => client.archon.servers_v0.get(props.serverId)!,
 })
 
@@ -605,7 +622,7 @@ useLoadingBarToken(useReadyState({ isLoading: serverLoading, data: serverData })
 
 function updateServerData(patch: Partial<Archon.Servers.v0.Server>) {
 	if (!serverData.value) return
-	queryClient.setQueryData(['servers', 'detail', props.serverId], {
+	queryClient.setQueryData(serverKeys.detail(props.serverId), {
 		...serverData.value,
 		...patch,
 	})
@@ -618,8 +635,8 @@ const serverError = computed(() => {
 })
 
 const { data: serverFull } = useQuery({
-	queryKey: ['servers', 'v1', 'detail', props.serverId],
-	queryFn: () => client.archon.servers_v1.get(props.serverId),
+	...serverDetailV1QueryOptions(client, props.serverId),
+	staleTime: 0,
 })
 
 const worldId = computed(() => {
@@ -629,26 +646,30 @@ const worldId = computed(() => {
 })
 
 const { data: serverContent } = useQuery({
-	queryKey: ['content', 'list', 'v1', props.serverId],
+	queryKey: serverKeys.content(props.serverId),
 	queryFn: () =>
 		client.archon.content_v1.getAddons(props.serverId, worldId.value!, { from_modpack: false }),
 	enabled: computed(() => worldId.value !== null),
 })
 
-const { handleWsBackupProgress, busyReasons: backupsBusy } = useServerBackupsQueue(
+const headerPlatform = computed(() => resolveServerPlatform(serverData.value, serverContent.value))
+
+const backupsQueue = useServerBackupsQueue(
 	computed(() => props.serverId),
 	worldId,
 )
+const { handleWsBackupProgress, busyReasons: backupsBusy } = backupsQueue
 
 const { disconnect: disconnectPanelSync } = useServerPanelSync({
 	serverId: computed(() => props.serverId),
 	worldId,
 })
 
-const { image: serverImage } = useServerImage(
-	props.serverId,
-	computed(() => serverData.value?.upstream ?? null),
-)
+const { config: serverIconConfig, image: serverIconImage } = useServerIcon(() => props.serverId, {
+	icon: () => serverData.value?.icon,
+})
+const serverIconGeneratedSrc = useGeneratedIconSrc(serverIconConfig)
+const serverImage = computed(() => serverIconGeneratedSrc.value ?? serverIconImage.value)
 const { data: serverProject } = useServerProject(computed(() => serverData.value?.upstream ?? null))
 
 const onStateEvent = (data: Archon.Websocket.v0.WSStateEvent) => {
@@ -691,18 +712,41 @@ const {
 	onStateEvent,
 })
 
-const serverHeaderImage = computed(() =>
-	serverData.value?.is_medal ? 'https://cdn.modrinth.com/medal_icon.webp' : serverImage.value,
+const serverPlayMigrationModal = ref<InstanceType<typeof ServerPlayMigrationModal>>()
+const serverInviteLinkModal = ref<InstanceType<typeof ServerInviteLinkModal>>()
+const canSetup = computed(() =>
+	hasServerPermission(serverData.value?.current_user_permissions ?? 0, 'SETUP'),
+)
+const { migration: serverPlayMigration, confirmMigration: confirmServerPlayMigration } =
+	useServerPlayMigrationFlow({
+		serverId: props.serverId,
+		worldId,
+		serverFull,
+		content: serverContent,
+		backupsQueue,
+		canSetup,
+		serverLoaded: computed(() => !!serverData.value),
+		migrationModal: serverPlayMigrationModal,
+		inviteLinkModal: serverInviteLinkModal,
+	})
+
+const globalInviteForServer = computed(
+	() =>
+		onboardingFlow?.inviteActive.value && onboardingFlow.request.value?.serverId === props.serverId,
+)
+const isOnboarding = computed(
+	() => !globalInviteForServer.value && !!serverData.value?.flows?.intro && !installation.value,
 )
 
-const showServerUptime = computed(() => props.showUptime && serverPowerState.value === 'running')
+const serverHeaderImage = computed(() =>
+	serverData.value?.is_medal ? 'https://cdn.modrinth.com/medal_icon.webp' : serverIconImage.value,
+)
 
-const formattedUptime = computed(() => formatUptime(uptimeSeconds.value))
+const showServerUptime = computed(
+	() => props.showUptime && serverPowerState.value === 'running' && uptimeSeconds.value > 0,
+)
 
-const serverProjectLink = computed(() => {
-	if (!serverProject.value) return ''
-	return `/project/${serverProject.value.slug ?? serverProject.value.id}`
-})
+const formattedUptime = computed(() => formatServerUptime(uptimeSeconds.value))
 
 const serverMenuOptions = computed(() => [
 	{
@@ -720,44 +764,11 @@ const serverMenuOptions = computed(() => [
 	},
 ])
 
-function formatUptime(uptime: number) {
-	const days = Math.floor(uptime / (24 * 3600))
-	const hours = Math.floor((uptime % (24 * 3600)) / 3600)
-	const minutes = Math.floor((uptime % 3600) / 60)
-	const seconds = uptime % 60
-
-	let formatted = ''
-	if (days > 0) formatted += `${days}d `
-	if (hours > 0 || days > 0) formatted += `${hours}h `
-	formatted += `${minutes}m ${seconds}s`
-	return formatted.trim()
-}
-
-function copyServerAddress() {
-	const domain = serverData.value?.net?.domain
-	if (!domain) return
-
-	void navigator.clipboard.writeText(`${domain}.modrinth.gg`)
-	addNotification({
-		title: 'Server address copied',
-		text: "Your server's address has been copied to your clipboard.",
-		type: 'success',
-	})
-}
-
 function copyServerId() {
 	void navigator.clipboard.writeText(props.serverId)
 }
 
-function handleOpenServerSettings() {
-	openServerSettingsModal()
-	dismissSettingsHint()
-}
-
 const isUploading = computed(() => uploadState.value.isUploading)
-const canSetup = computed(() =>
-	hasServerPermission(serverData.value?.current_user_permissions ?? 0, 'SETUP'),
-)
 const permissionDeniedMessage = computed(() => formatMessage(commonMessages.noPermissionAction))
 
 function handleBeforeUnload(e: BeforeUnloadEvent) {
@@ -795,19 +806,17 @@ type CachedWsState = {
 	cpuData: number[]
 	ramData: number[]
 	powerState: Archon.Websocket.v0.PowerState
-	uptimeSeconds: number
 	consoleLines: LogLine[]
 }
 
 const modrinthServersConsole = useModrinthServersConsole()
-const wsStateCacheKey = ['servers', 'ws-state', props.serverId] as const
+const wsStateCacheKey = serverKeys.wsState(props.serverId)
 const cachedWsState = queryClient.getQueryData<CachedWsState>(wsStateCacheKey)
 if (cachedWsState) {
 	stats.value = cachedWsState.stats
 	cpuData.value = cachedWsState.cpuData
 	ramData.value = cachedWsState.ramData
 	serverPowerState.value = cachedWsState.powerState
-	uptimeSeconds.value = cachedWsState.uptimeSeconds
 }
 
 const log = useDebugLogger('server-panel-reveal')
@@ -827,10 +836,16 @@ const saveWsStateToCache = () => {
 		cpuData: cpuData.value,
 		ramData: ramData.value,
 		powerState: serverPowerState.value,
-		uptimeSeconds: uptimeSeconds.value,
 		consoleLines: modrinthServersConsole.output.value,
 	} satisfies CachedWsState)
 }
+
+watch(
+	() => browseTransition.value.leaving,
+	(leaving) => {
+		if (leaving) saveWsStateToCache()
+	},
+)
 
 watch([stats, serverPowerState], () => {
 	if (!isConnected.value) return
@@ -892,6 +907,12 @@ const navLinks = computed<Tab[]>(() => [
 		subpages: [],
 	},
 	{
+		label: 'Play',
+		href: `/hosting/manage/${props.serverId}/play`,
+		icon: PlayIcon,
+		subpages: [],
+	},
+	{
 		label: 'Content',
 		href: `/hosting/manage/${props.serverId}/content`,
 		icon: BoxesIcon,
@@ -931,7 +952,7 @@ async function dismissNotice(noticeId: number) {
 			type: 'error',
 		})
 	})
-	await queryClient.invalidateQueries({ queryKey: ['servers', 'detail', props.serverId] })
+	await queryClient.invalidateQueries({ queryKey: serverKeys.detail(props.serverId) })
 }
 
 async function dismissSurvey() {
@@ -1074,15 +1095,6 @@ const handleFilesystemOps = (data: Archon.Websocket.v0.WSFilesystemOpsEvent) => 
 	)
 }
 
-let newModInvalidateTimer: ReturnType<typeof setTimeout> | null = null
-const handleNewMod = () => {
-	if (newModInvalidateTimer) clearTimeout(newModInvalidateTimer)
-	newModInvalidateTimer = setTimeout(() => {
-		newModInvalidateTimer = null
-		void queryClient.invalidateQueries({ queryKey: ['content', 'list'] })
-	}, 500)
-}
-
 type InstallationServerSnapshot = Pick<
 	Archon.Servers.v0.Server,
 	'loader' | 'loader_version' | 'mc_version'
@@ -1119,7 +1131,7 @@ function applyInstallationTarget(current: ServerInstallationState) {
 	}
 
 	void queryClient.cancelQueries({
-		queryKey: ['servers', 'detail', props.serverId],
+		queryKey: serverKeys.detail(props.serverId),
 		exact: true,
 	})
 	updateServerData(patch)
@@ -1141,7 +1153,7 @@ const onReinstall = async (
 
 	if (serverData.value?.flows?.intro) {
 		await client.archon.servers_v1.endIntro(props.serverId)
-		queryClient.invalidateQueries({ queryKey: ['servers', 'detail', props.serverId] })
+		queryClient.invalidateQueries({ queryKey: serverKeys.detail(props.serverId) })
 	}
 
 	if (!serverData.value) return
@@ -1182,13 +1194,16 @@ function applyInstallationCompletion(key: ServerInstallationKey) {
 		patch.loader = formatLoaderLabel(platformKey.platform) as Archon.Servers.v0.Loader
 		patch.loader_version = platformKey.platform === 'vanilla' ? null : platformKey.platform_version
 		patch.mc_version = platformKey.game_version
+	} else if (serverContent.value?.modloader && serverContent.value.game_version) {
+		patch.loader = formatLoaderLabel(serverContent.value.modloader) as Archon.Servers.v0.Loader
+		patch.mc_version = serverContent.value.game_version
 	}
 
 	debug('[root.vue] applyInstallationCompletion: patch:', patch)
 	updateServerData(patch)
 
 	const addonsQueries = queryClient.getQueriesData<Archon.Content.v1.Addons>({
-		queryKey: ['content', 'list', 'v1', props.serverId],
+		queryKey: serverKeys.content(props.serverId),
 	})
 	for (const [key, data] of addonsQueries) {
 		if (!data || !platformKey) continue
@@ -1206,11 +1221,10 @@ async function invalidateAfterInstall() {
 	setTimeout(async () => {
 		try {
 			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: ['servers', 'detail', props.serverId] }),
+				queryClient.invalidateQueries({ queryKey: serverKeys.detail(props.serverId) }),
 				queryClient.invalidateQueries({
-					queryKey: ['servers', 'startup', 'v1', props.serverId],
+					queryKey: serverKeys.startup(props.serverId),
 				}),
-				queryClient.invalidateQueries({ queryKey: ['content', 'list'] }),
 			])
 		} catch (err: unknown) {
 			console.error('Error refreshing data after installation:', err)
@@ -1248,9 +1262,9 @@ watch(
 			return
 		}
 
-		applyInstallationCompletion(current.key)
-		installationServerSnapshot = null
 		dismissInstallation(current.id)
+		installationServerSnapshot = null
+		applyInstallationCompletion(current.key)
 		void invalidateAfterInstall()
 	},
 	{ flush: 'sync' },
@@ -1334,7 +1348,7 @@ const generalErrorDetails = computed(() => [
 
 const suspendedAction = computed(() => {
 	const ownerId = serverData.value?.owner_id
-	if (isSiteAdmin.value && ownerId) {
+	if (showSupportFeatures.value && ownerId) {
 		return {
 			label: formatMessage(suspensionMessages.goToAdminBilling),
 			onClick: () => props.navigateToAdminBilling?.(ownerId),
@@ -1374,11 +1388,7 @@ function handleBrowseModpacks(args: {
 	props.browseModpacks?.(args)
 }
 
-function handleBrowseContent(args: {
-	serverId: string
-	worldId: string | null
-	type: 'mod' | 'plugin' | 'datapack'
-}) {
+function handleBrowseContent(args: BrowseServerContentArgs) {
 	props.browseContent?.(args)
 }
 
@@ -1422,7 +1432,6 @@ function initializeServer() {
 			extraSubscriptions: (targetServerId) => [
 				client.archon.sockets.on(targetServerId, 'backup-progress', handleBackupProgress),
 				client.archon.sockets.on(targetServerId, 'filesystem-ops', handleFilesystemOps),
-				client.archon.sockets.on(targetServerId, 'new-mod', handleNewMod),
 			],
 		})
 			.then((connected) => {
@@ -1439,17 +1448,13 @@ function initializeServer() {
 
 	if (serverData.value?.flows?.intro && serverProject.value) {
 		client.archon.servers_v1.endIntro(props.serverId).then(() => {
-			queryClient.invalidateQueries({ queryKey: ['servers', 'detail', props.serverId] })
+			queryClient.invalidateQueries({ queryKey: serverKeys.detail(props.serverId) })
 		})
 	}
 }
 
 const cleanup = () => {
 	isMounted.value = false
-	if (newModInvalidateTimer) {
-		clearTimeout(newModInvalidateTimer)
-		newModInvalidateTimer = null
-	}
 
 	saveWsStateToCache()
 
@@ -1503,9 +1508,9 @@ onMounted(() => {
 	if (route.query.openSettings) {
 		const tabId = route.query.openSettings as ServerSettingsTabId
 		router.replace({ query: { ...route.query, openSettings: undefined } })
-		queryClient.invalidateQueries({ queryKey: ['servers', 'detail', props.serverId] })
-		queryClient.invalidateQueries({ queryKey: ['content', 'list', 'v1', props.serverId] })
-		queryClient.invalidateQueries({ queryKey: ['servers', 'startup', 'v1', props.serverId] })
+		queryClient.invalidateQueries({ queryKey: serverKeys.detail(props.serverId) })
+		queryClient.invalidateQueries({ queryKey: serverKeys.content(props.serverId) })
+		queryClient.invalidateQueries({ queryKey: serverKeys.startup(props.serverId) })
 		nextTick(() => openServerSettingsModal(tabId))
 	}
 })
