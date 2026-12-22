@@ -1,11 +1,11 @@
 {
-  "version": "0.2.0",
-  "notes": "See https://github.com/pawmerized/Pawrinth/releases/tag/v0.2.0",
-  "pub_date": "2026-11-18T14:25:41.266Z",
+  "version": "0.3.0",
+  "notes": "See https://github.com/pawmerized/Pawrinth/releases/tag/v0.3.0",
+  "pub_date": "2026-12-22T09:21:49.651Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMlA2dzYzeEVPeUlDN3htZndlMTZHTUY0ZXF5endJWDNKU25ZVjgwOXFjVER3Y1FhcHNZK3BCc0xLckpqM2ZUNTNJM3ZZSTBOMnNpallsd3A0YkhJek9lMDlSWm0yekF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1MDExOTQwCWZpbGU6UGF3cmludGhfMC4yLjBfeDY0LXNldHVwLmV4ZQpRL1E5MURhelJ5V3dIN3hwWGFYc1lmU2UxdWtpQ01kN3NYT0pJRG1hSkhjc0NjNmt3UkRZQ2NIampwTlR2N3lwL016OTBiejJyZ29mTkVLMjNIWGhCQT09Cg==",
-      "url": "https://github.com/pawmerized/Pawrinth/releases/download/v0.2.0/Pawrinth-Setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTMlA2dzYzeEVPeUw2bWdpUWtZOFJ1WThHTGNiRElOMGo5bFdGam1ZUTVCV2lFK1hFZ2FuU0lVN1lTZW9lWU5LQmh5MHc2eHdtWWM2VHN3RU1JNXcxT1FLL3lCYmdNNUFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTMxMzA5CWZpbGU6UGF3cmludGhfMC4zLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMy4wCnh0TEJVcHZsU3VuMGJVMFRKdnlTZTVkVVA2NElhU2hzbVJVNXI1UkwrU3ZockpveUF1N0NxSWRBOEdySXVIVTZnMUJnenk3SzZLNHJpalNFemtXekNBPT0K",
+      "url": "https://github.com/pawmerized/Pawrinth/releases/download/v0.3.0/Pawrinth-Setup.exe"
     }
   }
 }
