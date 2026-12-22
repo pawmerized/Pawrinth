@@ -1,4 +1,4 @@
-import { ServerIcon } from '@modrinth/assets'
+import { ServerIcon, TerminalSquareIcon } from '@modrinth/assets'
 import {
 	type ButtonMenuLeafOption,
 	defineMessages,
@@ -13,8 +13,11 @@ import { plus_server_pack_create } from '@/helpers/plus'
 import type { GameInstance } from '@/helpers/types'
 import { openPath } from '@/helpers/utils.js'
 
+import { serverConsoleFor } from './server-console'
+
 const messages = defineMessages({
 	action: { id: 'plus.server-pack.action', defaultMessage: 'Make a server pack' },
+	console: { id: 'plus.server-pack.console', defaultMessage: 'Server console' },
 	choose: {
 		id: 'plus.server-pack.choose',
 		defaultMessage: 'Choose where to put the server folder',
@@ -78,5 +81,14 @@ export function useServerPack() {
 		action: () => void makeServerPack(instance),
 	})
 
-	return { getServerPackOption }
+	const getServerConsoleOption = (instance: GameInstance): ButtonMenuLeafOption => ({
+		id: 'server-console',
+		label: formatMessage(messages.console),
+		icon: TerminalSquareIcon,
+		action: () => {
+			serverConsoleFor.value = { id: instance.id, name: instance.name }
+		},
+	})
+
+	return { getServerPackOption, getServerConsoleOption }
 }

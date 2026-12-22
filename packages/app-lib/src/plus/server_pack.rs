@@ -5,7 +5,8 @@
 //! Client tag. Everything else stays, so the pack errs towards having too much.
 //!
 //! Server files come from Mojang, Fabric, Quilt, Forge and NeoForge over HTTPS. The
-//! Minecraft EULA is never accepted here; the server asks for it on its first start.
+//! Minecraft EULA is never accepted here; the server asks for it on its first start,
+//! or the server console asks before starting it.
 
 use super::curseforge::{self as cf, DataMode};
 use crate::state::{CachedEntry, ModLoader, SideType, State};
@@ -14,6 +15,7 @@ use crate::{ErrorKind, state::instances::adapters::sqlite::content_rows};
 use anyhow::bail;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::fmt::Write;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -350,23 +352,30 @@ fn start_scripts(launch: &Launch, memory_mb: u32) -> (String, String) {
         } else {
             ".pawrinth-installed"
         };
-        windows.push_str(&format!(
+        let _ = write!(
+            windows,
             "if not exist {marker} (\r\n  {install} || exit /b 1\r\n  type nul >> {marker}\r\n)\r\n"
-        ));
-        unix.push_str(&format!(
+        );
+        let _ = write!(
+            unix,
             "if [ ! -f {marker} ]; then\n  {install} || exit 1\n  touch {marker}\nfi\n"
-        ));
+        );
     }
     if launch.jvm_args_file {
-        windows.push_str(&format!(
+        let _ = write!(
+            windows,
             "findstr /b /c:\"-Xmx\" user_jvm_args.txt >nul || echo {memory}>> user_jvm_args.txt\r\ncall run.bat nogui\r\n"
-        ));
-        unix.push_str(&format!(
+        );
+        let _ = write!(
+            unix,
             "grep -q '^-Xmx' user_jvm_args.txt || echo '{memory}' >> user_jvm_args.txt\nsh ./run.sh nogui\n"
-        ));
+        );
     } else {
-        windows.push_str(&format!("{start}\r\npause\r\n"));
-        unix.push_str(&format!("{start}\n"));
+        let _ = write!(
+            windows,
+            "{start}\r\nif not defined PAWRINTH_CONSOLE pause\r\n"
+        );
+        let _ = writeln!(unix, "{start}");
     }
     (windows, unix)
 }
@@ -399,7 +408,7 @@ fn readme(
             "\nThese mods were left out because they only work in the game client:\n",
         );
         for item in left_out {
-            text.push_str(&format!("- {}\n", item.file));
+            let _ = writeln!(text, "- {}", item.file);
         }
         text.push_str("Players can still use them in their own game.\n");
     }
@@ -631,6 +640,8 @@ pub async fn create(
         let _ = tokio::fs::remove_dir_all(&folder).await;
         return Err(error);
     }
+    super::server_console::remember(instance_id, &folder, java_version, &state)
+        .await?;
 
     Ok(ServerPackReport {
         folder: folder.to_string_lossy().into_owned(),

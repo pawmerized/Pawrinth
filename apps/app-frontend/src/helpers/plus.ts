@@ -100,6 +100,117 @@ export interface LibraryReport {
 	skipped: { name: string; reason: LibrarySkipReason; detail: string | null }[]
 }
 
+export interface MissingRequirement {
+	/** The missing mod's id, as the mods that need it write it. */
+	id: string
+	needed_by: string[]
+	/** The Modrinth project that's almost surely it, with a version for the instance. */
+	modrinth: { project_id: string; slug: string; name: string; icon_url: string | null } | null
+	/** A turned-off mod in the instance that provides it, which is looked up instead. */
+	turned_off: { path: string; name: string } | null
+}
+
+/** Mods that the instance's turned-on mods need and it doesn't have. */
+export async function plus_mods_missing(instanceId: string): Promise<MissingRequirement[]> {
+	return await invoke('plugin:plus|plus_mods_missing', { instanceId })
+}
+
+/** Installs mods someone picked, skipping any the instance already has. */
+export async function plus_mods_install(
+	instanceId: string,
+	mods: LibraryMod[],
+): Promise<LibraryReport> {
+	return await invoke('plugin:plus|plus_mods_install', { instanceId, mods })
+}
+
+export interface ServerConsoleStatus {
+	/** The server pack Pawrinth last made for the instance, if it's still there. */
+	folder: string | null
+	running: boolean
+	needs_eula: boolean
+	/** The lines from number `since` on. */
+	lines: string[]
+	/** The number to ask from next time. */
+	next: number
+}
+
+export async function plus_server_console_status(
+	instanceId: string,
+	since: number,
+): Promise<ServerConsoleStatus> {
+	return await invoke('plugin:plus|plus_server_console_status', { instanceId, since })
+}
+
+/** Writes `eula=true` in the instance's server pack. Only call it after someone clicked I agree. */
+export async function plus_server_console_accept_eula(instanceId: string): Promise<void> {
+	await invoke('plugin:plus|plus_server_console_accept_eula', { instanceId })
+}
+
+export async function plus_server_console_start(instanceId: string): Promise<void> {
+	await invoke('plugin:plus|plus_server_console_start', { instanceId })
+}
+
+/** Types a line into the server's console. `stop` stops the server. */
+export async function plus_server_console_send(instanceId: string, line: string): Promise<void> {
+	await invoke('plugin:plus|plus_server_console_send', { instanceId, line })
+}
+
+export async function plus_server_console_force_stop(instanceId: string): Promise<void> {
+	await invoke('plugin:plus|plus_server_console_force_stop', { instanceId })
+}
+
+export type ModReadiness = 'ready' | 'not_yet' | 'unknown'
+
+export interface VersionCheck {
+	game_version: string
+	mods: { name: string; readiness: ModReadiness }[]
+}
+
+/** Which of an instance's turned-on mods have a release for another Minecraft version. */
+export async function plus_version_check(
+	instanceId: string,
+	gameVersion: string,
+): Promise<VersionCheck> {
+	return await invoke('plugin:plus|plus_version_check', { instanceId, gameVersion })
+}
+
+export type ModSearchFinding =
+	| { kind: 'mod'; path: string; name: string | null; needs: string[] }
+	| { kind: 'not_mods'; name: null; needs: string[] }
+	| { kind: 'not_found'; name: null; needs: string[] }
+
+export interface ModSearchStatus {
+	/** 0 is the launch with every mod off. */
+	step: number
+	turned_on: number
+	total: number
+	suspects: number
+	steps_left: number
+	/** Set once the search has ended and every mod is back as it was. */
+	finding: ModSearchFinding | null
+}
+
+export async function plus_mod_search_current(instanceId: string): Promise<ModSearchStatus | null> {
+	return await invoke('plugin:plus|plus_mod_search_current', { instanceId })
+}
+
+/** Starts looking for the mod that makes an instance crash, with every mod off. */
+export async function plus_mod_search_start(instanceId: string): Promise<ModSearchStatus> {
+	return await invoke('plugin:plus|plus_mod_search_start', { instanceId })
+}
+
+export async function plus_mod_search_answer(
+	instanceId: string,
+	crashed: boolean,
+): Promise<ModSearchStatus> {
+	return await invoke('plugin:plus|plus_mod_search_answer', { instanceId, crashed })
+}
+
+/** Ends a search early, turning every mod that was on back on. */
+export async function plus_mod_search_stop(instanceId: string): Promise<void> {
+	await invoke('plugin:plus|plus_mod_search_stop', { instanceId })
+}
+
 export interface ServerPackReport {
 	folder: string
 	mods: number
@@ -898,16 +1009,35 @@ export async function plus_technic_pack(slug: string): Promise<TechnicPackDetail
 	return await invoke('plugin:plus|plus_technic_pack', { slug })
 }
 
+export interface TechnicPackBuilds {
+	/** The one installed unless someone picks another. */
+	recommended: string
+	/** Last listed first, which is usually the newest. */
+	builds: string[]
+}
+
+/** The builds a pack's Solder server lists, or null for a pack that is one download. */
+export async function plus_technic_builds(slug: string): Promise<TechnicPackBuilds | null> {
+	return await invoke('plugin:plus|plus_technic_builds', { slug })
+}
+
 /**
  * Downloads and converts a pack. Packs that download over plain HTTP need `allowInsecure`.
  * With an instance, it's prepared as an update of the pack that instance already has.
+ * `build` picks one of a Solder pack's builds instead of the recommended one.
  */
 export async function plus_technic_prepare(
 	slug: string,
 	allowInsecure: boolean,
 	instanceId: string | null = null,
+	build: string | null = null,
 ): Promise<TechnicPreparedPack> {
-	return await invoke('plugin:plus|plus_technic_prepare', { slug, allowInsecure, instanceId })
+	return await invoke('plugin:plus|plus_technic_prepare', {
+		slug,
+		allowInsecure,
+		instanceId,
+		build,
+	})
 }
 
 export async function plus_technic_install(
@@ -1120,6 +1250,68 @@ export async function plus_world_backup_delete(
 	fileName: string,
 ): Promise<void> {
 	await invoke('plugin:plus|plus_world_backup_delete', { instanceId, world, fileName })
+}
+
+export async function plus_world_backups_folder(): Promise<string> {
+	return await invoke('plugin:plus|plus_world_backups_folder')
+}
+
+/** Moves every world backup to `folder`, or back to Pawrinth's data folder for `null`. */
+export async function plus_world_backups_move(folder: string | null): Promise<string> {
+	return await invoke('plugin:plus|plus_world_backups_move', { folder })
+}
+
+export type PerformanceJob =
+	| 'rendering'
+	| 'game_logic'
+	| 'memory'
+	| 'loading'
+	| 'entities'
+	| 'drawing'
+
+export type PerformanceOutcome =
+	| { status: 'added'; name: string }
+	| { status: 'already_has'; name: string }
+	| { status: 'no_version' }
+	| { status: 'failed'; detail: string | null }
+
+export interface PerformanceResult {
+	job: PerformanceJob
+	outcome: PerformanceOutcome
+}
+
+/** Adds well-known performance mods for each job the instance doesn't have covered yet. */
+export async function plus_performance_mods_add(instanceId: string): Promise<PerformanceResult[]> {
+	return await invoke('plugin:plus|plus_performance_mods_add', { instanceId })
+}
+
+export interface InstanceSize {
+	id: string
+	name: string
+	bytes: number
+}
+
+export interface StorageReport {
+	instances: InstanceSize[]
+	game_files: number
+	java: number
+	downloads: number
+	world_backups: number
+	orphaned_backups: number
+	old_logs: number
+	backups_folder: string
+	backups_folder_chosen: boolean
+}
+
+export type StorageCleanup = 'orphaned_backups' | 'old_logs'
+
+export async function plus_storage_report(): Promise<StorageReport> {
+	return await invoke('plugin:plus|plus_storage_report')
+}
+
+/** Returns how many bytes were freed. */
+export async function plus_storage_clean(cleanup: StorageCleanup): Promise<number> {
+	return await invoke('plugin:plus|plus_storage_clean', { cleanup })
 }
 
 export async function plus_theme_file_read(path: string): Promise<string> {

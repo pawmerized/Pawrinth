@@ -9,7 +9,7 @@
 
 use super::curseforge_pack::{
     OverrideEntry, Previous, display_name, file_sha1, overrides_to_keep,
-    pack_dependencies, sha1_hex,
+    pack_dependencies, remove_old_packs, sha1_hex, valid_token, write_pack,
 };
 use crate::ErrorKind;
 use crate::api::pack::install_from::{CreatePackLocation, PackFormat};
@@ -27,7 +27,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,13 +37,10 @@ use std::time::{Duration, Instant};
 const API_BASE: &str = "https://api.technicpack.net";
 /// The API asks which launcher build is calling. Pawrinth names itself.
 const LAUNCHER_BUILD: &str = "pawrinth";
-const INDEX_NAME: &str = "modrinth.index.json";
 const RECORD_NAME: &str = "pawrinth-technic.json";
-const ICON_NAME: &str = "icon.png";
 const PACKS_FOLDER: &str = "technic-packs";
 /// Where what's known about each installed pack is kept, beside the instances.
 const INSTALLED_FOLDER: &str = "technic-packs";
-const PACK_OVERRIDES: &str = "overrides";
 /// A converted pack holds the whole modpack, so it's removed once it's installed, and
 /// one that never got installed is removed after this long.
 const KEEP_CONVERTED_PACKS: Duration = Duration::from_secs(24 * 60 * 60);
@@ -812,25 +809,82 @@ fn check_transport(
     }
 }
 
-/// The build a Solder server wants installed: its recommended one, or its newest.
-/// Returns the pack's address on that server too.
-async fn solder_build(
+/// The pack's address on its Solder server, and the builds the server lists.
+async fn solder_listing(
     pack: &ApiPack,
     name: &str,
     solder: &str,
     allow_insecure: bool,
     state: &State,
-) -> crate::Result<(String, String)> {
+) -> crate::Result<(String, SolderPack)> {
     check_transport(solder, allow_insecure, name)?;
     let base = format!("{}/", solder.trim().trim_end_matches('/'));
     let slug = urlencoding::encode(&pack.name).into_owned();
     let address = format!("{base}modpack/{slug}");
     let listing: SolderPack =
         get_json(&address, "the pack's server", state).await?;
-    let Some(build) = non_empty(listing.recommended.as_deref())
+    Ok((address, listing))
+}
+
+/// The build a Solder server wants installed: its recommended one, or its newest.
+fn default_build(listing: &SolderPack) -> Option<String> {
+    non_empty(listing.recommended.as_deref())
         .or_else(|| non_empty(listing.latest.as_deref()))
         .or_else(|| listing.builds.last().cloned())
-    else {
+}
+
+/// The build an update moves to: the one the server wants installed, or the installed
+/// build when the server calls it the newest or lists it after the one it wants, as when
+/// someone picked a test build, so no update is offered.
+fn update_build(listing: &SolderPack, installed: &str) -> Option<String> {
+    let wanted = default_build(listing)?;
+    let builds = newest_first(listing);
+    let position =
+        |build: &str| builds.iter().position(|listed| listed == build);
+    let current = listing.latest.as_deref() == Some(installed)
+        || matches!(
+            (position(installed), position(&wanted)),
+            (Some(at), Some(target)) if at <= target
+        );
+    Some(if current {
+        installed.to_string()
+    } else {
+        wanted
+    })
+}
+
+/// The builds newest first: as listed when the server puts its newest first, reversed
+/// when it doesn't.
+fn newest_first(listing: &SolderPack) -> Vec<String> {
+    let mut builds = listing.builds.clone();
+    if builds.first() != listing.latest.as_ref() {
+        builds.reverse();
+    }
+    builds
+}
+
+/// `wanted`, if the server lists it, or the build the server wants installed.
+/// Returns the pack's address on that server too.
+async fn solder_build(
+    pack: &ApiPack,
+    name: &str,
+    solder: &str,
+    allow_insecure: bool,
+    wanted: Option<&str>,
+    state: &State,
+) -> crate::Result<(String, String)> {
+    let (address, listing) =
+        solder_listing(pack, name, solder, allow_insecure, state).await?;
+    let build = match wanted {
+        Some(wanted) if listing.builds.iter().any(|build| build == wanted) => {
+            Some(wanted.to_string())
+        }
+        Some(wanted) => bail!(ErrorKind::InputError(format!(
+            "{name} has no build {wanted}"
+        ))),
+        None => default_build(&listing),
+    };
+    let Some(build) = build else {
         bail!(ErrorKind::InputError(format!(
             "{name} has no build to download"
         )));
@@ -838,15 +892,51 @@ async fn solder_build(
     Ok((address, build))
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct PackBuilds {
+    /// The one installed unless someone picks another.
+    pub recommended: String,
+    /// Newest first, as far as the server's list shows.
+    pub builds: Vec<String>,
+}
+
+/// The builds a pack's Solder server lists, or `None` for a pack that is one
+/// download. A pack on a plain HTTP server isn't asked, since nobody agreed to it yet.
+pub async fn builds(slug: String) -> crate::Result<Option<PackBuilds>> {
+    let state = State::get().await?;
+    let pack = match remembered(&slug) {
+        Some(pack) => pack,
+        None => fresh_details(&slug, &state).await?,
+    };
+    let Some(solder) = non_empty(pack.solder.as_deref()) else {
+        return Ok(None);
+    };
+    if is_insecure(&pack) {
+        return Ok(None);
+    }
+    let name = non_empty(Some(&pack.display_name))
+        .unwrap_or_else(|| pack.name.clone());
+    let (_, listing) =
+        solder_listing(&pack, &name, &solder, false, &state).await?;
+    let Some(recommended) = default_build(&listing) else {
+        return Ok(None);
+    };
+    Ok(Some(PackBuilds {
+        recommended,
+        builds: newest_first(&listing),
+    }))
+}
+
 async fn solder_plan(
     pack: &ApiPack,
     name: &str,
     solder: &str,
     allow_insecure: bool,
+    wanted: Option<&str>,
     state: &State,
 ) -> crate::Result<Plan> {
     let (address, build) =
-        solder_build(pack, name, solder, allow_insecure, state).await?;
+        solder_build(pack, name, solder, allow_insecure, wanted, state).await?;
     let build_address = format!("{address}/{}", urlencoding::encode(&build));
     let contents: SolderBuild =
         get_json(&build_address, "the pack's server", state).await?;
@@ -903,7 +993,7 @@ fn zip_plan(
 fn md5_of(path: &Path) -> std::io::Result<String> {
     let mut reader = std::io::BufReader::new(std::fs::File::open(path)?);
     let mut context = md5::Context::new();
-    let mut buffer = [0_u8; 64 * 1024];
+    let mut buffer = vec![0_u8; 64 * 1024];
     loop {
         let read = reader.read(&mut buffer)?;
         if read == 0 {
@@ -1021,7 +1111,7 @@ async fn download_sources(
             _ => 1.0,
         })
         .collect();
-    let total_weight: f64 = weights.iter().sum::<f64>().max(1.0);
+    let total_weight = weights.iter().sum::<f64>().max(1.0);
     let bar = init_loading(
         LoadingBarType::PackImport {
             pack_name: name.to_string(),
@@ -1328,12 +1418,6 @@ fn packs_dir(state: &State) -> PathBuf {
     state.directories.caches_dir().join(PACKS_FOLDER)
 }
 
-fn valid_token(token: &str) -> bool {
-    !token.is_empty()
-        && token.len() <= 96
-        && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-}
-
 fn token_for(slug: &str, version: &str) -> String {
     let clean = |text: &str, max: usize| -> String {
         text.chars()
@@ -1342,24 +1426,6 @@ fn token_for(slug: &str, version: &str) -> String {
             .collect()
     };
     format!("technic-{}-{}", clean(slug, 48), clean(version, 32))
-}
-
-async fn remove_old_packs(state: &State) {
-    let Ok(mut entries) = tokio::fs::read_dir(packs_dir(state)).await else {
-        return;
-    };
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let old = entry
-            .metadata()
-            .await
-            .and_then(|metadata| metadata.modified())
-            .ok()
-            .and_then(|modified| modified.elapsed().ok())
-            .is_some_and(|age| age > KEEP_CONVERTED_PACKS);
-        if old {
-            let _ = tokio::fs::remove_dir_all(entry.path()).await;
-        }
-    }
 }
 
 async fn pack_icon(url: Option<&str>, state: &State) -> Option<bytes::Bytes> {
@@ -1374,52 +1440,6 @@ async fn pack_icon(url: Option<&str>, state: &State) -> Option<bytes::Bytes> {
     )
     .await
     .ok()
-}
-
-fn write_pack(
-    paths: &[PathBuf],
-    entries: &[Entry],
-    index: &PackFormat,
-    record: &PackRecord,
-    icon: Option<&[u8]>,
-    destination_dir: &Path,
-) -> crate::Result<PathBuf> {
-    std::fs::create_dir_all(destination_dir)?;
-    let mut archives = paths
-        .iter()
-        .map(|path| {
-            Ok(zip::ZipArchive::new(std::io::BufReader::new(
-                std::fs::File::open(path)?,
-            ))?)
-        })
-        .collect::<crate::Result<Vec<_>>>()?;
-    let temporary = tempfile::NamedTempFile::new_in(destination_dir)?;
-    let mut writer = zip::ZipWriter::new(std::io::BufWriter::new(
-        temporary.as_file().try_clone()?,
-    ));
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-    writer.start_file(INDEX_NAME, options)?;
-    writer.write_all(&serde_json::to_vec_pretty(index)?)?;
-    writer.start_file(RECORD_NAME, options)?;
-    writer.write_all(&serde_json::to_vec_pretty(record)?)?;
-    if let Some(icon) = icon {
-        writer.start_file(ICON_NAME, options)?;
-        writer.write_all(icon)?;
-    }
-    for entry in entries {
-        writer.raw_copy_file_rename(
-            archives[entry.source].by_index_raw(entry.index)?,
-            format!("{PACK_OVERRIDES}/{}", entry.relative),
-        )?;
-    }
-    writer.finish()?.flush()?;
-    let destination = destination_dir.join(&record.file_name);
-    crate::util::io::persist_replacing(
-        temporary.into_temp_path(),
-        &destination,
-    )?;
-    Ok(destination)
 }
 
 fn installed_path(instance_id: &str, state: &State) -> PathBuf {
@@ -1469,13 +1489,16 @@ async fn previous_install(
 /// Downloads a Technic pack and gets it ready to install. Packs that download over
 /// plain HTTP need `allow_insecure`. With an instance, it's prepared as an update of
 /// the pack that instance already has.
+/// `build` picks one of a Solder pack's builds instead of the one its server wants
+/// installed. A pack that is one download has only one.
 pub async fn prepare(
     slug: String,
     allow_insecure: bool,
     instance_id: Option<String>,
+    build: Option<String>,
 ) -> crate::Result<PreparedPack> {
     let state = State::get().await?;
-    remove_old_packs(&state).await;
+    remove_old_packs(&packs_dir(&state), KEEP_CONVERTED_PACKS).await;
     let pack = fresh_details(&slug, &state).await?;
     let name = non_empty(Some(&pack.display_name))
         .unwrap_or_else(|| pack.name.clone());
@@ -1490,7 +1513,15 @@ pub async fn prepare(
         non_empty(pack.url.as_deref()),
     ) {
         (Some(solder), _) => {
-            solder_plan(&pack, &name, &solder, allow_insecure, &state).await?
+            solder_plan(
+                &pack,
+                &name,
+                &solder,
+                allow_insecure,
+                build.as_deref(),
+                &state,
+            )
+            .await?
         }
         (None, Some(url)) => zip_plan(&pack, &name, &url, allow_insecure)?,
         (None, None) => bail!(ErrorKind::InputError(format!(
@@ -1630,11 +1661,15 @@ pub async fn prepare(
     tokio::task::spawn_blocking(move || {
         write_pack(
             &paths,
-            &written_entries,
+            written_entries.iter().map(|entry| {
+                (entry.source, entry.index, entry.relative.as_str())
+            }),
             &index,
+            RECORD_NAME,
             &written_record,
             icon.as_deref(),
             &destination_dir,
+            &written_record.file_name,
         )
     })
     .await??;
@@ -1829,7 +1864,7 @@ pub(super) async fn latest_version(instance_id: String) -> Option<String> {
         None => fresh_details(&installed.slug, &state).await.ok()?,
     };
     match non_empty(pack.solder.as_deref()) {
-        Some(solder) => solder_build(
+        Some(solder) => solder_listing(
             &pack,
             &installed.name,
             &solder,
@@ -1838,7 +1873,7 @@ pub(super) async fn latest_version(instance_id: String) -> Option<String> {
         )
         .await
         .ok()
-        .map(|(_, build)| build),
+        .and_then(|(_, listing)| update_build(&listing, &installed.version)),
         None => non_empty(pack.version.as_deref()),
     }
 }
@@ -1899,6 +1934,7 @@ pub(crate) async fn finish_install(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
 
     fn sha1_of(text: &str) -> String {
         sha1_hex(text.as_bytes()).unwrap()
@@ -2221,6 +2257,48 @@ mod tests {
         assert!(!valid_token("../x"));
     }
 
+    fn tekkit() -> SolderPack {
+        SolderPack {
+            recommended: Some("3.1.2".to_string()),
+            latest: Some("3.1.3".to_string()),
+            builds: ["3.1.3", "3.1.2", "3.1.1"].map(String::from).to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_build_newer_than_the_recommended_one_gets_no_update() {
+        let listing = tekkit();
+        assert_eq!(update_build(&listing, "3.1.3").as_deref(), Some("3.1.3"));
+        assert_eq!(update_build(&listing, "3.1.1").as_deref(), Some("3.1.2"));
+        assert_eq!(update_build(&listing, "gone").as_deref(), Some("3.1.2"));
+        let blightfall = SolderPack {
+            recommended: Some("3.1.1-CE".to_string()),
+            latest: Some("3.1.1-CE".to_string()),
+            builds: ["3.1.0-CE", "3.1.1-CE", "3.1.2-CE-RC1", "3.2.0-CE-beta5"]
+                .map(String::from)
+                .to_vec(),
+        };
+        assert_eq!(
+            update_build(&blightfall, "3.2.0-CE-beta5").as_deref(),
+            Some("3.2.0-CE-beta5")
+        );
+        assert_eq!(
+            update_build(&blightfall, "3.1.0-CE").as_deref(),
+            Some("3.1.1-CE")
+        );
+    }
+
+    #[test]
+    fn builds_are_listed_newest_first_whichever_way_the_server_lists_them() {
+        assert_eq!(newest_first(&tekkit()), ["3.1.3", "3.1.2", "3.1.1"]);
+        let oldest_first = SolderPack {
+            recommended: Some("1.0.11".to_string()),
+            latest: Some("1.0.11".to_string()),
+            builds: ["1.0.0", "1.0.1", "1.0.11"].map(String::from).to_vec(),
+        };
+        assert_eq!(newest_first(&oldest_first), ["1.0.11", "1.0.1", "1.0.0"]);
+    }
+
     #[test]
     fn solder_builds_can_recommend_memory() {
         let build: SolderBuild = serde_json::from_str(
@@ -2415,11 +2493,15 @@ mod tests {
         let out = dir.path().join("out");
         let written = write_pack(
             &paths,
-            &collected.entries,
+            collected.entries.iter().map(|entry| {
+                (entry.source, entry.index, entry.relative.as_str())
+            }),
             &index,
+            RECORD_NAME,
             &record,
             Some(b"png"),
             &out,
+            &record.file_name,
         )
         .unwrap();
         let mut archive =

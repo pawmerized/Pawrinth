@@ -199,7 +199,7 @@ const queryClient = useQueryClient()
 const route = useRoute()
 const { formatMessage } = useVIntl()
 const { getOpenFolderOption } = useInstanceMenu()
-const { getServerPackOption } = useServerPack()
+const { getServerPackOption, getServerConsoleOption } = useServerPack()
 const { openSettings: openInstanceSettings } = injectInstanceActions()
 
 const messages = defineMessages({
@@ -629,9 +629,10 @@ const launchInstance = async (address?: string) => {
 	loading.value = true
 	try {
 		await instanceLaunch.run(currentInstance.id, async () => {
-			if (address) await startJoinServer(currentInstance.id, address)
-			else await run(currentInstance.id)
-			queryClient.setQueryData(instanceKeys.processes(currentInstance.id), [true])
+			const started = address
+				? await startJoinServer(currentInstance.id, address)
+				: await run(currentInstance.id)
+			if (started) queryClient.setQueryData(instanceKeys.processes(currentInstance.id), [true])
 		})
 	} catch (err) {
 		handleSevereError(err, { instanceId: currentInstance.id })
@@ -929,6 +930,7 @@ const handleRightClick = (event: MouseEvent) => {
 		},
 		getOpenFolderOption(currentInstance.id, () => showInstanceInFolder(currentInstance.id)),
 		getServerPackOption(currentInstance),
+		getServerConsoleOption(currentInstance),
 	])
 }
 

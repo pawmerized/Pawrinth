@@ -4,6 +4,7 @@ import {
 	Admonition,
 	Button,
 	ButtonLink,
+	Combobox,
 	commonMessages,
 	defineMessages,
 	IconButton,
@@ -15,7 +16,12 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { errorText } from '@/features/plus-curseforge/project-adapter'
-import { plus_technic_pack, type TechnicPackDetails } from '@/helpers/plus'
+import {
+	plus_technic_builds,
+	plus_technic_pack,
+	type TechnicPackBuilds,
+	type TechnicPackDetails,
+} from '@/helpers/plus'
 import { useBreadcrumb } from '@/shared/breadcrumbs'
 
 import TechnicInstall from './technic-install.vue'
@@ -63,6 +69,11 @@ const messages = defineMessages({
 	official: { id: 'plus.technic.pack.official', defaultMessage: 'Official Technic pack' },
 	tags: { id: 'plus.technic.pack.tags', defaultMessage: 'Tags' },
 	updates: { id: 'plus.technic.pack.updates', defaultMessage: 'Updates from the creator' },
+	build: { id: 'plus.technic.pack.build', defaultMessage: 'Build' },
+	recommendedBuild: {
+		id: 'plus.technic.pack.recommended-build',
+		defaultMessage: '{build} (recommended)',
+	},
 	likes: {
 		id: 'plus.technic.pack.likes',
 		defaultMessage: '{count, plural, one {like} other {likes}}',
@@ -74,6 +85,8 @@ const pack = ref<TechnicPackDetails | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 const installer = ref<InstanceType<typeof TechnicInstall> | null>(null)
+const builds = ref<TechnicPackBuilds | null>(null)
+const build = ref<string | null>(null)
 const numbers = new Intl.NumberFormat()
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -83,7 +96,17 @@ async function load(): Promise<void> {
 	error.value = null
 	try {
 		const details = await plus_technic_pack(current)
-		if (current === slug.value) pack.value = details
+		if (current !== slug.value) return
+		pack.value = details
+		builds.value = null
+		build.value = null
+		if (details.downloadable && !details.insecure) {
+			const listed = await plus_technic_builds(current).catch(() => null)
+			if (current === slug.value && listed && listed.builds.length > 1) {
+				builds.value = listed
+				build.value = listed.recommended
+			}
+		}
 	} catch (problem) {
 		if (current === slug.value) {
 			pack.value = null
@@ -97,6 +120,15 @@ async function load(): Promise<void> {
 watch(slug, load, { immediate: true })
 
 const busy = computed(() => technicPreparing.value === pack.value?.slug)
+const buildOptions = computed(() =>
+	(builds.value?.builds ?? []).map((value) => ({
+		value,
+		label:
+			value === builds.value?.recommended
+				? formatMessage(messages.recommendedBuild, { build: value })
+				: value,
+	})),
+)
 
 const view = computed(() => {
 	const current = pack.value
@@ -208,13 +240,28 @@ useBreadcrumb({
 					>
 						<ExternalIcon aria-hidden="true" />
 					</ButtonLink>
+					<Combobox
+						v-if="builds"
+						v-model="build"
+						v-tooltip="formatMessage(messages.build)"
+						class="w-48"
+						:options="buildOptions"
+						:disabled="technicPreparing !== null"
+					/>
 					<Button
 						v-if="pack.downloadable"
 						type="colored"
 						color="brand"
 						size="xl"
 						:disabled="technicPreparing !== null"
-						@click="installer?.install(pack.slug, pack.name)"
+						@click="
+							installer?.install(
+								pack.slug,
+								pack.name,
+								null,
+								build === builds?.recommended ? null : build,
+							)
+						"
 					>
 						<SpinnerIcon v-if="busy" class="animate-spin" aria-hidden="true" />
 						<DownloadIcon v-else aria-hidden="true" />

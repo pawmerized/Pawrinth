@@ -28,7 +28,7 @@
 	<a href="https://github.com/pawmerized/Pawrinth/issues/new/choose">Report a problem</a>
 </p>
 
-Pawrinth is a free Minecraft launcher that puts Modrinth, CurseForge and Technic in one place. Browse, install, update and play from a single app, undo an update that broke something, and make it look the way you like. It has no ads and no tracking, and it keeps itself up to date.
+Pawrinth is a free Minecraft launcher that puts Modrinth, CurseForge and Technic in one place. Browse, install, update and play from a single app, undo an update that broke something, find the mod that crashes your game, and make it look the way you like. It has no ads and no tracking, and it keeps itself up to date.
 
 <p align="center">
 	<img src=".github/assets/screenshots/home.png" alt="Pawrinth's home screen with the Winter theme: instances in front of a snowy village at night" width="100%">
@@ -37,10 +37,14 @@ Pawrinth is a free Minecraft launcher that puts Modrinth, CurseForge and Technic
 ## What's new in 0.3.0
 
 - **Two winter themes.** Winter puts your instances in front of a snowy village under northern lights. Snow Day is the same place in daylight.
+- **Find the broken mod.** Pawrinth turns half of your mods off at a time and asks whether the game crashed, until the one causing it is left. About 10 launches find it among 200 mods.
+- **Missing mods caught before Play,** with one click to install them or turn them back on.
 - **CurseForge works right away,** without an API key of your own.
 - **More mods download directly.** When an author keeps a file off other apps, Pawrinth looks for the identical file on Modrinth and in the author's GitHub releases, and installs it from there.
 - **Import a `.zip`** from CurseForge, Prism Launcher or MultiMC.
 - **Pop-out windows.** Middle-click a mod or pack to open its page in a window of its own.
+- **Run a server pack from Pawrinth,** with a console for commands.
+- **Also new:** performance mods in one click, a check of which mods are ready for a newer Minecraft version, a Storage page, Ctrl+K quick search, a build picker for Technic packs, and a folder of your choice for world backups.
 - **Modrinth's redesigned pages,** with a **Classic pages** switch if you liked the old ones better.
 
 Everything else that changed is in the [release notes](https://github.com/pawmerized/Pawrinth/releases).
@@ -49,7 +53,7 @@ Everything else that changed is in the [release notes](https://github.com/pawmer
 
 ### Every site in one launcher
 
-- **Modrinth and CurseForge side by side,** with the same filters, project pages, versions and creator pages. Technic modpacks have their own tab.
+- **Modrinth and CurseForge side by side,** with the same filters, project pages, versions and creator pages. Technic modpacks have their own tab, where you can also pick a pack's build.
 - **One-click installs.** Inside an instance, Install picks the newest version that fits its Minecraft version and loader, and brings its required dependencies along.
 - **Modpacks** from all three sites install with progress, pausing and retrying, and show a badge when an update is out. Updating keeps your worlds, your own config changes and the mods you turned off.
 - **Installed means installed.** A mod you got from Modrinth shows as installed on CurseForge and the other way round, so nothing is added twice.
@@ -91,19 +95,32 @@ Only a file that matches CurseForge's checksum is ever installed. Modpacks, the 
 
 - **Update history.** Every update is recorded, and you can put an instance back to how it was before any of them, file for file.
 - **Snapshots and compare.** Save an instance's content before a big change, or compare two instances side by side.
-- **World backups** every hour, day or week, keeping as many as you choose. Restoring one backs up the current world first.
+- **World backups** every hour, day or week, keeping as many as you choose, in a folder you pick if you like. Restoring one backs up the current world first.
 - **Crash help** points out common causes in the logs, says what's certain and what's only likely, and links to the setting that fixes it.
+
+### Fewer crashes
+
+- **Find the broken mod.** Pawrinth turns half of your mods off at a time, together with the mods they need, and you say whether the game crashed. When one mod is left, it offers to turn that one off and puts the others back.
+- **Missing mods caught before Play.** Pawrinth checks that every mod your mods need is there and turned on, and offers to install it from Modrinth or turn it back on.
+- **Ready for a new version?** shows which of your mods already have a release for a newer Minecraft version, so you know when an instance can move up.
+
+<p align="center">
+	<img src=".github/assets/screenshots/broken-mod.png" alt="Find the broken mod halfway through a search: 8 of 16 mods are on, with Play, It crashed and It worked buttons" width="49%">
+	<img src=".github/assets/screenshots/missing-mods.png" alt="The missing mods window before Play, offering to install Fabric API from Modrinth" width="49%">
+</p>
 
 ### Less setup for every new instance
 
 - **Mod library.** Save the mods you always use, and new instances get them on their own, each in a version that fits.
+- **Performance mods in one click:** Sodium, Lithium, FerriteCore, ModernFix, Entity Culling and ImmediatelyFast, or their older Forge counterparts, each in a version that fits. Jobs a mod you have already does are skipped.
 - **Copy to another instance:** mods, resource packs, shaders and worlds, with the right version picked for the other instance.
-- **Server packs.** Turn an instance into a server folder with the loader, start scripts and every mod except the client-only ones.
+- **Server packs.** Turn an instance into a server folder with the loader, start scripts and every mod except the client-only ones, then run it from Pawrinth's server console.
 - **Export** as a Modrinth `.mrpack` or a CurseForge `.zip`, so friends on either app can play the same pack.
 - **Import** from the Modrinth App, the FTB App, CurseForge, Prism Launcher, MultiMC, ATLauncher and GDLauncher, or from a `.zip`.
 
 <p align="center">
-	<img src=".github/assets/screenshots/mod-library.png" alt="The mod library in Pawrinth's settings, with mods from Modrinth and CurseForge" width="100%">
+	<img src=".github/assets/screenshots/mod-library.png" alt="The mod library in Pawrinth's settings, with mods from Modrinth and CurseForge" width="49%">
+	<img src=".github/assets/screenshots/performance-mods.png" alt="Add performance mods: FerriteCore, ModernFix and ImmediatelyFast added, the jobs Sodium, Lithium and Entity Culling already do left alone" width="49%">
 </p>
 
 ### Horizon
@@ -119,6 +136,8 @@ A Horizon instance's Discover page shows the resource packs and shaders from Hor
 
 ### And more
 
+- **Quick search:** Ctrl+K jumps to any instance, recently played world or server, page or setting.
+- **A Storage page** that shows what takes space, and clears old logs and backups of instances you deleted.
 - **Skins:** a live gallery with search, 3D previews and favorites, and any player's current skin by username.
 - **Discord status** that shows what you're playing.
 - **Memory that fits your PC:** a pack's recommended RAM, trimmed so Windows keeps enough.

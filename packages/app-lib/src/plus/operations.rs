@@ -462,8 +462,6 @@ async fn rollback_enabled(state: &State) -> crate::Result<bool> {
     Ok(PlusSettings::read(&state.pool).await?.rollback.enabled)
 }
 
-/// Records the instance before an update. Runs before any file is replaced; an
-/// error here stops the update with nothing changed.
 /// Room an update needs on disk. Switching one mod replaces one file, so the margin is
 /// enough; other updates can replace every file in the instance.
 fn space_needed(kind: OperationKind, whole_instance: u64) -> u64 {
@@ -474,6 +472,8 @@ fn space_needed(kind: OperationKind, whole_instance: u64) -> u64 {
     }
 }
 
+/// Records the instance before an update. Runs before any file is replaced; an
+/// error here stops the update with nothing changed.
 pub(crate) async fn begin_update(
     operation_id: &str,
     instance_id: &str,
@@ -483,6 +483,9 @@ pub(crate) async fn begin_update(
     if !rollback_enabled(state).await? {
         return Ok(false);
     }
+    // A retried install job keeps its id. Its earlier attempt was rolled back before
+    // the retry could start, so that entry has nothing left to undo.
+    remove_operation(operation_id, state).await?;
     let preflight = preflight_with_state(instance_id, state).await?;
     let needed = space_needed(kind, preflight.required_bytes);
     if preflight.available_bytes < needed {

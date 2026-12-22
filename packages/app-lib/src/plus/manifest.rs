@@ -385,11 +385,11 @@ pub(crate) mod tests {
         let edited = entry("1", "mods/a-2.jar", "other", Some("A"));
 
         assert_eq!(
-            classify_restore(&item, &[after.clone()], true),
+            classify_restore(&item, std::slice::from_ref(&after), true),
             RestoreStatus::Restorable
         );
         assert_eq!(
-            classify_restore(&item, &[before.clone()], true),
+            classify_restore(&item, std::slice::from_ref(&before), true),
             RestoreStatus::AlreadyRestored
         );
         assert_eq!(

@@ -251,7 +251,7 @@ pub(super) fn world_of(relative: &str) -> Option<&str> {
 
 pub(super) fn sha1_hex(mut reader: impl Read) -> std::io::Result<String> {
     let mut hasher = sha1_smol::Sha1::new();
-    let mut buffer = [0_u8; 64 * 1024];
+    let mut buffer = vec![0_u8; 64 * 1024];
     loop {
         let read = reader.read(&mut buffer)?;
         if read == 0 {
@@ -289,14 +289,15 @@ fn packs_dir(state: &State) -> PathBuf {
     state.directories.caches_dir().join(PACKS_FOLDER)
 }
 
-fn valid_token(token: &str) -> bool {
+pub(super) fn valid_token(token: &str) -> bool {
     !token.is_empty()
         && token.len() <= 96
         && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
-async fn remove_old_packs(state: &State) {
-    let Ok(mut entries) = tokio::fs::read_dir(packs_dir(state)).await else {
+/// Deletes the converted packs in `folder` that are older than `keep_for`.
+pub(super) async fn remove_old_packs(folder: &Path, keep_for: Duration) {
+    let Ok(mut entries) = tokio::fs::read_dir(folder).await else {
         return;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
@@ -306,7 +307,7 @@ async fn remove_old_packs(state: &State) {
             .and_then(|metadata| metadata.modified())
             .ok()
             .and_then(|modified| modified.elapsed().ok())
-            .is_some_and(|age| age > KEEP_CONVERTED_PACKS);
+            .is_some_and(|age| age > keep_for);
         if old {
             let _ = tokio::fs::remove_dir_all(entry.path()).await;
         }
@@ -754,21 +755,29 @@ async fn pack_icon(project: &Project, state: &State) -> Option<bytes::Bytes> {
     .ok()
 }
 
+/// Writes a Modrinth pack: its index, Pawrinth's record of where the pack came from,
+/// the icon, and each override copied unchanged from one of `sources`. An override is
+/// `(source, entry, path inside the overrides)`.
 #[allow(clippy::too_many_arguments)]
-fn write_pack(
-    source: &Path,
+pub(super) fn write_pack<'a>(
+    sources: &[PathBuf],
+    overrides: impl IntoIterator<Item = (usize, usize, &'a str)>,
+    index: &PackFormat,
+    record_name: &str,
+    record: &impl Serialize,
+    icon: Option<&[u8]>,
     destination_dir: &Path,
     file_name: &str,
-    index: &PackFormat,
-    record: &PackRecord,
-    icon: Option<&[u8]>,
-    overrides: &[OverrideEntry],
-    skipped: &HashSet<usize>,
 ) -> crate::Result<PathBuf> {
     std::fs::create_dir_all(destination_dir)?;
-    let mut archive = zip::ZipArchive::new(std::io::BufReader::new(
-        std::fs::File::open(source)?,
-    ))?;
+    let mut archives = sources
+        .iter()
+        .map(|path| {
+            Ok(zip::ZipArchive::new(std::io::BufReader::new(
+                std::fs::File::open(path)?,
+            ))?)
+        })
+        .collect::<crate::Result<Vec<_>>>()?;
     let temporary = tempfile::NamedTempFile::new_in(destination_dir)?;
     let mut writer = zip::ZipWriter::new(std::io::BufWriter::new(
         temporary.as_file().try_clone()?,
@@ -777,19 +786,16 @@ fn write_pack(
         .compression_method(zip::CompressionMethod::Deflated);
     writer.start_file(INDEX_NAME, options)?;
     writer.write_all(&serde_json::to_vec_pretty(index)?)?;
-    writer.start_file(RECORD_NAME, options)?;
+    writer.start_file(record_name, options)?;
     writer.write_all(&serde_json::to_vec_pretty(record)?)?;
     if let Some(icon) = icon {
         writer.start_file(ICON_NAME, options)?;
         writer.write_all(icon)?;
     }
-    for entry in overrides {
-        if skipped.contains(&entry.index) {
-            continue;
-        }
+    for (source, entry, relative) in overrides {
         writer.raw_copy_file_rename(
-            archive.by_index_raw(entry.index)?,
-            format!("{PACK_OVERRIDES}/{}", entry.relative),
+            archives[source].by_index_raw(entry)?,
+            format!("{PACK_OVERRIDES}/{relative}"),
         )?;
     }
     writer.finish()?.flush()?;
@@ -811,7 +817,7 @@ pub async fn prepare(
 ) -> crate::Result<PreparedPack> {
     api::require_access().await?;
     let state = State::get().await?;
-    remove_old_packs(&state).await;
+    remove_old_packs(&packs_dir(&state), KEEP_CONVERTED_PACKS).await;
     let project = api::fetch_project(project_id, &state).await?;
     let (_, modpack_class) = api::class_kinds(&state).await?;
     if project.class_id.is_none() || project.class_id != modpack_class {
@@ -887,7 +893,7 @@ pub async fn prepare(
 pub async fn prepare_file(path: PathBuf) -> crate::Result<PreparedPack> {
     api::require_access().await?;
     let state = State::get().await?;
-    remove_old_packs(&state).await;
+    remove_old_packs(&packs_dir(&state), KEEP_CONVERTED_PACKS).await;
     let file_name = path
         .file_name()
         .unwrap_or_default()
@@ -1010,14 +1016,17 @@ async fn convert(
     let written_overrides = read.overrides;
     tokio::task::spawn_blocking(move || {
         write_pack(
-            &path,
-            &destination_dir,
-            &pack_file_name,
+            &[path],
+            written_overrides
+                .iter()
+                .filter(|entry| !skipped.contains(&entry.index))
+                .map(|entry| (0, entry.index, entry.relative.as_str())),
             &index,
+            RECORD_NAME,
             &record,
             icon.as_deref(),
-            &written_overrides,
-            &skipped,
+            &destination_dir,
+            &pack_file_name,
         )
     })
     .await??;
@@ -1577,14 +1586,16 @@ mod tests {
             keep_disabled: Vec::new(),
         };
         let written = write_pack(
-            file.path(),
-            out.path(),
-            "Test.mrpack",
+            &[file.path().to_path_buf()],
+            read.overrides
+                .iter()
+                .map(|entry| (0, entry.index, entry.relative.as_str())),
             &index,
+            RECORD_NAME,
             &record,
             None,
-            &read.overrides,
-            &HashSet::new(),
+            out.path(),
+            "Test.mrpack",
         )
         .unwrap();
         let mut archive =
@@ -1670,14 +1681,17 @@ mod tests {
         };
         let skipped = HashSet::from([read.overrides[1].index]);
         let written = write_pack(
-            source.path(),
-            out.path(),
-            "Test.mrpack",
+            &[source.path().to_path_buf()],
+            read.overrides
+                .iter()
+                .filter(|entry| !skipped.contains(&entry.index))
+                .map(|entry| (0, entry.index, entry.relative.as_str())),
             &index,
+            RECORD_NAME,
             &record,
             Some(b"icon"),
-            &read.overrides,
-            &skipped,
+            out.path(),
+            "Test.mrpack",
         )
         .unwrap();
         let mut archive =

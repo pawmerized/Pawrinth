@@ -394,6 +394,26 @@ pub(crate) fn persist_replacing(
     }
 }
 
+/// Renames a file or folder, retrying for a few seconds while Windows refuses because
+/// something, such as an antivirus scanning files that were just written, has one open.
+pub(crate) fn rename_retrying(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut attempt = 1;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(error)
+                if error.kind() == ErrorKind::PermissionDenied
+                    && attempt < RENAME_ATTEMPTS =>
+            {
+                std::thread::sleep(Duration::from_millis(25 << attempt));
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+const RENAME_ATTEMPTS: u32 = 8;
+
 fn same_contents(left: &Path, right: &Path) -> std::io::Result<bool> {
     let left = std::fs::File::open(left)?;
     let right = std::fs::File::open(right)?;
@@ -717,6 +737,29 @@ mod tests {
             });
 
             assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        }
+
+        #[test]
+        fn a_folder_is_renamed_once_its_files_close() {
+            let dir = tempfile::tempdir().unwrap();
+            let folder = dir.path().join("world");
+            std::fs::create_dir(&folder).unwrap();
+            std::fs::write(folder.join("level.dat"), b"world").unwrap();
+            let open = open_blocking_replacement(&folder.join("level.dat"));
+            let renamed = dir.path().join("renamed");
+
+            std::thread::scope(|scope| {
+                scope.spawn(move || {
+                    std::thread::sleep(Duration::from_millis(120));
+                    drop(open);
+                });
+                rename_retrying(&folder, &renamed).unwrap();
+            });
+
+            assert_eq!(
+                std::fs::read(renamed.join("level.dat")).unwrap(),
+                b"world"
+            );
         }
 
         #[test]

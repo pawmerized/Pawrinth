@@ -1,6 +1,6 @@
 //! Scheduled backups of an instance's worlds, kept in Pawrinth's data folder beside the
-//! instances and apart from content rollback. Each world has its own folder of zips, so
-//! a backup always belongs to one instance and one world.
+//! instances, or in a folder someone chose, and apart from content rollback. Each world
+//! has its own folder of zips, so a backup always belongs to one instance and one world.
 //!
 //! - **Schedules** are checked every few minutes and when Pawrinth starts, so a backup
 //!   missed while Pawrinth was closed happens soon after it opens. A world is only
@@ -13,6 +13,7 @@
 use super::settings::{PlusSettings, WorldBackupSchedule};
 use crate::ErrorKind;
 use crate::State;
+use crate::util::io::rename_retrying;
 use anyhow::bail;
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use serde::Serialize;
@@ -20,9 +21,13 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant, SystemTime};
 
 const BACKUPS_FOLDER: &str = "world-backups";
+/// The backups' own folder inside a folder someone chose, so they never mix with what
+/// else is there.
+const CHOSEN_FOLDER_NAME: &str = "Pawrinth world backups";
 const SAVES_FOLDER: &str = "saves";
 const LOCK_FILE: &str = "session.lock";
 const TIME_FORMAT: &str = "%Y-%m-%d_%H-%M-%S";
@@ -34,6 +39,11 @@ const CHECK_EVERY: Duration = Duration::from_secs(5 * 60);
 const FIRST_CHECK_AFTER: Duration = Duration::from_secs(60);
 /// A world that couldn't be backed up waits this long, because each try reads all of it.
 const TRY_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
+
+/// Shared while backups are listed, written, restored or deleted, and held alone while
+/// they move to another folder.
+static FOLDER: LazyLock<tokio::sync::RwLock<()>> =
+    LazyLock::new(|| tokio::sync::RwLock::new(()));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -100,14 +110,32 @@ pub(super) fn instance_folder(instance_id: &str) -> String {
         .collect()
 }
 
-fn backups_root(state: &State) -> PathBuf {
-    state.directories.config_dir.join(BACKUPS_FOLDER)
+fn root_of(settings: &PlusSettings, state: &State) -> PathBuf {
+    match &settings.world_backups.folder {
+        Some(folder) => folder.join(CHOSEN_FOLDER_NAME),
+        None => state.directories.config_dir.join(BACKUPS_FOLDER),
+    }
 }
 
-fn world_backup_dir(state: &State, instance_id: &str, world: &str) -> PathBuf {
-    backups_root(state)
+/// Where the backups are now.
+pub async fn folder() -> crate::Result<PathBuf> {
+    let state = State::get().await?;
+    backups_root(&state).await
+}
+
+async fn backups_root(state: &State) -> crate::Result<PathBuf> {
+    Ok(root_of(&PlusSettings::read(&state.pool).await?, state))
+}
+
+async fn world_backup_dir(
+    state: &State,
+    instance_id: &str,
+    world: &str,
+) -> crate::Result<PathBuf> {
+    Ok(backups_root(state)
+        .await?
         .join(instance_folder(instance_id))
-        .join(world)
+        .join(world))
 }
 
 fn backup_file_name(created: DateTime<Local>, kind: BackupKind) -> String {
@@ -151,7 +179,7 @@ fn list_backups(dir: &Path) -> Vec<WorldBackup> {
             })
         })
         .collect();
-    backups.sort_by(|a, b| b.created.cmp(&a.created));
+    backups.sort_by_key(|backup| std::cmp::Reverse(backup.created));
     backups
 }
 
@@ -314,7 +342,10 @@ pub async fn list(instance_id: &str) -> crate::Result<InstanceBackups> {
     let state = State::get().await?;
     let instance_path =
         crate::api::instance::get_full_path(instance_id).await?;
-    let root = backups_root(&state).join(instance_folder(instance_id));
+    let _folder = FOLDER.read().await;
+    let root = backups_root(&state)
+        .await?
+        .join(instance_folder(instance_id));
     let present = instance_worlds(&instance_path);
     let schedule = schedule_of(instance_id, &state).await;
     let worlds = tokio::task::spawn_blocking(move || {
@@ -375,7 +406,8 @@ pub async fn back_up_now(
     if !is_world(&world_dir) {
         bail!(ErrorKind::InputError(format!("{world} isn't a world")));
     }
-    let dir = world_backup_dir(&state, instance_id, &world);
+    let _folder = FOLDER.read().await;
+    let dir = world_backup_dir(&state, instance_id, &world).await?;
     tokio::task::spawn_blocking(move || {
         write_backup(&world_dir, &world, &dir, BackupKind::Manual)
     })
@@ -395,7 +427,10 @@ pub async fn delete(
         ));
     }
     let state = State::get().await?;
-    let path = world_backup_dir(&state, instance_id, world).join(file_name);
+    let _folder = FOLDER.read().await;
+    let path = world_backup_dir(&state, instance_id, world)
+        .await?
+        .join(file_name);
     tokio::fs::remove_file(&path).await?;
     Ok(())
 }
@@ -489,14 +524,14 @@ fn restore_blocking(
     let replaced = if world_dir.exists() {
         drop(lock_world(world_dir)?);
         let replaced = unique_beside(world_dir, "replaced");
-        fs::rename(world_dir, &replaced)?;
+        rename_retrying(world_dir, &replaced)?;
         Some(replaced)
     } else {
         None
     };
-    if let Err(error) = fs::rename(&staging, world_dir) {
+    if let Err(error) = rename_retrying(&staging, world_dir) {
         if let Some(replaced) = &replaced {
-            let _ = fs::rename(replaced, world_dir);
+            let _ = rename_retrying(replaced, world_dir);
         }
         let _ = fs::remove_dir_all(&staging);
         return Err(error.into());
@@ -526,7 +561,8 @@ pub async fn restore(
     let instance_path =
         crate::api::instance::get_full_path(instance_id).await?;
     let world_dir = instance_path.join(SAVES_FOLDER).join(&world);
-    let backup_dir = world_backup_dir(&state, instance_id, &world);
+    let _folder = FOLDER.read().await;
+    let backup_dir = world_backup_dir(&state, instance_id, &world).await?;
     let backup = backup_dir.join(&file_name);
     if parse_backup_name(&file_name).is_none() || !backup.is_file() {
         bail!(ErrorKind::InputError(
@@ -544,11 +580,120 @@ pub async fn restore(
 pub async fn delete_all(instance_id: &str) -> crate::Result<()> {
     let state = State::get().await?;
     let folder = instance_folder(instance_id);
-    let dir = backups_root(&state).join(plain_name(&folder)?);
+    let _folder = FOLDER.read().await;
+    let dir = backups_root(&state).await?.join(plain_name(&folder)?);
     if dir.is_dir() {
         crate::util::io::remove_dir_all(&dir).await?;
     }
     Ok(())
+}
+
+/// Moves every backup into `folder`, or back into Pawrinth's data folder for `None`, and
+/// keeps new ones there. The old ones are only removed once all of them are in the new
+/// place, so a failed move leaves everything where it was.
+pub async fn move_to(folder: Option<PathBuf>) -> crate::Result<PathBuf> {
+    let state = State::get().await?;
+    let folder = match folder {
+        Some(folder) => {
+            let Ok(folder) = dunce::canonicalize(&folder) else {
+                bail!(ErrorKind::InputError(
+                    "that folder doesn't exist".to_string()
+                ));
+            };
+            let instances =
+                dunce::canonicalize(state.directories.instances_dir())
+                    .unwrap_or_else(|_| state.directories.instances_dir());
+            if !folder.is_dir() || folder.starts_with(&instances) {
+                bail!(ErrorKind::InputError(
+                    "choose a folder outside your instances".to_string()
+                ));
+            }
+            Some(folder)
+        }
+        None => None,
+    };
+    let _moving = FOLDER.write().await;
+    let mut settings = PlusSettings::read(&state.pool).await?;
+    let from = root_of(&settings, &state);
+    settings.world_backups.folder.clone_from(&folder);
+    let to = root_of(&settings, &state);
+    if from == to {
+        return Ok(to);
+    }
+    if to.starts_with(&from) {
+        bail!(ErrorKind::InputError(
+            "choose a folder outside the backups folder".to_string()
+        ));
+    }
+    let (source, target) = (from.clone(), to.clone());
+    let copied =
+        tokio::task::spawn_blocking(move || copy_backups(&source, &target))
+            .await??;
+    PlusSettings::merge_patch(
+        &serde_json::json!({ "world_backups": { "folder": folder } }),
+        &state.pool,
+    )
+    .await?;
+    if copied && let Err(error) = crate::util::io::remove_dir_all(&from).await {
+        tracing::warn!("Couldn't remove the old world backups folder: {error}");
+    }
+    Ok(to)
+}
+
+/// Puts every backup in `from` into `to`, keeping both when a name is taken. Returns
+/// whether `from` still has to be removed, which isn't so when it was simply renamed.
+fn copy_backups(from: &Path, to: &Path) -> crate::Result<bool> {
+    if !from.is_dir() {
+        return Ok(false);
+    }
+    if !to.exists() && fs::rename(from, to).is_ok() {
+        return Ok(false);
+    }
+    let mut written = Vec::new();
+    let result = (|| -> crate::Result<()> {
+        let mut pending = vec![from.to_path_buf()];
+        while let Some(folder) = pending.pop() {
+            for entry in fs::read_dir(&folder)? {
+                let entry = entry?;
+                if entry.file_type()?.is_dir() {
+                    pending.push(entry.path());
+                    continue;
+                }
+                let target = to.join(entry.path().strip_prefix(from)?);
+                let target = free_name(&target);
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::copy(entry.path(), &target)?;
+                written.push(target);
+            }
+        }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        for file in written {
+            let _ = fs::remove_file(file);
+        }
+        return Err(error);
+    }
+    Ok(true)
+}
+
+/// `name (2).zip` and so on when `path` is taken, the way backups made in the same second
+/// are named.
+fn free_name(path: &Path) -> PathBuf {
+    let mut candidate = path.to_path_buf();
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = path
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default();
+    let mut count = 1;
+    while candidate.exists() {
+        count += 1;
+        candidate = path.with_file_name(format!("{stem} ({count}){extension}"));
+    }
+    candidate
 }
 
 /// Backs up a world, unless its last automatic backup is recent or it hasn't changed since.
@@ -581,7 +726,9 @@ async fn run_due(
     state: &State,
     failed: &mut HashMap<PathBuf, Instant>,
 ) -> crate::Result<()> {
+    let _folder = FOLDER.read().await;
     let settings = PlusSettings::read(&state.pool).await?;
+    let backups = root_of(&settings, state);
     for (instance_id, schedule) in settings.world_backups.instances {
         if !schedule.enabled {
             continue;
@@ -591,7 +738,7 @@ async fn run_due(
         else {
             continue;
         };
-        let root = backups_root(state).join(instance_folder(&instance_id));
+        let root = backups.join(instance_folder(&instance_id));
         let interval =
             chrono::Duration::hours(i64::from(schedule.interval_hours));
         let keep = schedule.keep as usize;
@@ -704,6 +851,29 @@ mod tests {
                 3
             );
         }
+    }
+
+    #[test]
+    fn moving_backups_keeps_both_when_a_name_is_taken() {
+        let root = tempfile::tempdir().unwrap();
+        let world = make_world(root.path(), "Moved");
+        let from = root.path().join("old").join("local_a").join("Moved");
+        let to = root.path().join("new");
+        let made = write_backup(&world, "Moved", &from, BackupKind::Manual)
+            .unwrap()
+            .file_name;
+        let taken = to.join("local_a").join("Moved");
+        fs::create_dir_all(&taken).unwrap();
+        fs::write(taken.join(&made), b"already here").unwrap();
+
+        assert!(copy_backups(&root.path().join("old"), &to).unwrap());
+        let listed = list_backups(&taken);
+        assert_eq!(listed.len(), 2);
+        assert_eq!(fs::read(taken.join(&made)).unwrap(), b"already here");
+
+        let fresh = root.path().join("fresh");
+        assert!(!copy_backups(&root.path().join("old"), &fresh).unwrap());
+        assert_eq!(list_backups(&fresh.join("local_a").join("Moved")).len(), 1);
     }
 
     #[test]

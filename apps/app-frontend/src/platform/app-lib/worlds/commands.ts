@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 
+import { confirmRequiredMods } from '@/features/plus-mods/required-mods'
+
 import type {
 	DesyncServerMode,
 	DisplayStatus,
@@ -122,10 +124,17 @@ export function getServerStatus(
 	return invoke('plugin:worlds|get_server_status', { address, protocolVersion })
 }
 
-export function startJoinSingleplayerWorld(instanceId: string, world: string): Promise<unknown> {
+/** Resolves null when someone chose not to start the game because mods are missing. */
+export async function startJoinSingleplayerWorld(
+	instanceId: string,
+	world: string,
+): Promise<unknown> {
+	if (!(await confirmRequiredMods(instanceId))) return null
 	return invoke('plugin:worlds|start_join_singleplayer_world', { instanceId, world })
 }
 
-export function startJoinServer(instanceId: string, address: string): Promise<unknown> {
+/** Resolves null when someone chose not to start the game because mods are missing. */
+export async function startJoinServer(instanceId: string, address: string): Promise<unknown> {
+	if (!(await confirmRequiredMods(instanceId))) return null
 	return invoke('plugin:worlds|start_join_server', { instanceId, address })
 }

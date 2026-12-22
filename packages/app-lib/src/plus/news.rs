@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::time::Duration;
 
-#[cfg(debug_assertions)]
+/// Development builds can point at a local file server to test a populated feed.
 const FEED_URL_ENV: &str = "PAWRINTH_NEWS_FEED_URL";
 /// Pawrinth's own feed, a file in its GitHub repository. A build can name another
 /// with `PAWRINTH_NEWS_FEED_URL`.
@@ -75,17 +75,8 @@ struct RawArticle {
     category: NewsCategory,
 }
 
-/// Development builds can point at a local file server to test a populated feed.
-#[cfg(debug_assertions)]
-fn local_feed_url() -> Option<String> {
-    std::env::var(FEED_URL_ENV)
-        .ok()
-        .filter(|url| url.starts_with("http://127.0.0.1:"))
-}
-
 fn feed_url() -> Option<String> {
-    #[cfg(debug_assertions)]
-    if let Some(url) = local_feed_url() {
+    if let Some(url) = crate::util::fetch::dev_server(FEED_URL_ENV) {
         return Some(url);
     }
     Some(
@@ -97,11 +88,10 @@ fn feed_url() -> Option<String> {
 }
 
 fn http_client() -> &'static reqwest::Client {
-    #[cfg(debug_assertions)]
-    if local_feed_url().is_some() {
-        return &crate::util::fetch::INSECURE_REQWEST_CLIENT;
-    }
-    &crate::util::fetch::REQWEST_CLIENT
+    crate::util::fetch::client_for(
+        FEED_URL_ENV,
+        &crate::util::fetch::REQWEST_CLIENT,
+    )
 }
 
 fn is_https(url: &str) -> bool {

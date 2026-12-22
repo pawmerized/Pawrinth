@@ -104,15 +104,13 @@ enum LookupFailure {
 }
 
 /// Development builds can point at a local server to test failures.
-#[cfg(debug_assertions)]
+const LOCAL_API_BASE_ENV: &str = "PAWRINTH_MOJANG_API_BASE";
+
 fn local_api_base() -> Option<String> {
-    std::env::var("PAWRINTH_MOJANG_API_BASE")
-        .ok()
-        .filter(|url| url.starts_with("http://127.0.0.1:"))
+    crate::util::fetch::dev_server(LOCAL_API_BASE_ENV)
 }
 
 fn name_url(name: &str) -> String {
-    #[cfg(debug_assertions)]
     if let Some(base) = local_api_base() {
         return format!("{base}/lookup/{name}");
     }
@@ -120,7 +118,6 @@ fn name_url(name: &str) -> String {
 }
 
 fn profile_url(id: &str) -> String {
-    #[cfg(debug_assertions)]
     if let Some(base) = local_api_base() {
         return format!("{base}/profile/{id}");
     }
@@ -128,11 +125,10 @@ fn profile_url(id: &str) -> String {
 }
 
 fn http_client() -> &'static reqwest::Client {
-    #[cfg(debug_assertions)]
-    if local_api_base().is_some() {
-        return &crate::util::fetch::INSECURE_REQWEST_CLIENT;
-    }
-    &crate::util::fetch::REQWEST_CLIENT
+    crate::util::fetch::client_for(
+        LOCAL_API_BASE_ENV,
+        &crate::util::fetch::REQWEST_CLIENT,
+    )
 }
 
 fn parse_query(query: &str) -> Option<PlayerQuery> {
@@ -152,7 +148,6 @@ fn parse_query(query: &str) -> Option<PlayerQuery> {
 /// inside points, since it decides what this app downloads next.
 fn texture_url(url: &str) -> Option<String> {
     let mut parsed = url::Url::parse(url).ok()?;
-    #[cfg(debug_assertions)]
     if local_api_base().is_some() && parsed.host_str() == Some("127.0.0.1") {
         return Some(parsed.to_string());
     }

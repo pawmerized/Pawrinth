@@ -13,6 +13,8 @@ use std::time::Duration;
 use uuid::Uuid;
 
 const API_BASE: &str = "https://api.mineskin.org/v2";
+/// Development builds can point at a local server to test failures.
+const LOCAL_API_BASE_ENV: &str = "PAWRINTH_MINESKIN_API_BASE";
 const PAGE_SIZE: &str = "30";
 const MAX_QUERY_CHARS: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
@@ -120,28 +122,16 @@ enum FetchFailure {
     Unavailable,
 }
 
-/// Development builds can point at a local server to test failures.
-#[cfg(debug_assertions)]
-fn local_api_base() -> Option<String> {
-    std::env::var("PAWRINTH_MINESKIN_API_BASE")
-        .ok()
-        .filter(|url| url.starts_with("http://127.0.0.1:"))
-}
-
 fn api_base() -> String {
-    #[cfg(debug_assertions)]
-    if let Some(base) = local_api_base() {
-        return base;
-    }
-    API_BASE.to_string()
+    crate::util::fetch::dev_server(LOCAL_API_BASE_ENV)
+        .unwrap_or_else(|| API_BASE.to_string())
 }
 
 fn http_client() -> &'static reqwest::Client {
-    #[cfg(debug_assertions)]
-    if local_api_base().is_some() {
-        return &crate::util::fetch::INSECURE_REQWEST_CLIENT;
-    }
-    &crate::util::fetch::REQWEST_CLIENT
+    crate::util::fetch::client_for(
+        LOCAL_API_BASE_ENV,
+        &crate::util::fetch::REQWEST_CLIENT,
+    )
 }
 
 fn is_model_part(name: &str) -> bool {

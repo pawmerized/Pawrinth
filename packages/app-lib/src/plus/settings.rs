@@ -223,6 +223,9 @@ pub struct InstanceMemoryPlan {
 #[serde(default)]
 pub struct WorldBackupSettings {
     pub instances: BTreeMap<String, WorldBackupSchedule>,
+    /// A folder someone chose for backups instead of Pawrinth's data folder. Only
+    /// `world_backups::move_to` changes it, because the backups move with it.
+    pub folder: Option<std::path::PathBuf>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

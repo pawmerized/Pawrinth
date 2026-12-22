@@ -87,13 +87,14 @@ pub(super) async fn prepare_instance_update_backup(
             &state.pool,
         )
         .await?;
-        let bindings = crate::state::content_store::instance_storage(
+        let mut bindings = crate::state::content_store::instance_storage(
             &state.pool,
             &metadata.instance.id,
         )
         .await?;
         let mut missing_file_ids = std::collections::HashSet::new();
         let mut copied_file_ids = std::collections::HashSet::new();
+        let mut changed_outside = std::collections::HashSet::new();
         for binding in &bindings {
             let file = files
                 .iter_mut()
@@ -111,16 +112,33 @@ pub(super) async fn prepare_instance_update_backup(
                 missing_file_ids.insert(file.id.clone());
                 continue;
             }
-            let content = state.content_store.file_content(file).await?;
             if file_status
-                != crate::state::content_store::InstanceFileStatus::Healthy
-                || !matches!(
-                    content,
-                    crate::state::content_store::FileContent::Stored { .. }
-                )
+                == crate::state::content_store::InstanceFileStatus::Conflict
             {
+                changed_outside.insert(file.id.clone());
+                continue;
+            }
+            let content = state.content_store.file_content(file).await?;
+            if !matches!(
+                content,
+                crate::state::content_store::FileContent::Stored { .. }
+            ) {
                 copied_file_ids.insert(file.id.clone());
             }
+        }
+        // Changed outside the app, so they stop being managed, as a content refresh
+        // does, and are backed up and restored as the plain files they are now.
+        if !changed_outside.is_empty() {
+            let mut tx = state.pool.begin_with("BEGIN IMMEDIATE").await?;
+            for file_id in &changed_outside {
+                crate::state::content_store::remove_file_storage(
+                    &mut tx, file_id,
+                )
+                .await?;
+            }
+            tx.commit().await?;
+            bindings
+                .retain(|binding| !changed_outside.contains(&binding.file_id));
         }
         let skipped: std::collections::HashSet<String> = files
             .iter()
@@ -887,4 +905,46 @@ pub async fn apply_cleanup(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plus::rollback_tests::Harness;
+    use crate::state::InstanceInstallStage;
+
+    #[tokio::test]
+    async fn a_file_changed_outside_the_app_is_rolled_back_as_it_was() {
+        let harness = Harness::new().await;
+        harness.install("a.jar", b"original").await;
+        let jar = harness.instance_dir.join("mods/a.jar");
+        std::fs::write(&jar, b"edited outside the app").unwrap();
+        let metadata =
+            crate::state::instances::commands::get_instance_metadata(
+                &harness.instance_id,
+                &harness.state.pool,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+
+        let staging = prepare_instance_update_backup(
+            Uuid::new_v4(),
+            &metadata,
+            Some(vec!["mods".to_string()]),
+            &harness.state,
+        )
+        .await
+        .unwrap();
+        std::fs::remove_file(&jar).unwrap();
+        let rollback = super::super::model::InstallRollbackState {
+            instance: metadata,
+            install_stage: InstanceInstallStage::Installed,
+        };
+        restore_instance_update(&staging, &rollback, &harness.state)
+            .await
+            .unwrap();
+
+        assert_eq!(std::fs::read(&jar).unwrap(), b"edited outside the app");
+    }
 }

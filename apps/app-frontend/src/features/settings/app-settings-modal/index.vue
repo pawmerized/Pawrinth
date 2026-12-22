@@ -2,6 +2,7 @@
 import {
 	CodeIcon,
 	CoffeeIcon,
+	DatabaseIcon,
 	DiscordIcon,
 	EyeOffIcon,
 	GaugeIcon,
@@ -45,6 +46,7 @@ import PlusDiscordSettings from '@/features/plus-settings/discord-settings.vue'
 import PlusInterfaceSettings from '@/features/plus-settings/interface-settings.vue'
 import PlusPrivacySettings from '@/features/plus-settings/privacy-settings.vue'
 import PlusRecoverySettings from '@/features/plus-settings/recovery-settings.vue'
+import PlusStorageSettings from '@/features/plus-storage/storage-settings.vue'
 import PlusThemeEditor from '@/features/plus-themes/theme-editor.vue'
 import ProfileSettings from '@/features/settings/account/profile-settings.vue'
 import SocialSettings from '@/features/settings/account/social-settings.vue'
@@ -267,6 +269,15 @@ const tabs = [
 	},
 	{
 		name: defineMessage({
+			id: 'plus.settings.tabs.storage',
+			defaultMessage: 'Storage',
+		}),
+		category: tabCategories.modrinthPlus,
+		icon: DatabaseIcon,
+		content: PlusStorageSettings,
+	},
+	{
+		name: defineMessage({
 			id: 'plus.settings.tabs.mod-library',
 			defaultMessage: 'Mod library',
 		}),
@@ -350,7 +361,16 @@ function showApiConfiguration(): void {
 	modal.value?.show()
 }
 
+/** The tabs' names, in order, for the quick search. */
+const tabNames = computed(() => availableTabs.value.map((tab) => formatMessage(tab.name)))
+
+function showTab(index: number): void {
+	modal.value?.show(undefined, index)
+}
+
 defineExpose({
+	tabNames,
+	showTab,
 	show,
 	showProfile,
 	showFeatureFlags,

@@ -22,19 +22,19 @@ export function useWorldLaunch(isManagedServerWorld: (world: World) => world is 
 	const startingInstance = ref(false)
 	const worldPlaying = shallowRef<World>()
 
-	async function launch(world: World) {
+	/** Resolves null when the game wasn't started because mods are missing. */
+	async function launch(world: World): Promise<unknown> {
 		const instance = instancePage.instance.value
 		if (world.type === 'singleplayer') {
-			await startJoinSingleplayerWorld(instance.id, world.path)
-			return
+			return await startJoinSingleplayerWorld(instance.id, world.path)
 		}
 
 		const managedProjectId = instance.link?.project_id
 		if (managedProjectId && isManagedServerWorld(world)) {
 			await playServerProject(managedProjectId)
-		} else {
-			await startJoinServer(instance.id, world.address)
+			return true
 		}
+		return await startJoinServer(instance.id, world.address)
 	}
 
 	async function joinWorld(world: World) {
@@ -43,7 +43,7 @@ export function useWorldLaunch(isManagedServerWorld: (world: World) => world is 
 		startingInstance.value = true
 		worldPlaying.value = world
 		try {
-			await launch(world)
+			if ((await launch(world)) === null) worldPlaying.value = undefined
 			await instancePage.refreshPlayState()
 		} catch (error) {
 			handleSevereError(error, { instanceId: instancePage.instance.value.id })

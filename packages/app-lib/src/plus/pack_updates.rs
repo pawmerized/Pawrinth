@@ -102,7 +102,7 @@ async fn check_one(
         }
         Installed::Technic { version } => {
             let latest = technic::latest_version(instance_id.clone()).await?;
-            (latest != version).then(|| PackUpdate {
+            (latest != version).then_some(PackUpdate {
                 instance_id,
                 provider: PackProvider::Technic,
                 latest,

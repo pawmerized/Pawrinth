@@ -293,7 +293,7 @@ pub async fn list(
             })
         })
         .collect();
-    packs.sort_by(|a, b| b.downloads.cmp(&a.downloads));
+    packs.sort_by_key(|pack| std::cmp::Reverse(pack.downloads));
     Ok(packs)
 }
 

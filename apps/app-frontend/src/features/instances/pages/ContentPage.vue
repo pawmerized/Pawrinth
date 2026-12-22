@@ -29,8 +29,49 @@
 				>
 					<ScanEyeIcon aria-hidden="true" />
 				</IconButton>
+				<IconButton
+					v-if="hasModLoader"
+					v-tooltip="formatMessage(messages.performance)"
+					type="outlined"
+					size="lg"
+					:label="formatMessage(messages.performance)"
+					:disabled="isInstanceBusy || isContentLocked"
+					@click="performanceModal?.show($event)"
+				>
+					<GaugeIcon aria-hidden="true" />
+				</IconButton>
+				<IconButton
+					v-if="hasModLoader"
+					v-tooltip="formatMessage(messages.brokenMod)"
+					type="outlined"
+					size="lg"
+					:label="formatMessage(messages.brokenMod)"
+					:disabled="isInstanceBusy || isContentLocked"
+					@click="brokenModModal?.show($event)"
+				>
+					<BugIcon aria-hidden="true" />
+				</IconButton>
+				<IconButton
+					v-if="hasModLoader"
+					v-tooltip="formatMessage(messages.versionCheck)"
+					type="outlined"
+					size="lg"
+					:label="formatMessage(messages.versionCheck)"
+					@click="versionCheckModal?.show($event)"
+				>
+					<ArrowBigUpDashIcon aria-hidden="true" />
+				</IconButton>
 			</template>
 			<template #notices>
+				<Admonition v-if="modSearch" type="info" :header="formatMessage(messages.searching)">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<span>{{ formatMessage(messages.searchingText) }}</span>
+						<Button @click="brokenModModal?.show()">
+							<BugIcon />
+							{{ formatMessage(messages.continueSearch) }}
+						</Button>
+					</div>
+				</Admonition>
 				<MissingFilesNotice
 					v-if="curseforgePack?.missing.length"
 					:pack="curseforgePack"
@@ -50,6 +91,21 @@
 					ref="modCheckModal"
 					:instance-id="instance.id"
 					@changed="refreshContentState('must_revalidate')"
+				/>
+				<PerformanceModsModal
+					ref="performanceModal"
+					:instance-id="instance.id"
+					@changed="refreshContentState('must_revalidate')"
+				/>
+				<BrokenModModal
+					ref="brokenModModal"
+					:instance-id="instance.id"
+					@changed="onSearchChanged"
+				/>
+				<VersionCheckModal
+					ref="versionCheckModal"
+					:instance-id="instance.id"
+					:game-version="instance.game_version"
 				/>
 				<SyncedContentModal ref="syncedContentModal" />
 				<UnknownFileWarningModal
@@ -96,8 +152,17 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowLeftRightIcon, HistoryIcon, ScanEyeIcon } from '@modrinth/assets'
 import {
+	ArrowBigUpDashIcon,
+	ArrowLeftRightIcon,
+	BugIcon,
+	GaugeIcon,
+	HistoryIcon,
+	ScanEyeIcon,
+} from '@modrinth/assets'
+import {
+	Admonition,
+	Button,
 	ConfirmDisableModal,
 	ContentPageLayout,
 	defineMessages,
@@ -108,17 +173,21 @@ import {
 	UnknownFileWarningModal,
 	useVIntl,
 } from '@modrinth/ui'
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import ExportModal from '@/components/ui/ExportModal.vue'
 import SyncedContentModal from '@/components/ui/instance/SyncedContentModal.vue'
 import { useInstanceContentManager } from '@/features/instances/content/use-instance-content-manager'
 import MissingFilesNotice from '@/features/plus-content/missing-files-notice.vue'
 import CopyContentModal from '@/features/plus-copy/copy-content-modal.vue'
+import BrokenModModal from '@/features/plus-mods/broken-mod-modal.vue'
 import ModCheckModal from '@/features/plus-mods/mod-check-modal.vue'
+import PerformanceModsModal from '@/features/plus-mods/performance-mods-modal.vue'
+import VersionCheckModal from '@/features/plus-mods/version-check-modal.vue'
 import TechnicInstall from '@/features/plus-technic/technic-install.vue'
 import InstanceCompareModal from '@/features/plus-updates/instance-compare-modal.vue'
 import UpdateHistoryModal from '@/features/plus-updates/update-history-modal.vue'
+import { type ModSearchStatus, plus_mod_search_current } from '@/helpers/plus'
 
 const { formatMessage } = useVIntl()
 const messages = defineMessages({
@@ -128,6 +197,15 @@ const messages = defineMessages({
 		id: 'plus.content.check-mods',
 		defaultMessage: 'Check mods: recognise, find duplicates',
 	},
+	performance: { id: 'plus.content.performance', defaultMessage: 'Add performance mods' },
+	brokenMod: { id: 'plus.content.broken-mod', defaultMessage: 'Find the broken mod' },
+	searching: { id: 'plus.content.searching', defaultMessage: 'Finding the broken mod' },
+	searchingText: {
+		id: 'plus.content.searching-text',
+		defaultMessage: 'Some mods are turned off for the search until it ends.',
+	},
+	continueSearch: { id: 'plus.content.continue-search', defaultMessage: 'Continue' },
+	versionCheck: { id: 'plus.content.version-check', defaultMessage: 'Ready for a new version?' },
 })
 
 const {
@@ -179,4 +257,20 @@ const { curseforgePack, technicInstaller, refresh: refreshPack } = providerPack
 const exportModal = ref(null)
 const compareModal = ref<InstanceType<typeof InstanceCompareModal> | null>(null)
 const modCheckModal = ref<InstanceType<typeof ModCheckModal> | null>(null)
+const performanceModal = ref<InstanceType<typeof PerformanceModsModal> | null>(null)
+const hasModLoader = computed(() => instance.value?.loader !== 'vanilla')
+const brokenModModal = ref<InstanceType<typeof BrokenModModal> | null>(null)
+const versionCheckModal = ref<InstanceType<typeof VersionCheckModal> | null>(null)
+const modSearch = ref<ModSearchStatus | null>(null)
+
+async function loadSearch(): Promise<void> {
+	modSearch.value = await plus_mod_search_current(instance.value.id).catch(() => null)
+}
+
+function onSearchChanged(): void {
+	refreshContentState('must_revalidate')
+	void loadSearch()
+}
+
+onMounted(loadSearch)
 </script>

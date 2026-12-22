@@ -118,7 +118,10 @@ import {
 	useModLibraryAutoInstall,
 	whenHoldsReleased,
 } from '@/features/plus-mod-library/auto-install'
+import RequiredModsModal from '@/features/plus-mods/required-mods-modal.vue'
 import { rememberPrivateNames, usePrivacy } from '@/features/plus-privacy/use-privacy'
+import QuickSearchModal from '@/features/plus-quick-search/quick-search-modal.vue'
+import ServerConsoleModal from '@/features/plus-server-pack/server-console-modal.vue'
 import { restoreLastPage } from '@/features/plus-settings/last-page'
 import { initPlusSettings, reloadPlusSettings } from '@/features/plus-settings/use-plus-settings'
 import PlusBackgroundLayer from '@/features/plus-themes/background-layer.vue'
@@ -1735,6 +1738,12 @@ provideAppUpdateDownloadProgress(appUpdateDownload)
 		<NewUpdateModal ref="newUpdateModal" />
 		<CurseforgeModpackInstall ref="curseforgeModpackInstall" />
 		<WebsiteDownloadModal />
+		<RequiredModsModal />
+		<ServerConsoleModal />
+		<QuickSearchModal
+			:settings-tabs="appSettingsModal?.tabNames ?? []"
+			:open-settings-tab="(index) => appSettingsModal?.showTab(index)"
+		/>
 		<Suspense>
 			<ModrinthAccountRequiredModal ref="modrinthLoginModal" :request-auth="requestModrinthAuth" />
 		</Suspense>

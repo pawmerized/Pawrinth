@@ -6,7 +6,7 @@ use super::author_downloads;
 use super::curseforge_key::{self as key_store, ApiKey};
 #[cfg(debug_assertions)]
 use super::curseforge_samples as samples;
-use super::manifest::{ContentProvider, ManifestEntry};
+use super::manifest::ManifestEntry;
 use super::operations::{self, OperationKind};
 use crate::ErrorKind;
 use crate::state::instances::ContentSourceKind;
@@ -27,7 +27,8 @@ const API_BASE: &str = "https://api.curseforge.com/v1";
 /// it on in settings.
 const COMMUNITY_API_BASE: &str = "https://api.curse.tools/v1";
 const COMMUNITY_API_HOST: &str = "api.curse.tools";
-#[cfg(debug_assertions)]
+/// Development builds can point at a local stand-in, to test what otherwise needs an
+/// authorized key. Release builds only ever talk to CurseForge.
 const LOCAL_API_BASE_ENV: &str = "PAWRINTH_CURSEFORGE_API_BASE";
 pub(super) const MINECRAFT_GAME_ID: u32 = 432;
 const MAX_ATTEMPTS: u32 = 3;
@@ -191,39 +192,28 @@ pub struct SearchQuery {
     pub page_size: u32,
 }
 
-/// Development builds can point at a local stand-in, to test what otherwise needs an
-/// authorized key. Release builds only ever talk to CurseForge.
-#[cfg(debug_assertions)]
 fn local_api_base() -> Option<String> {
-    std::env::var(LOCAL_API_BASE_ENV)
-        .ok()
-        .filter(|base| base.starts_with("http://127.0.0.1:"))
+    crate::util::fetch::dev_server(LOCAL_API_BASE_ENV)
 }
 
 pub(super) fn api_base() -> String {
-    #[cfg(debug_assertions)]
-    if let Some(base) = local_api_base() {
-        return base;
-    }
-    API_BASE.to_string()
+    local_api_base().unwrap_or_else(|| API_BASE.to_string())
 }
 
 /// Release builds only ever use the client that refuses anything but HTTPS.
 pub(super) fn http_client() -> &'static reqwest::Client {
-    #[cfg(debug_assertions)]
-    if local_api_base().is_some() {
-        return &crate::util::fetch::INSECURE_REQWEST_CLIENT;
-    }
-    &crate::util::fetch::REQWEST_CLIENT
+    crate::util::fetch::client_for(
+        LOCAL_API_BASE_ENV,
+        &crate::util::fetch::REQWEST_CLIENT,
+    )
 }
 
 /// The client for requests that send the key, which never follows a redirect.
 pub(super) fn keyed_client() -> &'static reqwest::Client {
-    #[cfg(debug_assertions)]
-    if local_api_base().is_some() {
-        return &crate::util::fetch::INSECURE_REQWEST_CLIENT;
-    }
-    &crate::util::fetch::NO_REDIRECT_REQWEST_CLIENT
+    crate::util::fetch::client_for(
+        LOCAL_API_BASE_ENV,
+        &crate::util::fetch::NO_REDIRECT_REQWEST_CLIENT,
+    )
 }
 
 /// How requests reach CurseForge.
@@ -237,7 +227,6 @@ pub(super) enum Access {
 
 impl Access {
     fn base(&self) -> String {
-        #[cfg(debug_assertions)]
         if let Some(base) = local_api_base() {
             return base;
         }
@@ -359,7 +348,6 @@ pub async fn game_versions() -> crate::Result<Vec<GameVersion>> {
 /// Hosts a request may go to while a key is in use. The key itself is only sent to
 /// the API, never to the download servers.
 pub(super) fn is_curseforge_host(url: &str) -> bool {
-    #[cfg(debug_assertions)]
     if local_api_base().is_some_and(|base| url.starts_with(&base)) {
         return true;
     }
@@ -380,7 +368,6 @@ fn is_download_host(host: &str) -> bool {
 /// Through curse.tools, requests only go to curse.tools itself and to CurseForge's
 /// download servers, so files always come from CurseForge.
 fn is_community_proxy_target(url: &str) -> bool {
-    #[cfg(debug_assertions)]
     if local_api_base().is_some_and(|base| url.starts_with(&base)) {
         return true;
     }
@@ -816,7 +803,7 @@ pub async fn all_files(
     Ok(files)
 }
 
-fn loader_type(loader: ModLoader) -> Option<u32> {
+pub(super) fn loader_type(loader: ModLoader) -> Option<u32> {
     match loader {
         ModLoader::Forge => Some(1),
         ModLoader::Fabric => Some(4),
@@ -1837,77 +1824,6 @@ async fn install_from(
     )
     .await?;
     Ok(report)
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct AvailableUpdate {
-    pub relative_path: String,
-    pub project: Project,
-    pub current_file_name: String,
-    pub current_file_id: u64,
-    pub file: ProjectFile,
-    pub can_download: bool,
-}
-
-/// Picks the newest compatible file, preferring releases, for each CurseForge file
-/// in the instance.
-pub async fn check_updates(
-    instance_id: &str,
-) -> crate::Result<Vec<AvailableUpdate>> {
-    let state = State::get().await?;
-    let target = target_instance(instance_id, None).await?;
-    let mut updates = Vec::new();
-    for entry in &target.entries {
-        if entry.provider != ContentProvider::CurseForge {
-            continue;
-        }
-        let Some(project_id) = entry
-            .project_id
-            .as_deref()
-            .and_then(|id| id.strip_prefix("curseforge:"))
-            .and_then(|id| id.parse::<u64>().ok())
-        else {
-            continue;
-        };
-        let current_file_id = entry
-            .version_id
-            .as_deref()
-            .and_then(|id| id.parse::<u64>().ok())
-            .unwrap_or_default();
-        let project = fetch_project(project_id, &state).await?;
-        let files = fetch_files(
-            project_id,
-            Some(&target.game_version),
-            if entry.project_type == ProjectType::Mod {
-                loader_type(target.loader)
-            } else {
-                None
-            },
-            &state,
-        )
-        .await?;
-        let Some(mut file) = newest_file(
-            &files,
-            entry.project_type,
-            &target.game_version,
-            target.loader,
-        )
-        .cloned() else {
-            continue;
-        };
-        if file.id != current_file_id {
-            find_author_copy(&project, &mut file, &state).await;
-            updates.push(AvailableUpdate {
-                relative_path: entry.relative_path.clone(),
-                can_download: can_download(&project, &file),
-                project,
-                current_file_name: entry.file_name.clone(),
-                current_file_id,
-                file,
-            });
-        }
-    }
-    Ok(updates)
 }
 
 /// What's known about one file installed from CurseForge. Where it came from is stored

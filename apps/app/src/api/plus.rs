@@ -1,8 +1,8 @@
 use crate::api::Result;
 use theseus::plus::curseforge::{
-    self, AvailableUpdate, Category, DataMode, GameVersion, InstallOptions,
-    InstallPlan, InstallReport, Project, ProjectFile, SearchQuery,
-    SearchResults, UpdateSelection,
+    self, Category, DataMode, GameVersion, InstallOptions, InstallPlan,
+    InstallReport, Project, ProjectFile, SearchQuery, SearchResults,
+    UpdateSelection,
 };
 use theseus::plus::curseforge_export::{self, ExportReport};
 use theseus::plus::curseforge_key::{self, KeyOutcome, KeyStatus};
@@ -17,18 +17,23 @@ use theseus::plus::manifest::{
 };
 use theseus::plus::memory::{self, MemoryStatus};
 use theseus::plus::mod_matching::{self, ModReport, SwitchReport};
+use theseus::plus::mod_search;
 use theseus::plus::news::{self, NewsFeed};
 use theseus::plus::operations::{
     self, Operation, RestorePreviewItem, RestoreReport, StorageUsage,
     SyncReport, UpdatePreflight,
 };
+use theseus::plus::performance_mods;
+use theseus::plus::server_console;
 use theseus::plus::settings::{self, PlusSettings};
 use theseus::plus::skin_gallery::{
     self, GalleryKeyOutcome, GalleryKeyStatus, GalleryPage, GallerySkinDetails,
 };
 use theseus::plus::skin_lookup::{self, SkinLookup};
+use theseus::plus::storage;
 use theseus::plus::technic::{self, PackDetails, PackPage};
 use theseus::plus::theme_files;
+use theseus::plus::version_check;
 use theseus::plus::world_backups::{
     self, InstanceBackups, RestoreReport as WorldRestoreReport, WorldBackup,
 };
@@ -84,7 +89,6 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             plus_cf_install,
             plus_cf_find_download,
             plus_cf_install_downloaded,
-            plus_cf_check_updates,
             plus_cf_installed,
             plus_cf_apply_updates,
             plus_cf_pack_prepare,
@@ -128,6 +132,24 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             plus_horizon_set_up,
             plus_horizon_set_enabled,
             plus_horizon_remove,
+            plus_storage_report,
+            plus_storage_clean,
+            plus_world_backups_folder,
+            plus_world_backups_move,
+            plus_performance_mods_add,
+            plus_mods_missing,
+            plus_mods_install,
+            plus_mod_search_current,
+            plus_mod_search_start,
+            plus_mod_search_answer,
+            plus_mod_search_stop,
+            plus_version_check,
+            plus_technic_builds,
+            plus_server_console_status,
+            plus_server_console_accept_eula,
+            plus_server_console_start,
+            plus_server_console_send,
+            plus_server_console_force_stop,
         ])
         .build()
 }
@@ -398,13 +420,6 @@ pub async fn plus_cf_install_downloaded(
 }
 
 #[tauri::command]
-pub async fn plus_cf_check_updates(
-    instance_id: String,
-) -> Result<Vec<AvailableUpdate>> {
-    Ok(curseforge::check_updates(&instance_id).await?)
-}
-
-#[tauri::command]
 pub async fn plus_cf_apply_updates(
     instance_id: String,
     selections: Vec<UpdateSelection>,
@@ -515,8 +530,17 @@ pub async fn plus_technic_prepare(
     slug: String,
     allow_insecure: bool,
     instance_id: Option<String>,
+    build: Option<String>,
 ) -> Result<technic::PreparedPack> {
-    Ok(technic::prepare(slug, allow_insecure, instance_id).await?)
+    Ok(technic::prepare(slug, allow_insecure, instance_id, build).await?)
+}
+
+/// The builds a Technic pack's Solder server lists, or nothing for a one-download pack.
+#[tauri::command]
+pub async fn plus_technic_builds(
+    slug: String,
+) -> Result<Option<technic::PackBuilds>> {
+    Ok(technic::builds(slug).await?)
 }
 
 #[tauri::command]
@@ -712,6 +736,125 @@ pub async fn plus_world_backup_delete(
     file_name: String,
 ) -> Result<()> {
     Ok(world_backups::delete(&instance_id, &world, &file_name).await?)
+}
+
+#[tauri::command]
+pub async fn plus_world_backups_folder() -> Result<std::path::PathBuf> {
+    Ok(world_backups::folder().await?)
+}
+
+/// Moves every world backup to `folder`, or back to Pawrinth's data folder for `None`.
+#[tauri::command]
+pub async fn plus_world_backups_move(
+    folder: Option<std::path::PathBuf>,
+) -> Result<std::path::PathBuf> {
+    Ok(world_backups::move_to(folder).await?)
+}
+
+/// Adds well-known performance mods for each job the instance doesn't have covered.
+#[tauri::command]
+pub async fn plus_performance_mods_add(
+    instance_id: String,
+) -> Result<Vec<performance_mods::JobResult>> {
+    Ok(performance_mods::add(&instance_id).await?)
+}
+
+/// Mods that turned-on mods need and the instance doesn't have.
+#[tauri::command]
+pub async fn plus_mods_missing(
+    instance_id: String,
+) -> Result<Vec<mod_matching::MissingRequirement>> {
+    Ok(mod_matching::missing_requirements(&instance_id).await?)
+}
+
+/// Installs mods someone picked from Modrinth or CurseForge.
+#[tauri::command]
+pub async fn plus_mods_install(
+    instance_id: String,
+    mods: Vec<theseus::plus::mod_library::LibraryMod>,
+) -> Result<theseus::plus::mod_library::LibraryReport> {
+    Ok(theseus::plus::mod_library::install_picked(&instance_id, mods).await?)
+}
+
+#[tauri::command]
+pub async fn plus_mod_search_current(
+    instance_id: String,
+) -> Result<Option<mod_search::SearchStatus>> {
+    Ok(mod_search::current(&instance_id).await?)
+}
+
+/// Starts looking for the mod that makes an instance crash, with every mod off.
+#[tauri::command]
+pub async fn plus_mod_search_start(
+    instance_id: String,
+) -> Result<mod_search::SearchStatus> {
+    Ok(mod_search::start(&instance_id).await?)
+}
+
+#[tauri::command]
+pub async fn plus_mod_search_answer(
+    instance_id: String,
+    crashed: bool,
+) -> Result<mod_search::SearchStatus> {
+    Ok(mod_search::answer(&instance_id, crashed).await?)
+}
+
+#[tauri::command]
+pub async fn plus_mod_search_stop(instance_id: String) -> Result<()> {
+    Ok(mod_search::stop(&instance_id).await?)
+}
+
+/// Which of an instance's turned-on mods have a release for another Minecraft version.
+#[tauri::command]
+pub async fn plus_version_check(
+    instance_id: String,
+    game_version: String,
+) -> Result<version_check::VersionCheck> {
+    Ok(version_check::check(&instance_id, &game_version).await?)
+}
+
+#[tauri::command]
+pub async fn plus_server_console_status(
+    instance_id: String,
+    since: u64,
+) -> Result<server_console::ConsoleStatus> {
+    Ok(server_console::status(&instance_id, since).await?)
+}
+
+/// Writes `eula=true` in the instance's server pack, after someone clicked I agree.
+#[tauri::command]
+pub async fn plus_server_console_accept_eula(
+    instance_id: String,
+) -> Result<()> {
+    Ok(server_console::accept_eula(&instance_id).await?)
+}
+
+#[tauri::command]
+pub async fn plus_server_console_start(instance_id: String) -> Result<()> {
+    Ok(server_console::start(&instance_id).await?)
+}
+
+#[tauri::command]
+pub async fn plus_server_console_send(
+    instance_id: String,
+    line: String,
+) -> Result<()> {
+    Ok(server_console::send(&instance_id, &line).await?)
+}
+
+#[tauri::command]
+pub fn plus_server_console_force_stop(instance_id: String) {
+    server_console::force_stop(&instance_id);
+}
+
+#[tauri::command]
+pub async fn plus_storage_report() -> Result<storage::StorageReport> {
+    Ok(storage::report().await?)
+}
+
+#[tauri::command]
+pub async fn plus_storage_clean(cleanup: storage::Cleanup) -> Result<u64> {
+    Ok(storage::clean(cleanup).await?)
 }
 
 #[tauri::command]

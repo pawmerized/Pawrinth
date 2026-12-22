@@ -360,6 +360,29 @@ pub static REQWEST_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
         .expect("client configuration should be valid")
 });
 
+/// The local server a development build was pointed at with the environment variable
+/// `variable`, to test what the real service can't show. Release builds never use one.
+pub(crate) fn dev_server(variable: &str) -> Option<String> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var(variable)
+        .ok()
+        .filter(|base| base.starts_with("http://127.0.0.1:"))
+}
+
+/// `client`, or the one that allows plain HTTP while `dev_server(variable)` is in use.
+pub(crate) fn client_for(
+    variable: &str,
+    client: &'static reqwest::Client,
+) -> &'static reqwest::Client {
+    if dev_server(variable).is_some() {
+        &INSECURE_REQWEST_CLIENT
+    } else {
+        client
+    }
+}
+
 /// For requests that carry an API key. reqwest keeps custom headers such as
 /// `x-api-key` when a redirect changes host, so this client never follows one.
 pub static NO_REDIRECT_REQWEST_CLIENT: LazyLock<reqwest::Client> =

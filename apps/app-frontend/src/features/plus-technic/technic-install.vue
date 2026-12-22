@@ -77,12 +77,14 @@ function onHide(): void {
 
 /**
  * Downloads a Technic pack, converts it and starts installing it, as a new instance or,
- * with `instanceId`, as an update of the instance that already has the pack.
+ * with `instanceId`, as an update of the instance that already has the pack. `build`
+ * picks one of a Solder pack's builds instead of the recommended one.
  */
 async function install(
 	slug: string,
 	name: string,
 	instanceId: string | null = null,
+	build: string | null = null,
 ): Promise<void> {
 	if (technicPreparing.value !== null) return
 	technicPreparing.value = slug
@@ -104,7 +106,7 @@ async function install(
 			if (!allowInsecure || technicPreparing.value !== null) return
 			technicPreparing.value = slug
 		}
-		const prepared = await plus_technic_prepare(slug, allowInsecure, instanceId)
+		const prepared = await plus_technic_prepare(slug, allowInsecure, instanceId, build)
 		await plus_technic_install(prepared.token, instanceId)
 		if (prepared.kept.length > 0) {
 			addNotification({

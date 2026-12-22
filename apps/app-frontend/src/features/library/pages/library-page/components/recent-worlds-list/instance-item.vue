@@ -117,8 +117,7 @@ const play = async (event: MouseEvent | null) => {
 			const processes = await get_by_instance_id(instance.id)
 			if (processes.length > 0) emit('play')
 		} else {
-			await run(instance.id)
-			emit('play')
+			if (await run(instance.id)) emit('play')
 		}
 	} catch (err) {
 		handleSevereError(err, { instanceId: instance.id })

@@ -3,8 +3,8 @@
 	"articles": [
 		{
 			"title": "Pawrinth 0.3.0",
-			"summary": "Two winter themes with a snowy village, CurseForge without a key of your own, more mods that download directly, .zip importing, pop-out windows, Modrinth's redesigned pages and a switch back to the classic ones.",
-			"date": "2026-12-20",
+			"summary": "Two winter themes with a snowy village, CurseForge without a key of your own, more mods that download directly, .zip importing, a search for the mod that crashes your game, missing mods caught before you play, a console for server packs, pop-out windows, and Modrinth's redesigned pages with a switch back to the classic ones.",
+			"date": "2026-12-22",
 			"link": "https://github.com/pawmerized/Pawrinth/releases/tag/v0.3.0",
 			"category": "release"
 		},

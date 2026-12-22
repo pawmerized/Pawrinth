@@ -18,7 +18,7 @@ Pawrinth contacts these services only to do what you ask it to. Each one receive
 | Service | When |
 | --- | --- |
 | Microsoft, Mojang (`minecraftservices.com`, `mojang.com`, `minecraft.net`) | Signing in, playing, skins and capes, downloading game files and server jars |
-| Modrinth (`modrinth.com`) | Browsing and installing content, checking for updates, and any Modrinth account features you use, such as friends and shared instances. Also when a CurseForge mod's author blocks downloads through other apps, to see if the same file is on Modrinth |
+| Modrinth (`modrinth.com`) | Browsing and installing content, checking for updates, and any Modrinth account features you use, such as friends and shared instances. Also when a CurseForge mod's author blocks downloads through other apps, to see if the same file is on Modrinth. Also to look up a mod that your other mods need, and to check whether your mods have a release for a newer Minecraft version |
 | CurseForge (`api.curseforge.com`, `forgecdn.net`) | Only when CurseForge is set up: browsing, installing and recognising files. Files are matched by fingerprints calculated on your computer |
 | curse.tools | Only if you turn on the community proxy in API configuration, instead of the official CurseForge API |
 | Technic (`technicpack.net`) and the servers Technic packs are hosted on | Browsing and installing Technic packs |

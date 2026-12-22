@@ -7,6 +7,8 @@ import type { IconConfig, Labrinth } from '@modrinth/api-client'
 import type { ContentItem, ContentOwner } from '@modrinth/ui'
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
 
+import { confirmRequiredMods } from '@/features/plus-mods/required-mods'
+
 import type { InstallJobSnapshot, SharedInstanceUpdateDiff } from './install'
 import type {
 	CacheBehaviour,
@@ -590,11 +592,13 @@ export async function get_pack_export_candidates(
 }
 
 // Run Minecraft using an instance
-// Returns PID of child
+// Returns PID of child, or null when someone chose not to start it
 export async function run(
 	instanceId: string,
 	serverAddress: string | null = null,
+	checkMods = true,
 ): Promise<unknown> {
+	if (checkMods && !(await confirmRequiredMods(instanceId))) return null
 	return await invoke('plugin:instance|instance_run', { instanceId, serverAddress })
 }
 

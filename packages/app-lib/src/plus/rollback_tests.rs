@@ -16,10 +16,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-struct Harness {
-    state: Arc<State>,
-    instance_id: String,
-    instance_dir: PathBuf,
+pub(crate) struct Harness {
+    pub(crate) state: Arc<State>,
+    pub(crate) instance_id: String,
+    pub(crate) instance_dir: PathBuf,
     source_dir: PathBuf,
     /// Held so the folder lasts the whole test; crash tests reuse a parent's.
     _root: Option<tempfile::TempDir>,
@@ -44,7 +44,7 @@ async fn init_state(root: &Path) -> Arc<State> {
 }
 
 impl Harness {
-    async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         let root = tempfile::tempdir().expect("temporary folder");
         let mut harness = Self::in_folder(root.path()).await;
         harness._root = Some(root);
@@ -94,7 +94,11 @@ impl Harness {
         path
     }
 
-    async fn install(&self, file_name: &str, bytes: &[u8]) -> String {
+    pub(crate) async fn install(
+        &self,
+        file_name: &str,
+        bytes: &[u8],
+    ) -> String {
         let source = self.write_source(file_name, bytes);
         add_project_from_path(
             &self.instance_id,
@@ -629,4 +633,35 @@ mod faults {
         .unwrap();
         assert_eq!(unsettled, 0);
     }
+}
+
+#[tokio::test]
+async fn a_retried_update_records_again_under_its_job_id() {
+    let harness = Harness::new().await;
+    harness.install("a-1.jar", &jar("a1")).await;
+    let id = harness.begin().await;
+    operations::settle_failed_job(
+        &id,
+        Some(&harness.instance_id),
+        false,
+        &harness.state,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        harness.operation_state(&id).await,
+        OperationState::NeedsAttention
+    );
+
+    assert!(
+        operations::begin_update(
+            &id,
+            &harness.instance_id,
+            OperationKind::UpdateAll,
+            &harness.state,
+        )
+        .await
+        .expect("begin again")
+    );
+    assert_eq!(harness.operation_state(&id).await, OperationState::Applying);
 }

@@ -269,7 +269,7 @@ const installingStages = ['installing', 'pack_installing', 'minecraft_installing
 const { formatMessage } = useVIntl()
 const { getDuplicateOption, getCreateShortcutOption, getOpenFolderOption, getEditIconOption } =
 	useInstanceMenu()
-const { getServerPackOption } = useServerPack()
+const { getServerPackOption, getServerConsoleOption } = useServerPack()
 
 const browseHeading = computed(() =>
 	formatMessage(
@@ -304,6 +304,7 @@ const moreActions = computed<ButtonMenuOption[]>(() => {
 				action: () => emit('export'),
 			},
 			getServerPackOption(props.instance),
+			getServerConsoleOption(props.instance),
 		)
 	}
 

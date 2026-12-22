@@ -4886,11 +4886,17 @@
   "plus.compare.title": {
     "message": "Compare instances"
   },
+  "plus.content.broken-mod": {
+    "message": "Find the broken mod"
+  },
   "plus.content.check-mods": {
     "message": "Check mods: recognise, find duplicates"
   },
   "plus.content.compare": {
     "message": "Compare"
+  },
+  "plus.content.continue-search": {
+    "message": "Continue"
   },
   "plus.content.curseforge-pack.missing.adding": {
     "message": "Adding files…"
@@ -4925,6 +4931,15 @@
   "plus.content.over-budget.text": {
     "message": "This update still saves recovery data. Remove old entries in Update history to free space."
   },
+  "plus.content.performance": {
+    "message": "Add performance mods"
+  },
+  "plus.content.searching": {
+    "message": "Finding the broken mod"
+  },
+  "plus.content.searching-text": {
+    "message": "Some mods are turned off for the search until it ends."
+  },
   "plus.content.summary.done": {
     "message": "Update finished"
   },
@@ -4939,6 +4954,9 @@
   },
   "plus.content.update-history": {
     "message": "Update history"
+  },
+  "plus.content.version-check": {
+    "message": "Ready for a new version?"
   },
   "plus.copy.action": {
     "message": "Copy {count, plural, one {# item} other {# items}}"
@@ -6269,6 +6287,72 @@
   "plus.mod-library.title": {
     "message": "Mod library"
   },
+  "plus.mod-search.crashed": {
+    "message": "It crashed"
+  },
+  "plus.mod-search.done": {
+    "message": "Done"
+  },
+  "plus.mod-search.first-step": {
+    "message": "The first launch has every mod off, to check the crash comes from a mod at all."
+  },
+  "plus.mod-search.found": {
+    "message": "The crash comes from {name}"
+  },
+  "plus.mod-search.found-needs": {
+    "message": "It was always on together with {names}, which it needs, so one of those can be part of it."
+  },
+  "plus.mod-search.how-to": {
+    "message": "Press Play. If the game crashes or never reaches the main menu, choose It crashed. If it reaches the main menu, close the game and choose It worked."
+  },
+  "plus.mod-search.intro": {
+    "message": "Pawrinth turns half of your mods off, you start the game, and you say whether it crashed. It repeats this until one mod is left, which takes about 9 launches for 200 mods. Mods stay on together with the mods they need."
+  },
+  "plus.mod-search.not-found": {
+    "message": "No single mod is the cause"
+  },
+  "plus.mod-search.not-found-text": {
+    "message": "The game worked with each half of the mods, so the crash probably needs two mods together."
+  },
+  "plus.mod-search.not-mods": {
+    "message": "It isn't a mod"
+  },
+  "plus.mod-search.not-mods-text": {
+    "message": "The game crashed with every mod off, so look at the instance's Java and memory settings, or its log."
+  },
+  "plus.mod-search.play": {
+    "message": "Play"
+  },
+  "plus.mod-search.restore": {
+    "message": "When the search ends, or you stop it, every mod that is on now is turned back on. You can close this window between launches."
+  },
+  "plus.mod-search.restored": {
+    "message": "Every mod that was on before the search is on again."
+  },
+  "plus.mod-search.start": {
+    "message": "Start"
+  },
+  "plus.mod-search.step": {
+    "message": "Launch {step}: {on} of {total} mods are on. About {left, plural, one {# more launch} other {# more launches}} after this one."
+  },
+  "plus.mod-search.step-zero": {
+    "message": "Launch 1: every mod is off."
+  },
+  "plus.mod-search.stop": {
+    "message": "Stop and turn mods back on"
+  },
+  "plus.mod-search.title": {
+    "message": "Find the broken mod"
+  },
+  "plus.mod-search.turn-off": {
+    "message": "Turn {name} off"
+  },
+  "plus.mod-search.turned-off": {
+    "message": "{name} is off."
+  },
+  "plus.mod-search.worked": {
+    "message": "It worked"
+  },
   "plus.mods.check.again": {
     "message": "Check again"
   },
@@ -6419,6 +6503,54 @@
   "plus.organization.project-count": {
     "message": "{count, plural, one {# project} other {# projects}}"
   },
+  "plus.performance.add": {
+    "message": "Add mods"
+  },
+  "plus.performance.added": {
+    "message": "Added {name}"
+  },
+  "plus.performance.adding": {
+    "message": "Adding mods…"
+  },
+  "plus.performance.already-has": {
+    "message": "{name} already does this"
+  },
+  "plus.performance.done": {
+    "message": "Done"
+  },
+  "plus.performance.failed": {
+    "message": "Couldn't add it: {detail}"
+  },
+  "plus.performance.intro": {
+    "message": "Adds a well-known mod for each of these jobs, picking a version made for this instance's Minecraft version and loader. Jobs a mod in the instance already does are left alone, and so are mods that clash with one you have, such as OptiFine."
+  },
+  "plus.performance.job.drawing": {
+    "message": "Faster text, maps and menus (ImmediatelyFast)"
+  },
+  "plus.performance.job.entities": {
+    "message": "Skips drawing what you can't see (Entity Culling)"
+  },
+  "plus.performance.job.game-logic": {
+    "message": "Faster game logic (Lithium, or Canary on older Forge)"
+  },
+  "plus.performance.job.loading": {
+    "message": "Faster loading (ModernFix)"
+  },
+  "plus.performance.job.memory": {
+    "message": "Less memory used (FerriteCore)"
+  },
+  "plus.performance.job.rendering": {
+    "message": "Faster rendering (Sodium, or Embeddium on older Forge)"
+  },
+  "plus.performance.no-version": {
+    "message": "No mod for this Minecraft version and loader yet"
+  },
+  "plus.performance.title": {
+    "message": "Add performance mods"
+  },
+  "plus.performance.unknown-error": {
+    "message": "unknown error"
+  },
   "plus.privacy.blur": {
     "message": "Blur usernames"
   },
@@ -6482,6 +6614,48 @@
   "plus.provider.technic": {
     "message": "Technic"
   },
+  "plus.quick-search.hint": {
+    "message": "Enter opens it. Ctrl+K opens this from anywhere."
+  },
+  "plus.quick-search.home": {
+    "message": "Home"
+  },
+  "plus.quick-search.instance": {
+    "message": "Instance · {version}"
+  },
+  "plus.quick-search.modpacks": {
+    "message": "Discover modpacks"
+  },
+  "plus.quick-search.mods": {
+    "message": "Discover mods"
+  },
+  "plus.quick-search.nothing": {
+    "message": "Nothing matches."
+  },
+  "plus.quick-search.page": {
+    "message": "Page"
+  },
+  "plus.quick-search.placeholder": {
+    "message": "Instances, worlds, pages and settings"
+  },
+  "plus.quick-search.screenshots": {
+    "message": "Screenshots"
+  },
+  "plus.quick-search.server": {
+    "message": "Join server · {instance}"
+  },
+  "plus.quick-search.setting": {
+    "message": "Settings"
+  },
+  "plus.quick-search.skins": {
+    "message": "Skins"
+  },
+  "plus.quick-search.title": {
+    "message": "Quick search"
+  },
+  "plus.quick-search.world": {
+    "message": "Play world · {instance}"
+  },
   "plus.recovery.cleanup": {
     "message": "Remove old entries automatically"
   },
@@ -6515,11 +6689,86 @@
   "plus.recovery.usage": {
     "message": "Currently using {used} across {count, plural, one {# entry} other {# entries}}."
   },
+  "plus.required-mods.cancel": {
+    "message": "Cancel"
+  },
+  "plus.required-mods.install": {
+    "message": "Install {name} from Modrinth"
+  },
+  "plus.required-mods.install-and-play": {
+    "message": "Install and play"
+  },
+  "plus.required-mods.intro": {
+    "message": "Some turned-on mods need mods that are missing or turned off, so the game will probably crash while loading."
+  },
+  "plus.required-mods.needed-by": {
+    "message": "Needed by {names}"
+  },
+  "plus.required-mods.not-found": {
+    "message": "Not found on Modrinth for this version. Look for it under Add content."
+  },
+  "plus.required-mods.not-installed": {
+    "message": "Couldn't install {names}"
+  },
+  "plus.required-mods.play-anyway": {
+    "message": "Play anyway"
+  },
+  "plus.required-mods.title": {
+    "message": "Mods are missing"
+  },
+  "plus.required-mods.turn-on": {
+    "message": "Turn {name} back on"
+  },
+  "plus.required-mods.turn-on-and-play": {
+    "message": "Turn on and play"
+  },
+  "plus.server-console.command": {
+    "message": "Type a server command, such as list or op Steve"
+  },
+  "plus.server-console.eula-agree": {
+    "message": "I agree"
+  },
+  "plus.server-console.eula-header": {
+    "message": "The Minecraft EULA"
+  },
+  "plus.server-console.eula-read": {
+    "message": "Read the EULA"
+  },
+  "plus.server-console.eula-text": {
+    "message": "Mojang only lets a server run once its owner agrees to the Minecraft End User License Agreement."
+  },
+  "plus.server-console.force-stop": {
+    "message": "Force stop"
+  },
+  "plus.server-console.keeps-running": {
+    "message": "Closing this window leaves the server running."
+  },
+  "plus.server-console.no-pack": {
+    "message": "Make a server pack for this instance first, from its menu. The console runs the last one made."
+  },
+  "plus.server-console.open-folder": {
+    "message": "Open folder"
+  },
+  "plus.server-console.send": {
+    "message": "Send"
+  },
+  "plus.server-console.start": {
+    "message": "Start"
+  },
+  "plus.server-console.stop": {
+    "message": "Stop"
+  },
+  "plus.server-console.title": {
+    "message": "{name} server"
+  },
   "plus.server-pack.action": {
     "message": "Make a server pack"
   },
   "plus.server-pack.choose": {
     "message": "Choose where to put the server folder"
+  },
+  "plus.server-pack.console": {
+    "message": "Server console"
   },
   "plus.server-pack.making": {
     "message": "Making a server pack for {name}…"
@@ -6640,6 +6889,9 @@
   },
   "plus.settings.tabs.recovery": {
     "message": "Update recovery"
+  },
+  "plus.settings.tabs.storage": {
+    "message": "Storage"
   },
   "plus.settings.tabs.themes": {
     "message": "Themes"
@@ -6863,6 +7115,72 @@
   "plus.skins.thumbnail.preview": {
     "message": "Preview of {name}"
   },
+  "plus.storage.backups": {
+    "message": "World backups"
+  },
+  "plus.storage.clean": {
+    "message": "Free up space"
+  },
+  "plus.storage.delete": {
+    "message": "Delete"
+  },
+  "plus.storage.downloads": {
+    "message": "Downloaded content kept for your instances"
+  },
+  "plus.storage.folder": {
+    "message": "World backups folder"
+  },
+  "plus.storage.folder.choose": {
+    "message": "Choose folder"
+  },
+  "plus.storage.folder.default": {
+    "message": "Use Pawrinth's data folder"
+  },
+  "plus.storage.folder.description": {
+    "message": "Backups on another drive, or in a OneDrive folder, survive if this drive fails. Existing backups move with the folder."
+  },
+  "plus.storage.folder.moved": {
+    "message": "World backups are now in {folder}."
+  },
+  "plus.storage.folder.moving": {
+    "message": "Moving backups…"
+  },
+  "plus.storage.folder.open": {
+    "message": "Open"
+  },
+  "plus.storage.freed": {
+    "message": "Freed {size}."
+  },
+  "plus.storage.game-files": {
+    "message": "Minecraft versions, libraries and assets"
+  },
+  "plus.storage.instances": {
+    "message": "Instances"
+  },
+  "plus.storage.intro": {
+    "message": "What Pawrinth keeps on this PC. Mods used by several instances are counted in each of them."
+  },
+  "plus.storage.java": {
+    "message": "Java"
+  },
+  "plus.storage.measuring": {
+    "message": "Measuring folders…"
+  },
+  "plus.storage.old-logs": {
+    "message": "Game logs and crash reports older than a week ({size})"
+  },
+  "plus.storage.old-logs.description": {
+    "message": "Crash help only reads recent ones."
+  },
+  "plus.storage.orphaned": {
+    "message": "Backups of instances you deleted ({size})"
+  },
+  "plus.storage.orphaned.description": {
+    "message": "Pawrinth doesn't list these any more, because their instance is gone."
+  },
+  "plus.storage.title": {
+    "message": "Storage"
+  },
   "plus.technic.back": {
     "message": "Back"
   },
@@ -6905,6 +7223,9 @@
   "plus.technic.pack.about": {
     "message": "About"
   },
+  "plus.technic.pack.build": {
+    "message": "Build"
+  },
   "plus.technic.pack.details": {
     "message": "Details"
   },
@@ -6940,6 +7261,9 @@
   },
   "plus.technic.pack.official": {
     "message": "Official Technic pack"
+  },
+  "plus.technic.pack.recommended-build": {
+    "message": "{build} (recommended)"
   },
   "plus.technic.pack.runs": {
     "message": "Times played"
@@ -7216,6 +7540,36 @@
   },
   "plus.title-bar.toggle-sidebar": {
     "message": "Show or hide the sidebar"
+  },
+  "plus.version-check.check": {
+    "message": "Check"
+  },
+  "plus.version-check.intro": {
+    "message": "Checks which of this instance's turned-on mods already have a release for another Minecraft version and this loader. Nothing in the instance changes."
+  },
+  "plus.version-check.no-mods": {
+    "message": "No mods are turned on."
+  },
+  "plus.version-check.not-yet": {
+    "message": "Not ready yet ({count})"
+  },
+  "plus.version-check.ready": {
+    "message": "Ready ({count})"
+  },
+  "plus.version-check.summary": {
+    "message": "{ready} of {total} mods are ready for {version}."
+  },
+  "plus.version-check.title": {
+    "message": "Ready for a new version?"
+  },
+  "plus.version-check.unknown": {
+    "message": "Couldn't check ({count})"
+  },
+  "plus.version-check.unknown-text": {
+    "message": "These didn't come from Modrinth or CurseForge, so look on their own pages."
+  },
+  "plus.version-check.version": {
+    "message": "Minecraft version"
   },
   "plus.wizard.accent": {
     "message": "Accent color"

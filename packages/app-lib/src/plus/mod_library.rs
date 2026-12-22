@@ -90,7 +90,9 @@ fn install_order(mods: &[LibraryMod]) -> Vec<&LibraryMod> {
     wanted
 }
 
-async fn install_modrinth(
+/// Installs the version Modrinth's resolver picks for the instance, with its required
+/// dependencies.
+pub(super) async fn install_modrinth(
     instance_id: &str,
     item: &LibraryMod,
     state: &State,
@@ -153,12 +155,41 @@ async fn install_curseforge(
     Err(failed(error))
 }
 
+/// Whether the instance has the mod already, from either site.
+pub(super) async fn already_installed(
+    instance_id: &str,
+    item: &LibraryMod,
+    state: &State,
+) -> crate::Result<bool> {
+    let identity = installed_identity::of_instance(instance_id, state).await?;
+    if has_name(
+        &identity,
+        item.slug.as_deref().unwrap_or_default(),
+        &item.name,
+    ) {
+        return Ok(true);
+    }
+    Ok(match item.source.as_str() {
+        MODRINTH => crate::state::get_installed_project_ids_for_instance(
+            instance_id,
+            None,
+            state,
+        )
+        .await?
+        .contains(&item.project_id),
+        _ => item
+            .project_id
+            .parse::<u64>()
+            .is_ok_and(|id| identity.curseforge_ids.contains(&id)),
+    })
+}
+
 /// Installs the library's mods into an instance, one at a time so each one sees what
 /// the ones before it added.
 pub async fn install_into(instance_id: &str) -> crate::Result<LibraryReport> {
     let state = State::get().await?;
     let library = super::settings::get().await?.mod_library;
-    let mut report = LibraryReport::default();
+    let report = LibraryReport::default();
     let wanted = install_order(&library.mods);
     if !library.enabled || wanted.is_empty() {
         return Ok(report);
@@ -170,34 +201,33 @@ pub async fn install_into(instance_id: &str) -> crate::Result<LibraryReport> {
     if metadata.applied_content_set.loader == ModLoader::Vanilla {
         return Ok(report);
     }
+    install_mods(instance_id, &wanted, &state).await
+}
 
-    for item in wanted {
-        let identity =
-            installed_identity::of_instance(instance_id, &state).await?;
-        let from_modrinth =
-            crate::state::get_installed_project_ids_for_instance(
-                instance_id,
-                None,
-                &state,
-            )
-            .await?;
-        let already = has_name(
-            &identity,
-            item.slug.as_deref().unwrap_or_default(),
-            &item.name,
-        ) || match item.source.as_str() {
-            MODRINTH => from_modrinth.contains(&item.project_id),
-            _ => item
-                .project_id
-                .parse::<u64>()
-                .is_ok_and(|id| identity.curseforge_ids.contains(&id)),
-        };
-        if already {
+/// Installs mods someone picked, such as ones other mods need, skipping any the
+/// instance already has.
+pub async fn install_picked(
+    instance_id: &str,
+    mods: Vec<LibraryMod>,
+) -> crate::Result<LibraryReport> {
+    let state = State::get().await?;
+    let wanted: Vec<&LibraryMod> = mods.iter().collect();
+    install_mods(instance_id, &wanted, &state).await
+}
+
+async fn install_mods(
+    instance_id: &str,
+    wanted: &[&LibraryMod],
+    state: &State,
+) -> crate::Result<LibraryReport> {
+    let mut report = LibraryReport::default();
+    for &item in wanted {
+        if already_installed(instance_id, item, state).await? {
             report.skip(&item.name, SkipReason::AlreadyInstalled, None);
             continue;
         }
         let result = match item.source.as_str() {
-            MODRINTH => install_modrinth(instance_id, item, &state).await,
+            MODRINTH => install_modrinth(instance_id, item, state).await,
             CURSEFORGE => install_curseforge(instance_id, item).await,
             _ => Err((SkipReason::Failed, None)),
         };

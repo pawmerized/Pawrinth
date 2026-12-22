@@ -27,14 +27,14 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 /// Nested jars are only read this deep.
 const MAX_NESTING: u8 = 1;
 /// A metadata file larger than this isn't one.
 const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;
-/// Ids every loader provides itself.
-const BUILT_IN_IDS: [&str; 10] = [
+/// Ids every loader provides itself. Fabric Loader and NeoForge also ship MixinExtras.
+const BUILT_IN_IDS: [&str; 11] = [
     "minecraft",
     "java",
     "fabricloader",
@@ -45,7 +45,11 @@ const BUILT_IN_IDS: [&str; 10] = [
     "neoforge",
     "fml",
     "javafml",
+    "mixinextras",
 ];
+/// Missing mods looked up on Modrinth at once, so a broken instance can't send dozens
+/// of searches.
+const MAX_LOOKUPS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -70,8 +74,42 @@ pub struct JarMetadata {
     pub minecraft: Vec<String>,
     /// How `minecraft` is written.
     pub minecraft_style: Option<RangeStyle>,
-    /// Mods it requires, other than Minecraft and its loader.
-    pub requires: Vec<String>,
+    /// Mods it requires, other than Minecraft and its loader, with the loader whose
+    /// metadata says so. A jar for several loaders can need different mods on each.
+    pub requires: Vec<(JarLoader, String)>,
+}
+
+impl JarMetadata {
+    /// The mods this jar needs when `loader` loads it.
+    pub fn requirements(&self, loader: ModLoader) -> Vec<&str> {
+        let has = |kind| self.loaders.contains(&kind);
+        let read = match loader {
+            ModLoader::Quilt if has(JarLoader::Quilt) => JarLoader::Quilt,
+            ModLoader::Fabric | ModLoader::Quilt => JarLoader::Fabric,
+            ModLoader::NeoForge if has(JarLoader::NeoForge) => {
+                JarLoader::NeoForge
+            }
+            ModLoader::Forge | ModLoader::NeoForge => JarLoader::Forge,
+            _ => return Vec::new(),
+        };
+        self.requires
+            .iter()
+            .filter(|(kind, _)| *kind == read)
+            .map(|(_, id)| id.as_str())
+            .collect()
+    }
+
+    fn require(&mut self, loader: JarLoader, id: &str) {
+        let id = id.trim().to_ascii_lowercase();
+        if !id.is_empty()
+            && !self
+                .requires
+                .iter()
+                .any(|(kind, known)| *kind == loader && *known == id)
+        {
+            self.requires.push((loader, id));
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -211,7 +249,7 @@ fn read_fabric<R: Read + Seek>(
                 metadata.minecraft = json_strings(versions);
                 metadata.minecraft_style = Some(RangeStyle::Semver);
             } else if !is_built_in(&dependency) {
-                push_unique(&mut metadata.requires, &dependency);
+                metadata.require(JarLoader::Fabric, &dependency);
             }
         }
     }
@@ -269,6 +307,14 @@ fn read_quilt<R: Read + Seek>(
     {
         let (id, versions) = match dependency {
             serde_json::Value::String(id) => (id.clone(), Vec::new()),
+            serde_json::Value::Object(object)
+                if object
+                    .get("optional")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false) =>
+            {
+                continue;
+            }
             serde_json::Value::Object(object) => (
                 object
                     .get("id")
@@ -284,7 +330,7 @@ fn read_quilt<R: Read + Seek>(
             metadata.minecraft = versions;
             metadata.minecraft_style = Some(RangeStyle::Semver);
         } else if !is_built_in(&id) {
-            push_unique(&mut metadata.requires, &id);
+            metadata.require(JarLoader::Quilt, &id);
         }
     }
     let jars: Vec<String> =
@@ -372,16 +418,21 @@ fn read_mods_toml<R: Read + Seek>(
                 else {
                     continue;
                 };
-                let required = dependency
-                    .get("mandatory")
-                    .and_then(toml::Value::as_bool)
-                    .unwrap_or(false)
-                    || dependency
-                        .get("type")
-                        .and_then(toml::Value::as_str)
-                        .is_some_and(|kind| {
-                            kind.eq_ignore_ascii_case("required")
-                        });
+                let mandatory =
+                    dependency.get("mandatory").and_then(toml::Value::as_bool);
+                let kind = dependency.get("type").and_then(toml::Value::as_str);
+                // NeoForge counts a dependency that names no type as required.
+                let required = mandatory == Some(true)
+                    || kind.is_some_and(|kind| {
+                        kind.eq_ignore_ascii_case("required")
+                    })
+                    || (mandatory.is_none()
+                        && kind.is_none()
+                        && loader == JarLoader::NeoForge);
+                let server_only = dependency
+                    .get("side")
+                    .and_then(toml::Value::as_str)
+                    .is_some_and(|side| side.eq_ignore_ascii_case("server"));
                 if id == "minecraft" {
                     if let Some(range) = dependency
                         .get("versionRange")
@@ -392,33 +443,74 @@ fn read_mods_toml<R: Read + Seek>(
                         metadata.minecraft_style = Some(RangeStyle::Maven);
                     }
                 } else if required
+                    && !server_only
                     && !is_built_in(&id)
                     && !ids.iter().any(|own| own.eq_ignore_ascii_case(&id))
                 {
-                    push_unique(&mut metadata.requires, &id);
+                    metadata.require(loader, &id);
                 }
             }
         }
     }
-    let jars: Vec<String> =
-        read_entry_text(archive, "META-INF/jarjar/metadata.json")
-            .and_then(|text| {
-                serde_json::from_str::<serde_json::Value>(&text).ok()
-            })
-            .and_then(|value| value.get("jars").cloned())
-            .and_then(|jars| jars.as_array().cloned())
-            .map(|jars| {
-                jars.iter()
-                    .filter_map(|jar| {
-                        jar.get("path")
-                            .and_then(serde_json::Value::as_str)
-                            .map(str::to_string)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+    let jars = jarjar_paths(archive);
     for id in nested_ids(archive, &jars, depth) {
         push_unique(&mut metadata.bundled_ids, &id);
+    }
+}
+
+/// The jars Forge and NeoForge load from inside this one.
+fn jarjar_paths<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Vec<String> {
+    read_entry_text(archive, "META-INF/jarjar/metadata.json")
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| value.get("jars").cloned())
+        .and_then(|jars| jars.as_array().cloned())
+        .map(|jars| {
+            jars.iter()
+                .filter_map(|jar| {
+                    jar.get("path")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A jar with no metadata of its own that only carries mods for Forge or NeoForge to
+/// load, such as Kotlin for Forge or Sinytra Connector, counts as the mods it carries.
+fn read_carried<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    metadata: &mut JarMetadata,
+    depth: u8,
+) {
+    if depth >= MAX_NESTING {
+        return;
+    }
+    for path in jarjar_paths(archive) {
+        let Some(bytes) = read_entry_bytes(archive, &path, 64 * 1024 * 1024)
+        else {
+            continue;
+        };
+        let Ok(mut nested) = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        else {
+            continue;
+        };
+        let carried = metadata_from_archive(&mut nested, depth + 1);
+        for loader in carried.loaders {
+            if !metadata.loaders.contains(&loader) {
+                metadata.loaders.push(loader);
+            }
+        }
+        for id in &carried.mod_ids {
+            push_unique(&mut metadata.mod_ids, id);
+        }
+        for id in &carried.bundled_ids {
+            push_unique(&mut metadata.bundled_ids, id);
+        }
+        metadata.name = metadata.name.take().or(carried.name);
+        metadata.version = metadata.version.take().or(carried.version);
     }
 }
 
@@ -497,6 +589,9 @@ fn metadata_from_archive<R: Read + Seek>(
     );
     if metadata.mod_ids.is_empty() {
         read_mcmod_info(archive, &mut metadata);
+    }
+    if metadata.mod_ids.is_empty() {
+        read_carried(archive, &mut metadata, depth);
     }
     metadata
 }
@@ -883,7 +978,7 @@ pub struct ModReport {
 static UNMATCHED_FINGERPRINTS: LazyLock<Mutex<HashSet<u32>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
 
-fn curseforge_project_of(project_ref: &str) -> Option<u64> {
+pub(super) fn curseforge_project_of(project_ref: &str) -> Option<u64> {
     project_ref.strip_prefix("curseforge:")?.parse().ok()
 }
 
@@ -1293,12 +1388,9 @@ pub fn find_duplicates(files: &[ModFile]) -> Vec<DuplicateGroup> {
         }
     }
     let mut groups: BTreeMap<usize, Vec<ModFile>> = BTreeMap::new();
-    for index in 0..enabled.len() {
+    for (index, file) in enabled.into_iter().enumerate() {
         let group = root(&mut parent, index);
-        groups
-            .entry(group)
-            .or_default()
-            .push(enabled[index].clone());
+        groups.entry(group).or_default().push(file.clone());
     }
     groups
         .into_values()
@@ -1316,7 +1408,9 @@ pub fn find_duplicates(files: &[ModFile]) -> Vec<DuplicateGroup> {
         .collect()
 }
 
-fn modrinth_loader_names(loader: ModLoader) -> &'static [&'static str] {
+pub(super) fn modrinth_loader_names(
+    loader: ModLoader,
+) -> &'static [&'static str] {
     match loader {
         ModLoader::Fabric => &["fabric"],
         ModLoader::Quilt => &["quilt", "fabric"],
@@ -1524,6 +1618,257 @@ fn provided_ids(files: &[ModFile], except: &str) -> HashSet<String> {
     ids
 }
 
+/// What each jar says about itself, by its SHA-1, so Play doesn't read every jar again.
+static METADATA: LazyLock<Mutex<HashMap<String, Option<JarMetadata>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub(crate) struct ModJars {
+    pub game_version: String,
+    pub loader: ModLoader,
+    /// Turned off or not.
+    pub jars: Vec<(InstanceFile, Option<JarMetadata>)>,
+}
+
+/// The instance's mod jars with what each says about itself.
+pub(crate) async fn mod_jars(
+    instance_id: &str,
+    state: &State,
+) -> crate::Result<ModJars> {
+    let (instance, game_version, loader) =
+        instance_target(instance_id, state).await?;
+    let files: Vec<InstanceFile> =
+        content_rows::get_instance_files(instance_id, &state.pool)
+            .await?
+            .into_iter()
+            .filter(|file| !file.missing && is_mod_jar(file))
+            .collect();
+    let unread: Vec<&InstanceFile> = {
+        let known = METADATA.lock().unwrap_or_else(PoisonError::into_inner);
+        files
+            .iter()
+            .filter(|file| !known.contains_key(&file.sha1))
+            .collect()
+    };
+    let mut paths = Vec::with_capacity(unread.len());
+    for file in unread {
+        paths
+            .push((file.sha1.clone(), jar_path(&instance, file, state).await?));
+    }
+    let read = tokio::task::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .map(|(sha1, path)| (sha1, read_metadata(&path)))
+            .collect::<Vec<_>>()
+    })
+    .await?;
+    let mut known = METADATA.lock().unwrap_or_else(PoisonError::into_inner);
+    known.extend(read);
+    let jars = files
+        .into_iter()
+        .map(|file| {
+            let metadata = known.get(&file.sha1).cloned().flatten();
+            (file, metadata)
+        })
+        .collect();
+    Ok(ModJars {
+        game_version,
+        loader,
+        jars,
+    })
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ModrinthMatch {
+    pub project_id: String,
+    pub slug: String,
+    pub name: String,
+    pub icon_url: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct MissingRequirement {
+    /// The missing mod's id, as the mods that need it write it.
+    pub id: String,
+    /// The turned-on mods that need it.
+    pub needed_by: Vec<String>,
+    /// The Modrinth project that's almost surely it, with a version for the instance.
+    pub modrinth: Option<ModrinthMatch>,
+    /// A turned-off mod in the instance that provides it, which is looked up instead.
+    pub turned_off: Option<TurnedOffMod>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TurnedOffMod {
+    pub path: String,
+    pub name: String,
+}
+
+/// A turned-off mod that provides `id`.
+fn turned_off_provider(jars: &ModJars, id: &str) -> Option<TurnedOffMod> {
+    jars.jars.iter().filter(|(file, _)| !file.enabled).find_map(
+        |(file, jar)| {
+            let jar = jar.as_ref()?;
+            jar.mod_ids
+                .iter()
+                .chain(&jar.bundled_ids)
+                .any(|provided| provided == id)
+                .then(|| TurnedOffMod {
+                    path: file.relative_path.clone(),
+                    name: jar
+                        .name
+                        .clone()
+                        .unwrap_or_else(|| file.file_name.clone()),
+                })
+        },
+    )
+}
+
+/// Mod ids that turned-on mods need and no turned-on mod provides, each with the mods
+/// that need it.
+fn find_missing(jars: &ModJars) -> BTreeMap<String, Vec<String>> {
+    let enabled: Vec<&(InstanceFile, Option<JarMetadata>)> =
+        jars.jars.iter().filter(|(file, _)| file.enabled).collect();
+    let mut provided: HashSet<&str> = BUILT_IN_IDS.into_iter().collect();
+    for (_, jar) in &enabled {
+        if let Some(jar) = jar {
+            provided.extend(
+                jar.mod_ids
+                    .iter()
+                    .chain(&jar.bundled_ids)
+                    .map(String::as_str),
+            );
+        }
+    }
+    let mut missing: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (file, jar) in enabled {
+        let Some(jar) = jar else { continue };
+        if loader_compatibility(jar, jars.loader, &jars.game_version)
+            == Compatibility::Incompatible
+        {
+            continue;
+        }
+        for id in jar.requirements(jars.loader) {
+            if !provided.contains(id) {
+                missing
+                    .entry(id.to_string())
+                    .or_default()
+                    .push(jar.name.clone().unwrap_or(file.file_name.clone()));
+            }
+        }
+    }
+    missing
+}
+
+#[derive(serde::Deserialize)]
+struct SearchHit {
+    project_id: String,
+    slug: String,
+    title: String,
+    icon_url: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct SearchResults {
+    hits: Vec<SearchHit>,
+}
+
+/// Mod ids rarely match a Modrinth slug exactly (`architectury` is `architectury-api`),
+/// so the top result also counts when its slug or title is the id followed by API or Lib.
+/// Anything longer is usually another mod for it, such as an addon or a translation.
+fn best_match(id: &str, hits: Vec<SearchHit>) -> Option<SearchHit> {
+    let key = super::installed_identity::name_key(id);
+    if key.len() < 3 {
+        return None;
+    }
+    let keys = |hit: &SearchHit| {
+        [
+            super::installed_identity::name_key(&hit.slug),
+            super::installed_identity::name_key(&hit.title),
+        ]
+    };
+    let exact = hits.iter().position(|hit| keys(hit).contains(&key));
+    let index = exact.or_else(|| {
+        hits.first()
+            .is_some_and(|hit| {
+                keys(hit).iter().any(|name| {
+                    name.strip_prefix(&key)
+                        .is_some_and(|rest| matches!(rest, "api" | "lib"))
+                })
+            })
+            .then_some(0)
+    })?;
+    hits.into_iter().nth(index)
+}
+
+async fn find_on_modrinth(
+    id: &str,
+    jars: &ModJars,
+    state: &State,
+) -> crate::Result<Option<ModrinthMatch>> {
+    let loaders = modrinth_loader_names(jars.loader)
+        .iter()
+        .map(|loader| format!("\"categories:{loader}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let facets = format!(
+        "[[\"project_type:mod\"],[{loaders}],[\"versions:{}\"]]",
+        jars.game_version
+    );
+    let results: SearchResults = crate::util::fetch::fetch_json(
+        reqwest::Method::GET,
+        &format!(
+            "{}search?query={}&limit=5&facets={}",
+            env!("MODRINTH_API_URL"),
+            urlencoding::encode(id),
+            urlencoding::encode(&facets)
+        ),
+        None,
+        None,
+        Some("/v2/search"),
+        &state.api_semaphore,
+        &state.pool,
+    )
+    .await?;
+    Ok(best_match(id, results.hits).map(|hit| ModrinthMatch {
+        project_id: hit.project_id,
+        slug: hit.slug,
+        name: hit.title,
+        icon_url: hit.icon_url,
+    }))
+}
+
+/// Mods the instance's turned-on mods need that aren't installed or are turned off.
+pub async fn missing_requirements(
+    instance_id: &str,
+) -> crate::Result<Vec<MissingRequirement>> {
+    let state = State::get().await?;
+    let jars = mod_jars(instance_id, &state).await?;
+    let mut found = Vec::new();
+    for (index, (id, needed_by)) in find_missing(&jars).into_iter().enumerate()
+    {
+        let turned_off = turned_off_provider(&jars, &id);
+        let modrinth = if turned_off.is_none() && index < MAX_LOOKUPS {
+            find_on_modrinth(&id, &jars, &state)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::warn!(
+                        "Couldn't look {id} up on Modrinth: {error}"
+                    );
+                    None
+                })
+        } else {
+            None
+        };
+        found.push(MissingRequirement {
+            id,
+            needed_by,
+            modrinth,
+            turned_off,
+        });
+    }
+    Ok(found)
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct SwitchReport {
     pub snapshot_id: String,
@@ -1628,19 +1973,16 @@ pub async fn switch_to_modrinth(
         ));
     }
     let provided = provided_ids(&scanned.files, relative_path);
-    let missing: Vec<&String> = replacement
-        .requires
-        .iter()
-        .filter(|id| !current.requires.contains(id) && !provided.contains(*id))
+    let current_needs = current.requirements(scanned.loader);
+    let missing: Vec<&str> = replacement
+        .requirements(scanned.loader)
+        .into_iter()
+        .filter(|id| !current_needs.contains(id) && !provided.contains(*id))
         .collect();
     if !missing.is_empty() {
         bail!(ErrorKind::InputError(format!(
             "the Modrinth file also needs {}, which isn't installed",
-            missing
-                .iter()
-                .map(|id| id.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
+            missing.join(", ")
         )));
     }
 
@@ -1691,6 +2033,52 @@ pub async fn switch_to_modrinth(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turned_off_mod_is_offered_before_a_download() {
+        let jar = |path: &str, enabled: bool, id: &str, needs: &[&str]| {
+            (
+                InstanceFile {
+                    id: path.to_string(),
+                    instance_id: "test".to_string(),
+                    relative_path: path.to_string(),
+                    file_name: path.to_string(),
+                    enabled,
+                    sha1: path.to_string(),
+                    size: 0,
+                    missing: false,
+                    added_at: chrono::Utc::now(),
+                    modified_at: chrono::Utc::now(),
+                },
+                Some(JarMetadata {
+                    loaders: vec![JarLoader::Fabric],
+                    mod_ids: vec![id.to_string()],
+                    name: Some(id.to_string()),
+                    requires: needs
+                        .iter()
+                        .map(|need| (JarLoader::Fabric, need.to_string()))
+                        .collect(),
+                    ..JarMetadata::default()
+                }),
+            )
+        };
+        let jars = ModJars {
+            game_version: "1.21.1".to_string(),
+            loader: ModLoader::Fabric,
+            jars: vec![
+                jar("mods/app.jar", true, "app", &["lib", "gone"]),
+                jar("mods/lib.jar", false, "lib", &[]),
+            ],
+        };
+        let missing = find_missing(&jars);
+        assert_eq!(missing.keys().collect::<Vec<_>>(), ["gone", "lib"]);
+        assert_eq!(
+            turned_off_provider(&jars, "lib").map(|found| found.path),
+            Some("mods/lib.jar".to_string())
+        );
+        assert!(turned_off_provider(&jars, "gone").is_none());
+    }
+
     use std::io::Write;
 
     fn jar(
@@ -1720,7 +2108,8 @@ mod tests {
         assert_eq!(metadata.mod_ids, ["sodium"]);
         assert_eq!(metadata.bundled_ids, ["indium-compat"]);
         assert_eq!(metadata.version.as_deref(), Some("0.5.3"));
-        assert_eq!(metadata.requires, ["fabric-api"]);
+        assert_eq!(metadata.requirements(ModLoader::Fabric), ["fabric-api"]);
+        assert!(metadata.requirements(ModLoader::Forge).is_empty());
         assert_eq!(
             minecraft_compatibility(&metadata, "1.20.1"),
             Compatibility::Compatible
@@ -1754,6 +2143,10 @@ versionRange="[1.20.1,1.20.2)"
 modId="architectury"
 type="required"
 versionRange="*"
+[[dependencies.jei]]
+modId="serverstuff"
+mandatory=true
+side="SERVER"
 "#,
             ),
             (
@@ -1765,7 +2158,7 @@ versionRange="*"
         assert_eq!(metadata.loaders, [JarLoader::Forge]);
         assert_eq!(metadata.mod_ids, ["jei"]);
         assert_eq!(metadata.version.as_deref(), Some("15.2.0.27"));
-        assert_eq!(metadata.requires, ["architectury"]);
+        assert_eq!(metadata.requirements(ModLoader::Forge), ["architectury"]);
         assert_eq!(
             compatibility(&metadata, ModLoader::Forge, "1.20.1"),
             Compatibility::Compatible
@@ -1782,6 +2175,67 @@ versionRange="*"
             compatibility(&metadata, ModLoader::NeoForge, "1.20.1"),
             Compatibility::Compatible
         );
+    }
+
+    #[test]
+    fn a_neoforge_dependency_without_a_type_is_required() {
+        let mut archive = jar(&[(
+            "META-INF/neoforge.mods.toml",
+            r#"modLoader="javafml"
+loaderVersion="[4,)"
+[[mods]]
+modId="create"
+version="6.0.0"
+[[dependencies.create]]
+modId="neoforge"
+versionRange="[21.1,)"
+[[dependencies.create]]
+modId="ponder"
+versionRange="[1,)"
+[[dependencies.create]]
+modId="jei"
+type="optional"
+"#,
+        )]);
+        let metadata = metadata_from_archive(&mut archive, 0);
+        assert_eq!(metadata.requirements(ModLoader::NeoForge), ["ponder"]);
+    }
+
+    #[test]
+    fn a_jar_that_only_carries_a_mod_counts_as_that_mod() {
+        let inner = jar(&[(
+            "META-INF/mods.toml",
+            r#"modLoader="kotlinforforge"
+loaderVersion="[4,)"
+[[mods]]
+modId="kotlinforforge"
+displayName="Kotlin for Forge"
+version="4.12.0"
+"#,
+        )])
+        .into_inner()
+        .into_inner();
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        writer
+            .start_file("META-INF/jarjar/metadata.json", options)
+            .unwrap();
+        writer
+            .write_all(
+                br#"{ "jars": [{ "path": "META-INF/jarjar/kffmod-4.12.0.jar" }] }"#,
+            )
+            .unwrap();
+        writer
+            .start_file("META-INF/jarjar/kffmod-4.12.0.jar", options)
+            .unwrap();
+        writer.write_all(&inner).unwrap();
+        let bytes = writer.finish().unwrap().into_inner();
+        let mut archive =
+            zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let metadata = metadata_from_archive(&mut archive, 0);
+        assert_eq!(metadata.mod_ids, ["kotlinforforge"]);
+        assert_eq!(metadata.loaders, [JarLoader::Forge]);
+        assert_eq!(metadata.name.as_deref(), Some("Kotlin for Forge"));
     }
 
     #[test]
@@ -1986,13 +2440,7 @@ versionRange="*"
             version_id: "a".to_string(),
         };
         let files = vec![
-            file(
-                "mods/a.jar",
-                &[],
-                "1",
-                source.clone(),
-                Compatibility::Compatible,
-            ),
+            file("mods/a.jar", &[], "1", source, Compatibility::Compatible),
             file(
                 "mods/b.jar",
                 &[],
@@ -2073,5 +2521,66 @@ versionRange="*"
             &["1.12.2".to_string()]
         ));
         assert!(!confident_curseforge_match(None, &["Fabric".to_string()]));
+    }
+
+    #[test]
+    fn each_loader_reads_its_own_requirements() {
+        let mut archive = jar(&[
+            (
+                "fabric.mod.json",
+                r#"{ "id": "both", "depends": { "fabric-api": "*" } }"#,
+            ),
+            (
+                "quilt.mod.json",
+                r#"{ "quilt_loader": { "id": "both", "depends": [
+                    "qsl", { "id": "extras", "optional": true } ] } }"#,
+            ),
+        ]);
+        let metadata = metadata_from_archive(&mut archive, 0);
+        assert_eq!(metadata.requirements(ModLoader::Fabric), ["fabric-api"]);
+        assert_eq!(metadata.requirements(ModLoader::Quilt), ["qsl"]);
+        assert!(metadata.requirements(ModLoader::Vanilla).is_empty());
+    }
+
+    fn hit(slug: &str, title: &str) -> SearchHit {
+        SearchHit {
+            project_id: slug.to_string(),
+            slug: slug.to_string(),
+            title: title.to_string(),
+            icon_url: None,
+        }
+    }
+
+    #[test]
+    fn a_missing_mod_is_matched_by_name_not_by_any_result() {
+        let found = best_match(
+            "cloth_config",
+            vec![
+                hit("modmenu", "Mod Menu"),
+                hit("cloth-config", "Cloth Config API"),
+            ],
+        );
+        assert_eq!(found.map(|hit| hit.slug).as_deref(), Some("cloth-config"));
+        let found = best_match(
+            "architectury",
+            vec![hit("architectury-api", "Architectury API")],
+        );
+        assert_eq!(
+            found.map(|hit| hit.slug).as_deref(),
+            Some("architectury-api")
+        );
+        assert!(
+            best_match("flywheel", vec![hit("create", "Create")]).is_none()
+        );
+        assert!(
+            best_match(
+                "ftbquests",
+                vec![hit(
+                    "ftb-quests-precision-localizer",
+                    "FTB Quests Precision Localizer"
+                )]
+            )
+            .is_none()
+        );
     }
 }
