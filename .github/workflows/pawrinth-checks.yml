@@ -62,9 +62,10 @@ jobs:
           pnpm exec vue-tsc --noEmit -p tsconfig.app.json > types.log || grep -q "error TS" types.log
           if grep -E "^(src/features/plus-|error TS)" types.log; then exit 1; fi
 
+      # The release's own command, which also writes the generated files the build imports.
       - name: Build the frontend
         working-directory: apps/app-frontend
-        run: pnpm exec vite build
+        run: pnpm turbo run build --filter=@modrinth/app-frontend
 
       - name: Compile the app
         run: cargo check -p theseus_gui
