@@ -5285,6 +5285,12 @@
   "plus.curseforge.proxy.text": {
     "message": "curse.tools is a free community service that passes requests on to CurseForge, so you don’t need a key of your own. It isn’t run by CurseForge or Pawrinth. It sees what you search for and install, and it can stop working at any time. Downloads still come straight from CurseForge’s servers, and projects whose authors don’t allow other apps stay blocked."
   },
+  "plus.curseforge.result.blocked": {
+    "message": "CurseForge is turning this computer away"
+  },
+  "plus.curseforge.result.blocked.text": {
+    "message": "This isn’t about the key. CurseForge’s servers stop answering a computer for a while after a burst of requests, and some networks and VPNs are blocked. Try again in a few minutes, or turn on curse.tools."
+  },
   "plus.curseforge.result.connected.text": {
     "message": "CurseForge accepted the saved key."
   },

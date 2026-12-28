@@ -604,6 +604,7 @@ export type CfKeyCheck =
 	| 'service_error'
 	| 'unreachable'
 	| 'malformed'
+	| 'blocked'
 
 export interface CfKeyStatus {
 	/** `pawrinth` is the key built into Pawrinth, which nothing ever shows. */

@@ -447,13 +447,12 @@ async fn send_request(
             Ok(response) => {
                 let status = response.status().as_u16();
                 let refused = from_api && matches!(status, 401 | 403);
-                if refused && matches!(access, Access::Key(_)) {
-                    key_store::mark_rejected().await;
-                }
                 bail!(ErrorKind::InputError(match status {
                     401 | 403 if refused => match access {
-                        Access::Key(_) => {
-                            "CurseForge rejected the API key".to_string()
+                        Access::Key(key) => {
+                            refusal_message(
+                                key_store::check_after_refusal(key).await,
+                            )
                         }
                         Access::CommunityProxy => {
                             "curse.tools refused the request".to_string()
@@ -478,6 +477,17 @@ async fn send_request(
         }
     }
     bail!(ErrorKind::InputError(last_error))
+}
+
+fn refusal_message(check: key_store::KeyCheck) -> String {
+    match check {
+        key_store::KeyCheck::Rejected => "CurseForge rejected the API key",
+        key_store::KeyCheck::Blocked => {
+            "CurseForge is turning away requests from this computer right now, so try again in a few minutes"
+        }
+        _ => "CurseForge refused that request",
+    }
+    .to_string()
 }
 
 async fn get<T: DeserializeOwned>(

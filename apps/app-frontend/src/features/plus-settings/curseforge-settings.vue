@@ -17,6 +17,7 @@ import { notifyCurseforgeKeyChanged } from '@/features/plus-curseforge/key-state
 import MineskinSettings from '@/features/plus-settings/mineskin-settings.vue'
 import { patchPlusSettings, usePlusSettings } from '@/features/plus-settings/use-plus-settings'
 import {
+	type CfKeyCheck,
 	type CfKeyOutcome,
 	type CfKeyStatus,
 	plus_cf_key_remove,
@@ -162,6 +163,15 @@ const messages = defineMessages({
 		id: 'plus.curseforge.result.service.text',
 		defaultMessage: 'This isn’t caused by your key. Try again later.',
 	},
+	blockedHeader: {
+		id: 'plus.curseforge.result.blocked',
+		defaultMessage: 'CurseForge is turning this computer away',
+	},
+	blockedText: {
+		id: 'plus.curseforge.result.blocked.text',
+		defaultMessage:
+			'This isn’t about the key. CurseForge’s servers stop answering a computer for a while after a burst of requests, and some networks and VPNs are blocked. Try again in a few minutes, or turn on curse.tools.',
+	},
 	unreachableHeader: {
 		id: 'plus.curseforge.result.unreachable',
 		defaultMessage: 'Couldn’t reach CurseForge',
@@ -231,6 +241,7 @@ const summary = computed<Result | null>(() => {
 		}
 	}
 	if (current.source === null) return null
+	if (current.check === 'blocked') return describeProblem(current)
 	if (current.source === 'pawrinth') {
 		if (current.check === 'rejected') {
 			return {
@@ -278,8 +289,14 @@ function clearDraft(): void {
 	revealed.value = false
 }
 
-function describeProblem(outcome: CfKeyOutcome): Result | null {
+function describeProblem(outcome: { check: CfKeyCheck | null }): Result | null {
 	switch (outcome.check) {
+		case 'blocked':
+			return {
+				type: 'warning',
+				header: formatMessage(messages.blockedHeader),
+				text: formatMessage(messages.blockedText),
+			}
 		case 'malformed':
 			return {
 				type: 'critical',

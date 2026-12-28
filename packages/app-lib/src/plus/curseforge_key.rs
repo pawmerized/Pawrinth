@@ -7,7 +7,9 @@
 //! system's credential store and nowhere else: not in the database, not in settings and
 //! not in logs. No command ever returns it either.
 
-use super::curseforge::{MINECRAFT_GAME_ID, api_base, keyed_client};
+use super::curseforge::{
+    MINECRAFT_GAME_ID, api_base, http_client, keyed_client,
+};
 use crate::{ErrorKind, State};
 use reqwest::header::HeaderValue;
 use secrecy::{ExposeSecret, SecretString};
@@ -135,13 +137,16 @@ pub enum KeyCheck {
     ServiceError,
     Unreachable,
     Malformed,
+    /// CurseForge turned this computer away, whatever the key, for example after a burst
+    /// of requests or from a blocked network.
+    Blocked,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct KeyStatus {
     pub source: Option<KeySource>,
     pub hint: Option<String>,
-    /// `None` when there is no key, or CurseForge couldn't give an answer.
+    /// `None` when there is no key.
     pub check: Option<KeyCheck>,
     pub store_available: bool,
 }
@@ -156,8 +161,7 @@ pub struct KeyOutcome {
 }
 
 /// What CurseForge last said about the key, and when.
-static VALIDITY: Mutex<Option<(Option<bool>, Instant)>> =
-    Mutex::const_new(None);
+static VALIDITY: Mutex<Option<(KeyCheck, Instant)>> = Mutex::const_new(None);
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60);
 
 fn store_error(action: &str) -> crate::Error {
@@ -233,7 +237,9 @@ pub(super) fn classify_status(status: u16) -> KeyCheck {
     }
 }
 
-/// Uses an endpoint that really checks the key, because some are open to anyone.
+/// Uses an endpoint that really checks the key, because some are open to anyone. CurseForge's
+/// servers answer a bad key and a computer they're turning away with the same 403, so an
+/// endpoint that needs no key tells the two apart.
 async fn check_with_curseforge(key: &ApiKey) -> KeyCheck {
     let Ok(header) = key.header_value() else {
         return KeyCheck::Malformed;
@@ -244,11 +250,25 @@ async fn check_with_curseforge(key: &ApiKey) -> KeyCheck {
         .timeout(CHECK_TIMEOUT)
         .send()
         .await;
-    match response {
+    let check = match response {
         Ok(response) => classify_status(response.status().as_u16()),
         // The error's text can include request details, so it isn't kept.
         Err(_) => KeyCheck::Unreachable,
+    };
+    if check == KeyCheck::Rejected && !answers_without_a_key().await {
+        return KeyCheck::Blocked;
     }
+    check
+}
+
+async fn answers_without_a_key() -> bool {
+    http_client()
+        .get(format!("{}/minecraft/version", api_base()))
+        .header("Accept", "application/json")
+        .timeout(CHECK_TIMEOUT)
+        .send()
+        .await
+        .is_ok_and(|response| response.status().is_success())
 }
 
 fn as_validity(check: KeyCheck) -> Option<bool> {
@@ -259,36 +279,46 @@ fn as_validity(check: KeyCheck) -> Option<bool> {
     }
 }
 
-/// Asks CurseForge the first time, then remembers the answer.
 pub(super) async fn validity(key: &ApiKey) -> Option<bool> {
-    let mut known = VALIDITY.lock().await;
-    if let Some(answer) = remembered(*known, Instant::now()) {
-        return answer;
-    }
-    let answer = as_validity(check_with_curseforge(key).await);
-    *known = Some((answer, Instant::now()));
-    answer
+    as_validity(checked(key).await)
 }
 
-/// "Valid" is kept until the key changes. "Rejected" and "couldn't tell" are only kept for a
-/// minute, so every page doesn't wait for CurseForge again but a passing block doesn't last:
-/// it answers those with the same status as a bad key.
+/// Asks CurseForge the first time, then remembers the answer.
+async fn checked(key: &ApiKey) -> KeyCheck {
+    let mut known = VALIDITY.lock().await;
+    if let Some(check) = remembered(*known, Instant::now()) {
+        return check;
+    }
+    let check = check_with_curseforge(key).await;
+    *known = Some((check, Instant::now()));
+    check
+}
+
+/// "Valid" is kept until the key changes. Anything else is only kept for a minute, so every
+/// page doesn't wait for CurseForge again but a passing problem doesn't last.
 fn remembered(
-    known: Option<(Option<bool>, Instant)>,
+    known: Option<(KeyCheck, Instant)>,
     now: Instant,
-) -> Option<Option<bool>> {
+) -> Option<KeyCheck> {
     match known? {
-        (Some(true), _) => Some(Some(true)),
-        (answer, at) if now.duration_since(at) < ASK_AGAIN_AFTER => {
-            Some(answer)
-        }
+        (KeyCheck::Valid, _) => Some(KeyCheck::Valid),
+        (check, at) if now.duration_since(at) < ASK_AGAIN_AFTER => Some(check),
         _ => None,
     }
 }
 
-/// CurseForge turned the key down partway through, for example because it was revoked.
-pub(super) async fn mark_rejected() {
-    *VALIDITY.lock().await = Some((Some(false), Instant::now()));
+/// CurseForge refused a request partway through, so it's asked about the key again, unless
+/// that was done in the last minute: many requests are often refused at once.
+pub(super) async fn check_after_refusal(key: &ApiKey) -> KeyCheck {
+    let mut known = VALIDITY.lock().await;
+    if let Some((check, at)) = *known
+        && at.elapsed() < ASK_AGAIN_AFTER
+    {
+        return check;
+    }
+    let check = check_with_curseforge(key).await;
+    *known = Some((check, Instant::now()));
+    check
 }
 
 fn outcome(check: KeyCheck, saved: bool, key: Option<&ApiKey>) -> KeyOutcome {
@@ -311,17 +341,10 @@ pub async fn status() -> KeyStatus {
             store_available,
         };
     };
-    let check = validity(&key).await.map(|valid| {
-        if valid {
-            KeyCheck::Valid
-        } else {
-            KeyCheck::Rejected
-        }
-    });
     KeyStatus {
         source: Some(source),
         hint: (source == KeySource::User).then(|| key.hint()),
-        check,
+        check: Some(checked(&key).await),
         store_available,
     }
 }
@@ -344,7 +367,7 @@ pub async fn save(raw: &str) -> crate::Result<KeyOutcome> {
     .await
     .map_err(|_| store_error("save"))?
     .map_err(|_| store_error("save"))?;
-    *VALIDITY.lock().await = Some((as_validity(check), Instant::now()));
+    *VALIDITY.lock().await = Some((check, Instant::now()));
     Ok(outcome(check, true, Some(&key)))
 }
 
@@ -364,7 +387,7 @@ pub async fn test(raw: Option<&str>) -> crate::Result<KeyOutcome> {
         .into());
     };
     let check = check_with_curseforge(&key).await;
-    *VALIDITY.lock().await = Some((as_validity(check), Instant::now()));
+    *VALIDITY.lock().await = Some((check, Instant::now()));
     Ok(outcome(check, false, Some(&key)))
 }
 
@@ -394,16 +417,15 @@ mod tests {
         let earlier = now.checked_sub(Duration::from_secs(120)).unwrap();
         assert_eq!(remembered(None, now), None);
         assert_eq!(
-            remembered(Some((Some(true), earlier)), now),
-            Some(Some(true))
+            remembered(Some((KeyCheck::Valid, earlier)), now),
+            Some(KeyCheck::Valid)
         );
-        assert_eq!(remembered(Some((None, now)), now), Some(None));
-        assert_eq!(remembered(Some((None, earlier)), now), None);
-        assert_eq!(
-            remembered(Some((Some(false), now)), now),
-            Some(Some(false))
-        );
-        assert_eq!(remembered(Some((Some(false), earlier)), now), None);
+        for check in
+            [KeyCheck::Rejected, KeyCheck::Blocked, KeyCheck::Unreachable]
+        {
+            assert_eq!(remembered(Some((check, now)), now), Some(check));
+            assert_eq!(remembered(Some((check, earlier)), now), None);
+        }
     }
 
     #[test]
@@ -468,6 +490,7 @@ mod tests {
         assert_eq!(as_validity(KeyCheck::Unreachable), None);
         assert_eq!(as_validity(KeyCheck::RateLimited), None);
         assert_eq!(as_validity(KeyCheck::ServiceError), None);
+        assert_eq!(as_validity(KeyCheck::Blocked), None);
     }
 
     #[test]
@@ -501,6 +524,48 @@ mod tests {
                 .as_deref(),
             BUILT_IN_KEY.map(str::trim)
         );
+    }
+
+    /// A local stand-in for CurseForge that refuses the key, and answers the endpoint that
+    /// needs none with `open_status`.
+    async fn refusing_server(open_status: u16) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener =
+            tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut request = vec![0; 4096];
+                let read = stream.read(&mut request).await.unwrap_or(0);
+                let request = String::from_utf8_lossy(&request[..read]);
+                let status =
+                    if request.starts_with("GET /v1/minecraft/version ") {
+                        open_status
+                    } else {
+                        403
+                    };
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = stream.write_all(reply.as_bytes()).await;
+            }
+        });
+        base
+    }
+
+    #[tokio::test]
+    async fn a_403_is_only_a_rejected_key_when_curseforge_answers_without_one()
+    {
+        crate::install_crypto_provider();
+        for (open_status, expected) in
+            [(200, KeyCheck::Rejected), (403, KeyCheck::Blocked)]
+        {
+            let base = refusing_server(open_status).await;
+            // SAFETY: nextest runs each test in its own process, and nothing else here
+            // reads the variable at the same time.
+            unsafe { std::env::set_var("PAWRINTH_CURSEFORGE_API_BASE", base) };
+            assert_eq!(check_with_curseforge(&key()).await, expected);
+        }
     }
 
     #[test]
